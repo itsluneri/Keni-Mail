@@ -1,0 +1,35 @@
+appId: dev.lunmail.app
+productName: Mono Mail
+directories:
+  output: release
+  buildResources: assets
+files:
+  - dist/**
+  - '!dist/**/*.map'
+  - '!node_modules/**'
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+  resetAdHocDarwinSignature: true
+protocols:
+  - name: Email
+    schemes: [mailto]
+mac:
+  category: public.app-category.productivity
+  target: dmg
+  icon: assets/Lunmail.icon
+  identity: '-'
+  hardenedRuntime: true
+  entitlements: assets/entitlements.plist
+  entitlementsInherit: assets/entitlements.plist
+win:
+  target: nsis
+  icon: assets/icon.png
+linux:
+  category: Network;Email
+  target: AppImage
+  icon: assets/icon.png

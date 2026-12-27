@@ -1,0 +1,57 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { MenuState } from '../shared/menu.ts'
+import type { DeskCard } from './desk.ts'
+
+ipcRenderer.on('engine-port', (event) => {
+  window.postMessage('engine-port', '*', event.ports as unknown as Transferable[])
+})
+
+const on =
+  <Args extends unknown[]>(channel: string) =>
+  (listener: (...args: Args) => void) => {
+    const run = (_event: unknown, ...args: unknown[]) => listener(...(args as Args))
+    ipcRenderer.on(channel, run)
+    return () => {
+      ipcRenderer.off(channel, run)
+    }
+  }
+
+export type TextMenu = {
+  x: number
+  y: number
+  words: string[]
+  editable: boolean
+  selected: boolean
+}
+
+const bridge = {
+  platform: process.platform,
+  twelveHour: process.argv.includes('--lunmail-clock=12'),
+  ready: () => ipcRenderer.send('page-ready'),
+  setTheme: (theme: 'system' | 'light' | 'dark') => ipcRenderer.send('theme', theme),
+  setMenu: (state: MenuState) => ipcRenderer.send('menu', state),
+  edit: (what: 'undo' | 'redo' | 'selectAll' | 'cut' | 'copy' | 'paste') =>
+    ipcRenderer.send('edit', what),
+  testNote: (quiet: boolean, own: boolean) => ipcRenderer.send('test-note', quiet, own),
+  deskReady: () => ipcRenderer.send('desk-ready'),
+  deskSize: (height: number) => ipcRenderer.send('desk-size', height),
+  deskOpen: (card: DeskCard) => ipcRenderer.send('desk-open', card),
+  onDeskCard: on<[DeskCard]>('desk-card'),
+  noteSettings: () => ipcRenderer.send('note-settings'),
+  spell: (word: string) => ipcRenderer.send('spell', word),
+  openExternal: (url: string) => ipcRenderer.send('open-external', url),
+  copy: (text: string) => ipcRenderer.invoke('copy', text) as Promise<void>,
+  downloads: () => ipcRenderer.invoke('downloads') as Promise<string>,
+  reveal: (path: string) => ipcRenderer.send('reveal', path),
+  pickFiles: () => ipcRenderer.invoke('pick-files') as Promise<string[]>,
+  pathOf: (file: File) => webUtils.getPathForFile(file),
+  onCommand: on<[string]>('command'),
+  onMailto: on<[string]>('mailto'),
+  onTextMenu: on<[TextMenu]>('text-menu'),
+  onOpenThread: on<[number, string]>('open-thread'),
+  onFullscreen: on<[boolean]>('fullscreen'),
+}
+
+export type Bridge = typeof bridge
+
+contextBridge.exposeInMainWorld('lunmail', bridge)
