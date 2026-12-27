@@ -1,0 +1,48 @@
+{
+  "fill-specializations": [
+    { "value": { "automatic-gradient": "srgb:0.10000,0.24000,0.84000,1.00000" } },
+    {
+      "appearance": "dark",
+      "value": { "automatic-gradient": "srgb:0.03000,0.06000,0.22000,1.00000" }
+    },
+    { "appearance": "tinted", "value": "automatic" }
+  ],
+  "groups": [
+    {
+      "name": "Envelope",
+      "layers": [
+        { "image-name": "flap.svg", "name": "Flap", "glass": true },
+        { "image-name": "letter.svg", "name": "Letter", "glass": true }
+      ],
+      "lighting": "individual",
+      "shadow": { "kind": "layer-color", "opacity": 0.4 },
+      "specular": true,
+      "translucency": { "enabled": false, "value": 0.5 }
+    },
+    {
+      "name": "Moon",
+      "layers": [{ "image-name": "moon.svg", "name": "Moon", "glass": true }],
+      "shadow": { "kind": "layer-color", "opacity": 0.4 },
+      "specular": true,
+      "translucency": { "enabled": false, "value": 0.5 }
+    },
+    {
+      "name": "Background",
+      "layers": [
+        {
+          "name": "Night",
+          "glass": false,
+          "image-name-specializations": [
+            { "value": "night.png" },
+            { "appearance": "dark", "value": "night-dark.png" }
+          ],
+          "hidden-specializations": [{ "value": false }, { "appearance": "tinted", "value": true }]
+        }
+      ],
+      "shadow": { "kind": "none", "opacity": 0.5 },
+      "specular": false,
+      "translucency": { "enabled": false, "value": 0.5 }
+    }
+  ],
+  "supported-platforms": { "squares": ["macOS"] }
+}
