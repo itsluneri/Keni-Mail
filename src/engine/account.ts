@@ -605,6 +605,7 @@ export class AccountSync {
           from: from.address,
           to: [...to, ...cc].map((one) => one.address),
           me: me.email.toLowerCase(),
+          subject: envelope.subject ?? '',
           headers,
           known: this.#store.knows(this.id, from.address),
           replyToMe: this.#store.wroteAny(this.id, refs),
@@ -758,6 +759,21 @@ export class AccountSync {
         this.#hooks.changed(this.id)
       }
     }
+  }
+
+  async headersOf(folderId: number, uid: number) {
+    const folder = this.#store.folder(folderId)
+    if (!folder) return {}
+    return this.run(async (client) => {
+      if (!client.mailbox || client.mailbox.path !== folder.path)
+        await client.mailboxOpen(folder.path)
+      const [found] = await client.fetchAll(
+        String(uid),
+        { uid: true, headers: HEADERS },
+        { uid: true },
+      )
+      return readHeaders(found?.headers)
+    })
   }
 
   async older(folderId: number) {

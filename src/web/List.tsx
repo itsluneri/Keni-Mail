@@ -12,6 +12,8 @@ import { eras } from '../shared/eras.ts'
 import { Avatar, isKnown, useLogo } from './Avatar.tsx'
 import { Blank } from './Blank.tsx'
 import { compose, openDraft } from './compose.ts'
+import { leaveSender } from './leave.ts'
+import { Subscriptions } from './Subscriptions.tsx'
 import { FolderTag } from './Folders.tsx'
 import { FIRST_DAY, TITLES, count, nameOf, short, time, when } from './format.ts'
 import { placeItems } from './groups.ts'
@@ -351,6 +353,8 @@ function blank(view: View, name: string): Words {
         title: 'No snoozed mail',
         text: ['Press', 'H', 'to hide a mail until later.'],
       }
+    case 'lists':
+      return { title: 'No newsletters', text: '' }
     case 'folder':
       return {
         title: `No mail in ${name}`,
@@ -583,6 +587,8 @@ export function List() {
                 />
               ))}
             </div>
+          ) : view.kind === 'lists' ? (
+            <Subscriptions />
           ) : drafts.length || !shown ? null : (
             <Empty />
           )}
@@ -638,6 +644,15 @@ export function List() {
               : []),
             'line',
             ...(who && !junk ? placeItems(who, chosen.accountId) : []),
+            ...(who && !junk && chosen.list
+              ? [
+                  {
+                    label: 'Unsubscribe',
+                    icon: 'mail-open' as const,
+                    run: () => void leaveSender(chosen.accountId, who.address, who.name),
+                  },
+                ]
+              : []),
             junk
               ? {
                   label: 'Not spam',

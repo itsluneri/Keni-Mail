@@ -10,6 +10,7 @@ const node = {
   external: ['electron'],
   sourcemap: true,
   logLevel: 'warning',
+  loader: { '.png': 'dataurl' },
   define: { 'import.meta.url': '__importMetaUrl' },
   banner: { js: "const __importMetaUrl = require('node:url').pathToFileURL(__filename).href;" },
 }

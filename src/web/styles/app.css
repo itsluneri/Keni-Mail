@@ -1,5 +1,7 @@
 :root {
   color-scheme: light dark;
+  --type: 13px;
+  --face: 'Inter Variable', -apple-system, 'Segoe UI', sans-serif;
   --fg: 0 0 0;
   --ground: #eceef1;
   --frame: #f6f7f9;
@@ -40,22 +42,28 @@
   --seam-shadow: 0 2px 4px -2px rgb(0 0 0 / 5%);
   --float-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 12px 32px -12px rgb(0 0 0 / 16%);
   --knob-shadow: 0 0 0 0.5px rgb(0 0 0 / 7%), 0 1px 2px rgb(0 0 0 / 6%);
-  --r-control: 8px;
-  --r-panel: 18px;
-  --r-nest: 12px;
-  --r-page: 18px;
+  --r-control: 7px;
+  --r-small: 5px;
+  --r-panel: 12px;
+  --r-nest: 8px;
+  --r-page: 11px;
   --r-foot: 8px;
   --glide: cubic-bezier(0.25, 1, 0.5, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+:root[data-os='win32'] {
+  --type: 14px;
+}
+
 @supports (corner-shape: squircle) {
   :root {
-    --r-control: 12px;
-    --r-panel: 26px;
-    --r-nest: 20px;
-    --r-page: 24px;
-    --r-foot: 15px;
+    --r-control: 9px;
+    --r-small: 7px;
+    --r-panel: 16px;
+    --r-nest: 11px;
+    --r-page: 11px;
+    --r-foot: 11px;
   }
 }
 
@@ -117,11 +125,7 @@ body,
 body {
   background: var(--ground);
   color: var(--text);
-  font:
-    13px/20px 'Inter Variable',
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+  font: var(--type) / 20px var(--face);
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
@@ -146,6 +150,18 @@ button {
 }
 
 :is(
+  .account,
+  .add-account,
+  .tab,
+  .glide,
+  .trail,
+  .update-tag,
+  .side-row,
+  .pick-from,
+  .more,
+  .person,
+  .person button,
+  .frequent button,
   .icon-button,
   .text-button,
   .menu-item,
@@ -283,16 +299,16 @@ button.account {
 :is(
     .icon-button,
     .text-button,
-    .account,
-    .add-account,
-    .tab,
+    .account:not([aria-current]),
+    .add-account:not([aria-current]),
+    .tab:not([aria-current]),
     .send,
     .replies button,
     .toast-action,
     .by,
     .pick-from,
     .original-head,
-    .menu-item,
+    .menu-item:not([aria-current]),
     .menu-more,
     .side-row:not([aria-current]),
     .side-fold,
@@ -302,7 +318,7 @@ button.account {
     .frequent button,
     .kinds button,
     .hosts button,
-    .days button,
+    .days button:not([aria-pressed='true']),
     .choice button:not([aria-checked='true']),
     button.setting
   ):hover:not(:disabled)::before,
@@ -311,6 +327,44 @@ button.account {
 .icon-button[aria-expanded='true']::before {
   opacity: 1;
   scale: 1;
+}
+
+/* A menu with a trail has one hover card that slides, instead of one for each row. */
+.trail {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--r-control);
+  background: var(--wash, var(--over));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    translate 200ms var(--glide),
+    width 200ms var(--glide),
+    height 200ms var(--glide),
+    border-radius 200ms var(--glide),
+    opacity 120ms ease;
+}
+
+.trail[data-instant] {
+  transition: opacity 120ms ease;
+}
+
+.trail ~ :is(.menu-item, .side-row, .setting)::before,
+.trail ~ .menu-line > .menu-item::before {
+  content: none;
+}
+
+[data-sorting] > .trail {
+  opacity: 0 !important;
+}
+
+:is(.menu, .suggest, .panel-part):has(> .trail) {
+  position: relative;
+}
+
+.suggest:has(> .trail) {
+  position: fixed;
 }
 
 ::selection {
@@ -420,7 +474,150 @@ main {
   flex: none;
   height: 52px;
   padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   -webkit-app-region: drag;
+}
+
+:root:not([data-os='darwin']) .accounts {
+  padding-right: 120px;
+}
+
+.window-buttons {
+  position: fixed;
+  z-index: 30;
+  top: 12px;
+  right: 16px;
+  display: flex;
+  gap: 4px;
+  -webkit-app-region: no-drag;
+}
+
+.window-buttons svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.window-buttons [data-window='close'] {
+  --wash: var(--red);
+}
+
+.window-buttons [data-window='close']:hover {
+  color: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  .window-buttons [data-window='close']:hover {
+    color: #131313;
+  }
+}
+
+.update-tag {
+  flex: none;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--r-control);
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+  color: var(--blue);
+  font-weight: 500;
+  transition: background-color 140ms ease;
+  animation: tag-in 360ms var(--glide) backwards;
+  -webkit-app-region: no-drag;
+}
+
+.update-tag:is(:hover, [aria-expanded='true']) {
+  background: color-mix(in srgb, var(--blue) 20%, transparent);
+}
+
+@keyframes tag-in {
+  from {
+    opacity: 0;
+    translate: 8px 0;
+  }
+}
+
+.update-card {
+  width: 280px;
+  padding: 12px 14px;
+}
+
+.update-card strong {
+  font-weight: 600;
+}
+
+.update-card :is(ul, p) {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--quiet);
+}
+
+.update-card li {
+  padding: 2px 0;
+}
+
+.update-foot {
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.update-foot .text-button {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+}
+
+.panel-part.about {
+  padding: 4px 18px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.about span {
+  display: grid;
+}
+
+.about strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.about small {
+  color: var(--quiet);
+  font-size: var(--type);
+}
+
+.setting > .text-button:last-child {
+  margin-right: -8px;
+}
+
+.beta {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 6px;
+  corner-shape: squircle;
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+  color: var(--blue);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.fold > .split,
+.fold:has(> .split) ~ .panel-foot {
+  border-top: 1px solid var(--line);
 }
 
 .accounts.inset {
@@ -429,8 +626,9 @@ main {
 
 .accounts nav {
   position: relative;
+  min-width: 0;
   display: flex;
-  gap: 2px;
+  gap: 4px;
   overflow-x: auto;
 }
 
@@ -439,7 +637,7 @@ main {
   top: 0;
   bottom: 0;
   left: 0;
-  border-radius: 14px;
+  border-radius: var(--r-control);
   pointer-events: none;
   opacity: 0;
   transition:
@@ -514,7 +712,7 @@ main {
 .add-account {
   flex: none;
   height: 28px;
-  border-radius: 14px;
+  border-radius: var(--r-control);
   color: var(--quiet);
   -webkit-app-region: no-drag;
 }
@@ -525,6 +723,7 @@ main {
   gap: 9px;
   padding: 0 12px;
   letter-spacing: -0.006em;
+  font-weight: 450;
 }
 
 .account small {
@@ -582,8 +781,7 @@ main {
 }
 
 .bar .icon-button {
-  border-radius: 14px;
-  corner-shape: round;
+  border-radius: var(--r-control);
 }
 
 .bar button,
@@ -601,7 +799,7 @@ main {
 .tabs {
   position: relative;
   display: flex;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
   overflow-x: auto;
 }
@@ -610,8 +808,7 @@ main {
   flex: none;
   height: 28px;
   padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: var(--r-control);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1107,6 +1304,16 @@ h1 {
   margin-right: 8px;
 }
 
+.leave {
+  flex: none;
+  margin-right: 24px;
+  color: var(--quiet);
+}
+
+button.leave {
+  margin-right: 16px;
+}
+
 .message-quick {
   position: absolute;
   right: -7px;
@@ -1382,7 +1589,7 @@ h1 {
   margin-top: 14px;
   height: 14px;
   padding: 0 7px;
-  border-radius: 7px;
+  border-radius: var(--r-small);
   display: flex;
   align-items: center;
   gap: 3px;
@@ -1476,7 +1683,7 @@ h1 {
   width: 24px;
   height: 24px;
   margin-right: 4px;
-  border-radius: 9px;
+  border-radius: var(--r-small);
 }
 
 button.file-open:hover span {
@@ -1539,7 +1746,7 @@ kbd {
 .text-button {
   height: 24px;
   padding: 0 8px;
-  border-radius: var(--r-control);
+  border-radius: var(--r-small);
   color: var(--quiet);
   white-space: nowrap;
 }
@@ -1627,7 +1834,6 @@ kbd {
 .people {
   flex: 1;
   min-width: 0;
-  margin-left: -10px;
   padding: 7px 0;
   display: flex;
   flex-wrap: wrap;
@@ -1641,7 +1847,6 @@ kbd {
   min-width: 40px;
   max-width: 100%;
   height: 26px;
-  padding-left: 10px;
 }
 
 .editor {
@@ -1696,6 +1901,17 @@ kbd {
   padding-top: 26px;
 }
 
+.pane > .page > .swap {
+  min-height: 100%;
+  display: grid;
+  align-items: center;
+}
+
+.pane > .page > .swap .form {
+  width: 100%;
+  padding: 40px 0 56px;
+}
+
 .tray {
   border-radius: var(--r-panel);
   background: var(--tray);
@@ -1724,7 +1940,7 @@ kbd {
 .fields > .grow-box > div > .field:last-child,
 .fields > .grow-box > div > .appear:last-child > .field:last-child,
 .fields > .unfold:last-child > .field:last-child {
-  border-bottom: 0;
+  border-bottom-width: 0;
 }
 
 .fields .help:last-child {
@@ -1733,15 +1949,19 @@ kbd {
 
 .form-foot {
   min-height: 56px;
-  padding: 8px 8px 8px 16px;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
   gap: 16px;
   color: var(--quiet);
 }
 
-.form-foot span {
+.form-foot > .grow-box {
   flex: 1;
+}
+
+.form-foot span {
+  display: block;
   text-wrap: pretty;
 }
 
@@ -1783,7 +2003,7 @@ kbd {
 
 .field.wide > input {
   flex: 1;
-  height: 39px;
+  align-self: stretch;
 }
 
 .field.wide:has(> textarea) {
@@ -1859,7 +2079,7 @@ h2 {
   margin: 24px 0 8px;
   padding-left: 14px;
   color: var(--quiet);
-  font-size: 13px;
+  font-size: var(--type);
   line-height: 20px;
   font-weight: 500;
 }
@@ -1891,7 +2111,7 @@ h2 {
 }
 
 .setting small {
-  font-size: 13px;
+  font-size: var(--type);
 }
 
 .setting small[data-bad] {
@@ -1923,7 +2143,7 @@ button.setting:hover > span {
 .choice button {
   position: relative;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--r-small);
   color: var(--quiet);
   transition: color 180ms ease;
 }
@@ -1946,7 +2166,7 @@ button.setting:hover > span {
 }
 
 .choice .glide {
-  border-radius: 10px;
+  border-radius: var(--r-small);
   background: var(--knob);
   box-shadow: var(--knob-shadow);
 }
@@ -2035,8 +2255,8 @@ button.setting:hover > span {
   white-space: nowrap;
 }
 
-:is(.popover, .suggest) :is(.menu, .mover > .menu) > :first-child:is(.menu-item, .menu-line),
-.suggest > .menu-item:first-child {
+:is(.popover, .suggest) .menu > .trail:first-child + :is(.menu-item, .menu-line),
+.suggest > .trail:first-child + .menu-item {
   --top: var(--r-nest);
 }
 
@@ -2049,7 +2269,7 @@ button.setting:hover > span {
   --bottom: var(--r-control);
 }
 
-.float-tray .menu > :first-child {
+.float-tray .menu > .trail:first-child + * {
   --top: var(--r-control);
 }
 
@@ -2067,7 +2287,7 @@ button.setting:hover > span {
   right: 2px;
   width: 28px;
   height: 24px;
-  border-radius: calc(var(--r-control) - 2px);
+  border-radius: var(--r-small);
   corner-shape: squircle;
   display: grid;
   place-items: center;
@@ -2527,7 +2747,7 @@ button.setting:hover > span {
   height: 28px;
   display: flex;
   align-items: center;
-  border-radius: 14px;
+  border-radius: var(--r-control);
   transition: width 260ms var(--glide);
 }
 
@@ -2553,8 +2773,7 @@ button.setting:hover > span {
 
 .search .icon-button {
   flex: none;
-  border-radius: 14px;
-  corner-shape: round;
+  border-radius: var(--r-control);
 }
 
 .search[data-open] > .icon-button::before {
@@ -2724,6 +2943,116 @@ button.setting:hover > span {
 .soft-button small {
   color: var(--quiet);
   font-weight: 400;
+}
+
+.subs {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 12px 20px 40px;
+  animation: arrive 180ms ease backwards;
+}
+
+.subs h2 {
+  margin: 12px 0 4px;
+  padding: 0;
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.subs h2 small {
+  margin-left: 4px;
+  color: var(--faint);
+  font-size: inherit;
+  font-weight: 450;
+}
+
+.subs ul {
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.sub {
+  min-height: 56px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto 76px 128px;
+  align-items: center;
+  column-gap: 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--quiet);
+}
+
+.sub:last-child {
+  border-bottom-width: 0;
+}
+
+.sub > .face {
+  width: 24px;
+  height: 24px;
+}
+
+.sub-who {
+  min-width: 0;
+  padding: 8px 0;
+  display: grid;
+  text-align: left;
+}
+
+.sub-who > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub-who strong {
+  color: var(--text);
+  font-weight: 560;
+}
+
+.sub-who:hover strong {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.sub-who small {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.sub-often {
+  white-space: nowrap;
+}
+
+.sub time {
+  text-align: right;
+}
+
+.sub-do {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sub-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.sub .soft-button:disabled {
+  color: var(--quiet);
+}
+
+@media (width < 760px) {
+  .sub {
+    grid-template-columns: 24px minmax(0, 1fr) 128px;
+  }
+
+  .sub > :is(.sub-often, time) {
+    display: none;
+  }
 }
 
 .ghosts {
@@ -2919,7 +3248,7 @@ button.setting:hover > span {
   padding-top: 0;
 }
 
-.panel-part:has(+ .fold[data-open]) {
+.panel-part:has(+ .fold[data-open]):not(:has(+ .fold > .split)) {
   padding-bottom: 0;
 }
 
@@ -2991,6 +3320,10 @@ button.setting:hover > span {
 
 .panel-foot .end {
   margin-left: auto;
+}
+
+:is(.panel-foot, .panel-foot .end) > .primary:last-child {
+  margin-right: 10px;
 }
 
 .panel .panel-foot .help {
@@ -3097,13 +3430,13 @@ button.setting:hover > span {
 .panel h3 {
   margin: 14px 0 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--type);
   font-weight: 560;
 }
 
 .panel form .field.wide,
 .panel .padded > .field.wide:last-child {
-  border-bottom: 0;
+  border-bottom-width: 0;
 }
 
 .switch {
@@ -3153,11 +3486,17 @@ button.setting:hover > span {
 }
 
 .saved {
-  margin-right: 4px;
-  color: var(--faint);
-  font-size: 12px;
+  margin-right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--quiet);
   opacity: 0;
   transition: opacity 240ms ease;
+}
+
+.saved svg {
+  color: var(--faint);
 }
 
 .saved[data-on] {
@@ -3172,7 +3511,7 @@ button.setting:hover > span {
   height: 26px;
   max-width: 100%;
   padding: 0 10px;
-  border-radius: 13px;
+  border-radius: var(--r-small);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -3202,7 +3541,7 @@ button.setting:hover > span {
   right: 0;
   width: 26px;
   height: 26px;
-  border-radius: 13px;
+  border-radius: var(--r-small);
   display: grid;
   place-items: center;
   color: var(--quiet);
@@ -3223,7 +3562,7 @@ button.setting:hover > span {
 }
 
 .frequent {
-  padding: 7px 0 7px 38px;
+  padding: 7px 0 7px 48px;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -3246,7 +3585,7 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
   height: 26px;
   max-width: 200px;
   padding: 0 10px;
-  border-radius: 13px;
+  border-radius: var(--r-small);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -3391,7 +3730,7 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
 .kinds button {
   height: 48px;
   padding: 0 12px;
-  border-radius: 18px;
+  border-radius: var(--r-nest);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -3608,7 +3947,7 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
 .tabs[data-sorting] > .tab[aria-current],
 .tabs > .tab[data-held] {
   background: var(--pill);
-  border-color: var(--pill-line);
+  box-shadow: inset 0 0 0 1px var(--pill-line);
 }
 
 .side-list[data-sorting] > .side-row[aria-current],
@@ -3651,7 +3990,7 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
 .box-row .icon-button {
   width: 24px;
   height: 24px;
-  border-radius: 9px;
+  border-radius: var(--r-small);
 }
 
 .box-row > [data-no-sort] {
@@ -3843,7 +4182,7 @@ svg[data-color],
   height: 20px;
   margin-left: 8px;
   padding: 0 7px 0 6px;
-  border-radius: 8px;
+  border-radius: var(--r-small);
   corner-shape: squircle;
   display: inline-flex;
   align-items: center;
@@ -3918,7 +4257,7 @@ button.folder-tag:hover {
   max-height: 260px;
 }
 
-.mover .menu > :first-child {
+.mover .menu > .trail:first-child + * {
   --top: var(--r-control);
 }
 
@@ -3977,7 +4316,7 @@ button.folder-tag:hover {
 .side-fold {
   height: 24px;
   padding: 0 8px 0 10px;
-  border-radius: 9px;
+  border-radius: var(--r-small);
   corner-shape: squircle;
   display: flex;
   align-items: center;
@@ -4004,7 +4343,7 @@ button.folder-tag:hover {
 .side-head .icon-button {
   width: 24px;
   height: 24px;
-  border-radius: 9px;
+  border-radius: var(--r-small);
 }
 
 .panel-foot .help:first-child {
@@ -4034,7 +4373,7 @@ button.folder-tag:hover {
 
 form:has(+ .panel-foot) > .field:has(+ .help),
 .panel-part > .field:has(> .license-key) {
-  border-bottom: 0;
+  border-bottom-width: 0;
 }
 
 .field.field > .license-key {
@@ -4055,6 +4394,13 @@ form:has(+ .panel-foot) > .field:has(+ .help),
   position: relative;
   margin: 0;
   background: var(--bg);
+}
+
+.welcome::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 52px;
   -webkit-app-region: drag;
 }
 
@@ -4154,7 +4500,8 @@ form:has(+ .panel-foot) > .field:has(+ .help),
   background: var(--text);
 }
 
-:root:has(.popover:not([aria-hidden])) :is(.accounts, .bar, .welcome) {
+:root:has(.popover:not([aria-hidden])) :is(.accounts, .bar),
+:root:has(.popover:not([aria-hidden])) .welcome::before {
   -webkit-app-region: no-drag;
 }
 
@@ -4211,7 +4558,7 @@ form:has(+ .panel-foot) > .field:has(+ .help),
 
 .folder-icons button {
   height: 30px;
-  border-radius: 10px;
+  border-radius: var(--r-small);
   corner-shape: squircle;
   display: grid;
   place-items: center;
@@ -4384,7 +4731,7 @@ form:has(+ .panel-foot) > .field:has(+ .help),
   position: sticky;
   z-index: 2;
   bottom: 0;
-  padding: 6px 8px;
+  padding: 8px 14px 8px 20px;
   border-radius: 0 0 var(--r-panel) var(--r-panel);
   background: var(--tray);
 }
@@ -4394,7 +4741,7 @@ form:has(+ .panel-foot) > .field:has(+ .help),
 }
 
 .compose-foot .format {
-  margin-left: 0;
+  margin-left: -6px;
   padding-bottom: 6px;
 }
 
@@ -4423,6 +4770,11 @@ form:has(+ .panel-foot) > .field:has(+ .help),
 
 :has(> .told) + .panel-foot {
   border-top: 1px solid var(--line);
+  transition: border-color 200ms ease;
+}
+
+[inert]:has(> .told) + .panel-foot {
+  border-top-color: transparent;
 }
 
 .panel-part.padded:has(> .help:only-child) {
@@ -4449,7 +4801,7 @@ form:has(+ .panel-foot) > .field:has(+ .help),
 .unlock {
   width: 400px;
   padding: 5px;
-  border-radius: 20px;
+  border-radius: 14px;
   corner-shape: squircle;
   display: flex;
   align-items: center;
@@ -4466,7 +4818,7 @@ form:has(+ .panel-foot) > .field:has(+ .help),
 }
 
 .hello .unlock .primary {
-  border-radius: 15px;
+  border-radius: 9px;
 }
 
 .unlock-note {
@@ -4507,6 +4859,46 @@ html[data-desk] #root {
   animation: swap 240ms ease-out;
 }
 
+.form > .fold {
+  flex: none;
+  min-height: 0;
+  margin: -2px -2px 0;
+}
+
+.form > .fold > .kinds {
+  margin: 2px 2px 12px;
+}
+
+.swap {
+  position: relative;
+}
+
+.swap-was {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+
+.swap-was .tray {
+  visibility: hidden;
+}
+
+.swap :is([data-swapped], .swap-was) > .form {
+  animation: none;
+}
+
+.tray[data-morph] {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+}
+
+.tray[data-morph] > .paper {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: clip;
+}
+
 .form > .make {
   align-self: center;
   margin-top: 10px;
@@ -4525,7 +4917,7 @@ html[data-desk] #root {
 
 .hosts button {
   padding: 9px 12px;
-  border-radius: 16px;
+  border-radius: var(--r-nest);
   corner-shape: squircle;
   display: flex;
   align-items: center;
@@ -4578,10 +4970,6 @@ html[data-desk] #root {
   font-weight: 600;
   line-height: 20px;
   text-align: center;
-}
-
-.from-there {
-  color: var(--quiet);
 }
 
 @media (width < 880px) {

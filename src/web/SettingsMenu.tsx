@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { cleanFolder, COLORS } from '../shared/folders.ts'
-import type { Account, Address, Color, Folder, Group, Own } from '../shared/types.ts'
+import { tellAbout, tells } from '../shared/notify.ts'
+import type { Account, Address, Category, Color, Folder, Group, Own } from '../shared/types.ts'
+import { AboutPane } from './About.tsx'
 import { ClientId, Field } from './AddAccount.tsx'
 import { DIVIDER, move, orderOf, setIcon, show, useBoxes, type Box } from './boxes.ts'
 import { ADDRESS } from '../shared/draft.ts'
@@ -8,14 +10,14 @@ import { People } from './ComposeView.tsx'
 import { bridge, engine } from './engine.ts'
 import { IconPick } from './IconPick.tsx'
 import { nameOf } from './format.ts'
-import { dropGroup, keyOf } from './groups.ts'
+import { allGroups, dropGroup, keyOf, titleOf } from './groups.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { LicensePane } from './License.tsx'
-import { Fold, Slides, Unfold } from './motion.tsx'
+import { Fold, Slides, Trail, Unfold } from './motion.tsx'
 import { AiAccounts, AiApps, AiPane } from './AiPane.tsx'
 import { alone, done, Head, Line, open } from './Panel.tsx'
 import { useSort } from './sort.ts'
-import { fail, saveSettings, toast, useApp, type Panel } from './store.ts'
+import { CATEGORIES, fail, saveSettings, toast, useApp, type Panel } from './store.ts'
 import { Choice, IconButton, Popover, Switch } from './ui.tsx'
 
 const STATES = {
@@ -30,6 +32,7 @@ function Main() {
   const license = useApp((s) => s.license)
   const accounts = useApp((s) => s.accounts)
   const settings = useApp((s) => s.settings)
+  const update = useApp((s) => s.update)
   if (!settings) return null
   return (
     <>
@@ -44,6 +47,7 @@ function Main() {
         </span>
       </Head>
       <div className="panel-part">
+        <Trail />
         {accounts.map((account) => (
           <button
             key={account.id}
@@ -75,6 +79,7 @@ function Main() {
         </Line>
       </div>
       <div className="panel-part">
+        <Trail />
         <Way to="list" icon="list" label="Mail list" />
         <Way to="mail" icon="mail-open" label="Reading and sending" />
         <Way
@@ -90,6 +95,12 @@ function Main() {
           icon="license"
           label="License"
           note={{ none: '', active: 'Active', ended: 'Ended' }[license.state]}
+        />
+        <Way
+          to="about"
+          icon="rocket"
+          label="About"
+          note={update.state === 'ready' || update.state === 'manual' ? 'Update' : 'Beta'}
         />
       </div>
     </>
@@ -229,6 +240,7 @@ function NewsPane() {
   const settings = useApp((s) => s.settings)
   const [asked, setAsked] = useState<'' | 'yes?' | 'no'>('')
   if (!settings) return null
+  const every: Category[] = [...CATEGORIES, ...allGroups().map(keyOf)]
   const own = async () => {
     await saveSettings({ banners: 'own' })
     bridge.testNote(!settings.sound, true)
@@ -247,10 +259,21 @@ function NewsPane() {
               ['all', 'All'],
               ['none', 'Nothing'],
             ]}
-            onChange={(notify) => void saveSettings({ notify })}
+            onChange={(notify) => void saveSettings({ notify, notifyFor: [] })}
           />
         </Line>
-        <Fold open={settings.notify !== 'none'}>
+        {every.map((key) => (
+          <Line key={key} label={titleOf(key)}>
+            <Switch
+              label={titleOf(key)}
+              on={tells(settings, key)}
+              onChange={(on) => void saveSettings(tellAbout(settings, every, key, on))}
+            />
+          </Line>
+        ))}
+      </div>
+      <Fold open={settings.notify !== 'none'}>
+        <div className="panel-part split">
           <Line
             label="On your screen"
             note={
@@ -286,33 +309,31 @@ function NewsPane() {
               onChange={(sound) => void saveSettings({ sound })}
             />
           </Line>
-        </Fold>
-      </div>
-      {asked && (
-        <Unfold>
-          <div className="panel-part padded told">
-            <p>
-              {asked === 'no'
-                ? `Mono Mail shows its own cards now, at the top right of your screen. They come even when ${SYSTEM || 'your system'} is set to stay quiet.`
-                : 'Did something appear at the top right of your screen?'}
-            </p>
-            {asked === 'yes?' && (
-              <span>
-                <button type="button" className="soft-button" onClick={() => setAsked('')}>
-                  Yes
-                </button>
-                <button type="button" className="soft-button" onClick={() => void own()}>
-                  No
-                </button>
-              </span>
-            )}
-          </div>
-        </Unfold>
-      )}
+        </div>
+      </Fold>
+      <Unfold open={!!asked}>
+        <div className="panel-part padded told">
+          <p>
+            {asked === 'no'
+              ? `Mono Mail shows its own cards now, at the top right of your screen. They come even when ${SYSTEM || 'your system'} is set to stay quiet.`
+              : `Did something appear at the ${SYSTEM === 'Windows' ? 'bottom' : 'top'} right of your screen?`}
+          </p>
+          {asked === 'yes?' && (
+            <span>
+              <button type="button" className="soft-button" onClick={() => setAsked('')}>
+                Yes
+              </button>
+              <button type="button" className="soft-button" onClick={() => void own()}>
+                No
+              </button>
+            </span>
+          )}
+        </div>
+      </Unfold>
       <div className="panel-foot">
         {SYSTEM && settings.banners === 'system' && (
           <button type="button" className="text-button" onClick={() => bridge.noteSettings()}>
-            Settings of {SYSTEM}
+            {bridge.platform === 'win32' ? 'Windows settings' : `Settings of ${SYSTEM}`}
           </button>
         )}
         <button
@@ -941,6 +962,8 @@ export function SettingsMenu({ panel }: { panel: Panel }) {
             <MailPane />
           ) : panel === 'news' ? (
             <NewsPane />
+          ) : panel === 'about' ? (
+            <AboutPane />
           ) : String(panel).startsWith('icon:') ? (
             <IconPane box={String(panel).slice(5)} />
           ) : panel === 'ai' ? (

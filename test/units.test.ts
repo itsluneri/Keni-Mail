@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { tellAbout, tells } from '../src/shared/notify.ts'
+import { plainNotes } from '../src/shared/update.ts'
 import { eras } from '../src/shared/eras.ts'
 import { claim } from '../src/shared/domain.ts'
 import { classify, readStructure } from '../src/engine/parse.ts'
+import { isOneClick, postOneClick, readMailto, waysOut } from '../src/engine/leave.ts'
 import {
   cleanDomain,
   closedTo,
@@ -82,6 +85,60 @@ test('mail is sorted by who wrote it and how', () => {
   assert.equal(sort('news@shop.example', { 'list-id': 'x' }, { known: true }), 'important')
 })
 
+test('mail from shops is sorted by what it says', () => {
+  const sort = (from: string, subject: string, headers = {}) =>
+    classify({
+      from,
+      to: ['me@own.dev'],
+      me: 'me@own.dev',
+      subject,
+      headers,
+      known: false,
+      replyToMe: false,
+    })
+  const list = { 'list-unsubscribe': '<https://shop.example/u>' }
+  assert.equal(sort('hello@shop.example', 'Your order #4711 has shipped', list), 'notifications')
+  assert.equal(sort('hallo@shop.example', 'Deine Bestellung ist da', list), 'notifications')
+  assert.equal(sort('info@shop.example', 'Ihre Rechnung vom 3. Mai', list), 'notifications')
+  assert.equal(sort('hello@app.example', '482913 is your login code', list), 'notifications')
+  assert.equal(
+    sort('hello@app.example', 'Your login code', { 'feedback-id': 'x' }),
+    'notifications',
+  )
+  assert.equal(sort('hello@shop.example', 'New colors for spring', list), 'news')
+  assert.equal(sort('hello@shop.example', 'Get 20% off your order', list), 'news')
+  assert.equal(sort('service@paypal.com', '30 % Rabatt bei deinem nächsten Einkauf', list), 'news')
+  assert.equal(sort('service@paypal.com', 'You sent a payment', list), 'notifications')
+  assert.equal(sort('newsletter@shop.example', 'Hello again'), 'news')
+  assert.equal(
+    sort('notifications@github.com', '[shop] Add a 20% sale banner', { ...list, 'list-id': 'x' }),
+    'notifications',
+  )
+  assert.equal(sort('ana@example.com', 'Your order of coffee'), 'important')
+})
+
+test('ways to unsubscribe are read from the header', async () => {
+  assert.deepEqual(
+    waysOut('<mailto:out@list.example?subject=stop>, <https://list.example/u?id=1>'),
+    {
+      web: 'https://list.example/u?id=1',
+      mail: 'mailto:out@list.example?subject=stop',
+    },
+  )
+  assert.deepEqual(waysOut('<javascript:alert(1)>'), { web: '', mail: '' })
+  assert.equal(isOneClick({ 'list-unsubscribe-post': 'List-Unsubscribe=One-Click' }), true)
+  assert.equal(isOneClick({}), false)
+  assert.deepEqual(readMailto('mailto:out@list.example?subject=Stop%20it&body=a%0D%0Ab'), {
+    address: 'out@list.example',
+    subject: 'Stop it',
+    body: 'a b',
+  })
+  assert.equal(readMailto('mailto:a@b.example,c@d.example'), null)
+  assert.equal(readMailto('mailto:'), null)
+  for (const bad of ['http://list.example/u', 'https://127.0.0.1/u', 'https://localhost/u'])
+    assert.equal(await postOneClick(bad), false, bad)
+})
+
 test('structures split into text, html, inline images and files', () => {
   const found = readStructure({
     type: 'multipart/mixed',
@@ -154,6 +211,34 @@ test('mail is grouped by day, week and month', () => {
   assert.equal(newYear(at(2026, 11, 31, 9)), 'Yesterday')
   assert.equal(newYear(at(2026, 11, 29, 9)), 'This week')
   assert.equal(newYear(at(2026, 11, 2, 9)), 'December 2026')
+})
+
+test('notifications can be picked for each category', () => {
+  const every = ['important', 'news', 'notifications', 'other', 'own:3']
+  const about = (now: Parameters<typeof tells>[0]) => every.filter((one) => tells(now, one))
+  const usual = { notify: 'important', notifyFor: [] } as const
+  const start = { ...usual, notifyFor: [] as string[] }
+  assert.deepEqual(about(start), ['important', 'own:3'])
+  const news = tellAbout(start, every, 'news', true)
+  assert.equal(news.notify, 'some')
+  assert.deepEqual(about(news), ['important', 'news', 'own:3'])
+  assert.deepEqual(tellAbout(news, every, 'news', false), usual)
+  const all = { notify: 'all', notifyFor: [] as string[] } as const
+  const quieter = tellAbout(all, every, 'own:3', false)
+  assert.deepEqual(about(quieter), ['important', 'news', 'notifications', 'other'])
+  assert.deepEqual(tellAbout(quieter, every, 'own:3', true), all)
+  const none = { notify: 'none', notifyFor: [] as string[] } as const
+  const one = tellAbout(none, every, 'other', true)
+  assert.deepEqual(about(one), ['other'])
+  assert.deepEqual(tellAbout(one, every, 'other', false), none)
+})
+
+test('what is new in an update is shown as plain lines', () => {
+  assert.equal(plainNotes('- One\n- **Two\n\n# Three'), 'One\nTwo\nThree')
+  assert.equal(plainNotes('<ul><li>One</li><li>Two <b>big</b></li></ul>'), 'One\nTwo\nbig')
+  assert.equal(plainNotes([{ note: 'One' }, { note: null }]), 'One')
+  assert.equal(plainNotes(null), '')
+  assert.equal(plainNotes('a\nb\nc\nd\ne\nf\ng').split('\n').length, 6)
 })
 
 test('providers are found by address, and closed ones are explained', () => {

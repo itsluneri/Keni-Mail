@@ -12,7 +12,7 @@ const SAME: Record<string, string> = {
   'githubsupport.com': 'github.com',
 }
 
-async function outside(host: string) {
+export async function outside(host: string) {
   if (isIP(host) || !/^[a-z0-9.-]+\.[a-z0-9-]{2,}$/i.test(host)) return false
   const found = await lookup(host, { all: true })
   return found.length > 0 && found.every((one) => !isPrivate(one.address))

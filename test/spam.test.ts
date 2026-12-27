@@ -33,7 +33,7 @@ const none = head({ spf: '', dkim: '', dmarc: '' })
 const failed = head({ spf: 'fail', dkim: 'none', dmarc: 'fail' })
 
 const mail = (from: string, name: string, patch: Partial<Case> = {}): Case => ({
-  me: 'leni@lunmail.test',
+  me: 'leni@monomail.test',
   myName: 'Leni Sommer',
   from: { name, address: from },
   replyTo: [],
@@ -143,7 +143,7 @@ test('spam and scams are caught', () => {
     [
       'blackmail from my own address',
       ['spam'],
-      mail('leni@lunmail.test', 'Leni', {
+      mail('leni@monomail.test', 'Leni', {
         head: failed,
         subject: 'I recorded you',
         text: 'I have hacked your device and recorded you. Send bitcoin to this wallet address.',
@@ -315,12 +315,13 @@ test('links, domains and logos are read', () => {
 
 const message = (patch: Partial<Message>): Message => ({
   id: 1,
+  left: 0,
   known: false,
   messageId: '',
   references: '',
   subject: '',
   from: { name: 'Shop', address: 'orders@shop.example' },
-  to: [{ name: '', address: 'leni@lunmail.test' }],
+  to: [{ name: '', address: 'leni@monomail.test' }],
   cc: [],
   replyTo: [],
   date: 0,
@@ -382,7 +383,7 @@ test('mail that can’t be answered says so, and offers who can', () => {
     ),
     null,
   )
-  assert.equal(contactIn(message({ text: 'Your login is leni@lunmail.test' })), '')
+  assert.equal(contactIn(message({ text: 'Your login is leni@monomail.test' })), '')
 })
 
 test('mail that must not be passed on says so', () => {

@@ -11,7 +11,7 @@ import {
 import { createPortal } from 'react-dom'
 import { choices, FIRST_DAY, when } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
-import { Glide, useLeave } from './motion.tsx'
+import { Glide, Slides, Trail, useLeave } from './motion.tsx'
 import { tip } from './Tip.tsx'
 
 export function IconButton({
@@ -47,12 +47,14 @@ export function Popover({
   tray,
   stay,
   keep,
+  over,
   fit,
   children,
 }: {
   anchor: HTMLElement | { x: number; y: number }
   onClose(): void
   align?: 'start' | 'end' | 'edge'
+  over?: boolean | undefined
   tray?: ReactNode
   stay?: boolean
   keep?: boolean
@@ -75,7 +77,12 @@ export function Popover({
       anchor instanceof HTMLElement
         ? anchor.getBoundingClientRect()
         : new DOMRect(anchor.x, anchor.y, 0, 0)
-    const { offsetWidth: width, offsetHeight: height } = it
+    const { offsetWidth: width } = it
+    // A page that is still sliding in hasn't got its full height yet.
+    const slides = it.querySelector<HTMLElement>('.slides')
+    const page = slides?.firstElementChild
+    const late = slides && page instanceof HTMLElement ? page.offsetHeight - slides.offsetHeight : 0
+    const height = it.offsetHeight + late
     const foot = anchor instanceof HTMLElement ? under(anchor) : at.bottom
     const left =
       align === 'edge' ? innerWidth : align === 'end' ? at.right - width + 6 : at.left - 6
@@ -99,6 +106,7 @@ export function Popover({
       const to = event.target as Element
       if (to.closest('.suggest')) return
       if (box.current?.contains(to)) return
+      if (!over && to.closest('.popover[data-over]')) return
       if (anchor instanceof HTMLElement && anchor.contains(to) && !strict(anchor)) return
       onClose()
       if (event.button || !to.closest('.rows, .message, .related')) return
@@ -117,6 +125,7 @@ export function Popover({
     const strict = (it: HTMLElement) => stay && !it.matches('[data-toggles]')
     const key = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || document.querySelector('.suggest:not([data-leaving])')) return
+      if (!over && document.querySelector('.popover[data-over]:not([data-leaving])')) return
       event.stopPropagation()
       event.preventDefault()
       onClose()
@@ -129,12 +138,13 @@ export function Popover({
       removeEventListener('keydown', key, true)
       removeEventListener('blur', stay ? inFrame : onClose)
     }
-  }, [anchor, onClose, stay])
+  }, [anchor, onClose, stay, over])
 
   return createPortal(
     <div
       ref={box}
       className="popover"
+      data-over={over || undefined}
       onMouseDown={keep ? (event) => event.preventDefault() : undefined}
       data-up={place?.bottom !== undefined || undefined}
       data-capped={place?.cap ? '' : undefined}
@@ -211,6 +221,7 @@ export function Suggest({
         maxHeight: place.height || undefined,
       }}
     >
+      <Trail />
       {children}
     </div>,
     document.body,
@@ -243,10 +254,12 @@ export function Menu({
   anchor: HTMLElement | { x: number; y: number }
   align?: 'start' | 'end'
   keep?: boolean
+  over?: boolean | undefined
 }) {
   const line = items.indexOf('line')
   const part = (list: MenuItem[]) => (
     <div className="menu" role="menu">
+      <Trail />
       {list.map((item) => {
         if (item === 'line') return null
         if ('title' in item)
@@ -259,7 +272,6 @@ export function Menu({
           if (!item.edit) return
           event.preventDefault()
           event.stopPropagation()
-          onClose()
           item.edit({ x: event.clientX, y: event.clientY })
         }
         return (
@@ -418,6 +430,7 @@ export function WhenMenu({
     </form>
   ) : (
     <div className="menu">
+      <Trail />
       <button type="button" className="menu-item" onClick={() => setOwn(true)}>
         <span>Pick a day</span>
       </button>
@@ -425,36 +438,39 @@ export function WhenMenu({
   )
   return (
     <Popover onClose={onClose} tray={tray} fit={own} {...rest}>
-      {own ? (
-        <Calendar value={day} onChange={setDay} />
-      ) : (
-        <div className="menu when">
-          <p className="menu-title">{title}</p>
-          {options.map((one) => (
-            <button
-              key={one.label}
-              type="button"
-              className="menu-item"
-              onClick={() => pick(one.at)}
-            >
-              <span>{one.label}</span>
-              <small>{when(one.at)}</small>
-            </button>
-          ))}
-          {extra && (
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                onClose()
-                extra.run()
-              }}
-            >
-              <span>{extra.label}</span>
-            </button>
-          )}
-        </div>
-      )}
+      <Slides page={own ? 'day' : 'list'} depth={own ? 1 : 0}>
+        {own ? (
+          <Calendar value={day} onChange={setDay} />
+        ) : (
+          <div className="menu when">
+            <Trail />
+            <p className="menu-title">{title}</p>
+            {options.map((one) => (
+              <button
+                key={one.label}
+                type="button"
+                className="menu-item"
+                onClick={() => pick(one.at)}
+              >
+                <span>{one.label}</span>
+                <small>{when(one.at)}</small>
+              </button>
+            ))}
+            {extra && (
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  onClose()
+                  extra.run()
+                }}
+              >
+                <span>{extra.label}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </Slides>
     </Popover>
   )
 }

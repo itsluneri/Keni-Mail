@@ -40,6 +40,7 @@ export type View =
   | { kind: 'folder'; id: number }
   | { kind: 'starred' }
   | { kind: 'snoozed' }
+  | { kind: 'lists' }
   | { kind: 'search'; query: string }
 
 export type SyncState = 'connecting' | 'syncing' | 'ready' | 'offline' | 'auth'
@@ -101,7 +102,21 @@ export type ThreadRow = {
   logo: string
   verdict: Verdict
   mine: boolean
+  list: boolean
 }
+
+export type Subscription = {
+  accountId: number
+  address: string
+  name: string
+  logo: string
+  recent: number
+  total: number
+  last: number
+  left: number
+}
+
+export type Leaving = { how: 'done' | 'mail' | 'page'; url: string }
 
 export type ThreadPage = { rows: ThreadRow[]; total: number; more: boolean }
 
@@ -134,6 +149,7 @@ export type Message = {
   snippet: string
   attachments: Attachment[]
   unsubscribe: string
+  left: number
   images: boolean
   draft: boolean
   logo: string
@@ -228,7 +244,8 @@ export type AiInfo = {
 export type Settings = {
   theme: 'system' | 'light' | 'dark'
   images: 'ask' | 'always'
-  notify: 'important' | 'all' | 'none'
+  notify: 'important' | 'all' | 'none' | 'some'
+  notifyFor: string[]
   spam: 'move' | 'warn' | 'off'
   logos: boolean
   layout: 'top' | 'side'
@@ -332,6 +349,9 @@ export type EngineApi = {
   undo(token: Undo): void
   snooze(threadIds: string[], until: number): void
   categorize(accountId: number, address: string, category: Category | null): void
+  subscriptions(accountId: number): Subscription[]
+  leaveList(accountId: number, address: string, messageId?: number): Promise<Leaving>
+  markLeft(accountId: number, address: string): void
   addFolder(accountId: number, name: string, color?: Color, icon?: string): Promise<number>
   changeFolder(id: number, patch: { name?: string; color?: Color; icon?: string }): Promise<void>
   removeFolder(id: number): Promise<void>

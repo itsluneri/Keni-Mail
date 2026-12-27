@@ -174,7 +174,7 @@ export function AiApps() {
             className="text-button strong"
             onClick={() =>
               void copy(
-                `claude mcp add --scope user lunmail -- ${quoted(command)}`,
+                `claude mcp add --scope user mono-mail -- ${quoted(command)}`,
                 'Command copied',
               )
             }
@@ -188,7 +188,7 @@ export function AiApps() {
             className="text-button strong"
             onClick={() =>
               void copy(
-                JSON.stringify({ mcpServers: { lunmail: { command, args: [] } } }, null, 2),
+                JSON.stringify({ mcpServers: { 'mono-mail': { command, args: [] } } }, null, 2),
                 'Setup copied',
               )
             }

@@ -2,7 +2,7 @@ import { junk, letters, passed } from './demo-letters.ts'
 import type { Boxes, Seed } from './servers.ts'
 
 export const DEMO = [
-  { email: 'hello@lunmail.test', name: 'Leni Sommer' },
+  { email: 'hello@monomail.test', name: 'Leni Sommer' },
   { email: 'studio@lunicons.test', name: 'Leni Sommer' },
   { email: 'leni.sommer@mail.test', name: 'Leni Sommer' },
 ]
@@ -31,7 +31,7 @@ const people: Seed[] = [
     text: 'Great, I’ll set up the room.\n\nCould you bring the version with no toolbar? It grew on me overnight.',
     at: mins(41),
     id: '<tabs-4@example.com>',
-    parents: ['<tabs-1@lunmail.test>', '<tabs-2@example.com>', '<tabs-3@lunmail.test>'],
+    parents: ['<tabs-1@monomail.test>', '<tabs-2@example.com>', '<tabs-3@monomail.test>'],
   },
   {
     from: ['Marek Dvorak', 'marek@example.com'],
@@ -39,7 +39,7 @@ const people: Seed[] = [
     text: 'Two out of three people never open a second one. The rest use the same two.',
     at: mins(150),
     id: '<tabs-2@example.com>',
-    parents: ['<tabs-1@lunmail.test>'],
+    parents: ['<tabs-1@monomail.test>'],
     flags: SEEN,
   },
   {
@@ -204,7 +204,9 @@ const news: Seed[] = [
   at: mins(200 + n * 900),
   headers: {
     ...passed(`${name.toLowerCase().replace(/[^a-z]/g, '')}.example`),
-    'List-Unsubscribe': '<https://example.com/unsubscribe>',
+    'List-Unsubscribe':
+      n === 1 ? '<mailto:leave@typeweekly.example>' : '<https://example.com/unsubscribe>',
+    ...(n === 2 ? {} : { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }),
   },
   flags: n > 1 ? SEEN : [],
 }))
@@ -214,7 +216,7 @@ const alerts: Seed[] = Array.from({ length: 11 }, (_, n) => ({
     n % 2
       ? ['Parcel Service', 'tracking@parcel.example']
       : ['Repo Host', 'notifications@github.com'],
-  subject: n % 2 ? `Parcel ${4100 + n} is on its way` : `[lunmail] Build ${880 - n} passed`,
+  subject: n % 2 ? `Parcel ${4100 + n} is on its way` : `[mono-mail] Build ${880 - n} passed`,
   text: n % 2 ? 'It should reach you tomorrow between 9 and 12.' : 'All checks have passed.',
   at: mins(260 + n * 400),
   headers: {
@@ -247,7 +249,7 @@ const sent: Seed[] = [
     subject: 'Do we still want tabs?',
     text: 'Do we still want tabs? I always end up with one, and I doubt I’m alone.',
     at: mins(200),
-    id: '<tabs-1@lunmail.test>',
+    id: '<tabs-1@monomail.test>',
     flags: SEEN,
   },
   {
@@ -256,8 +258,8 @@ const sent: Seed[] = [
     subject: 'Re: Do we still want tabs?',
     text: 'Then they go. Those two can live in the search field.\n\nI drew two layouts last week. Are you around at ten tomorrow?',
     at: mins(95),
-    id: '<tabs-3@lunmail.test>',
-    parents: ['<tabs-1@lunmail.test>', '<tabs-2@example.com>'],
+    id: '<tabs-3@monomail.test>',
+    parents: ['<tabs-1@monomail.test>', '<tabs-2@example.com>'],
     flags: SEEN,
   },
 ]

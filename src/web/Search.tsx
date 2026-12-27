@@ -7,7 +7,7 @@ import { Icon, type IconName } from './icons.tsx'
 import { closeSearch, get, goView, openSearch, set, useApp } from './store.ts'
 import { IconButton, Suggest } from './ui.tsx'
 
-const KEEP = 'lunmail-searches'
+const KEEP = 'mono-mail-searches'
 
 export const reach = () => Math.min(300, Math.round(innerWidth * 0.4))
 

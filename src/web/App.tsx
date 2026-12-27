@@ -20,6 +20,7 @@ import { ThreadView } from './ThreadView.tsx'
 import { reportMenu, typing } from './menu.ts'
 import { Menu } from './ui.tsx'
 import { Welcome } from './Welcome.tsx'
+import { WindowButtons } from './WindowButtons.tsx'
 import type { Toast as Note } from './store.ts'
 import {
   act,
@@ -337,7 +338,8 @@ function drop() {
 }
 
 function letGo(event: MouseEvent) {
-  if (event.detail) (event.target as Element).closest<HTMLElement>('.icon-button')?.blur()
+  if (event.detail)
+    (event.target as Element).closest<HTMLElement>('.icon-button, .update-tag')?.blur()
 }
 
 export function App() {
@@ -392,6 +394,7 @@ export function App() {
       <Tips />
       {panel !== null && <SettingsMenu panel={panel} />}
       {textMenu && <TextTools menu={textMenu} />}
+      <WindowButtons />
     </div>
   )
 }

@@ -57,6 +57,12 @@ const STYLE =
 export const htmlOf = (draft: Draft) =>
   `<div style="${STYLE}">${dress(draft.html)}</div>${draft.quote}`
 
+export async function plainMessage(account: AccountRow, to: string, subject: string, text: string) {
+  const from = { name: account.name, address: account.email }
+  const raw = await new MailComposer({ from, to, subject, text }).compile().build()
+  return { raw, envelope: { from: account.email, to: [to] } }
+}
+
 export async function buildMessage(draft: Draft, account: AccountRow) {
   const html = htmlOf(draft)
   const domain = account.email.split('@')[1] ?? 'localhost'

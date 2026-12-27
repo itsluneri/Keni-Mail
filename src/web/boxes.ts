@@ -70,6 +70,7 @@ const FIXED: Box[] = [
   { key: 'inbox', view: { kind: 'role', role: 'inbox' }, label: ROLE_NAMES.inbox, icon: 'inbox' },
   { key: 'starred', view: { kind: 'starred' }, label: 'Starred', icon: 'star' },
   { key: 'snoozed', view: { kind: 'snoozed' }, label: 'Snoozed', icon: 'clock' },
+  { key: 'lists', view: { kind: 'lists' }, label: 'Newsletters', icon: 'mail-open' },
   ...(
     [
       ['sent', 'send'],

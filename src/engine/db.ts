@@ -17,6 +17,7 @@ import type {
   Settings,
   Sort,
   Sorted,
+  Subscription,
   Thread,
   ThreadPage,
   ThreadRow,
@@ -27,7 +28,7 @@ import type {
 import { FREE, hostOf, siteOf } from '../shared/domain.ts'
 import { honest } from '../shared/files.ts'
 import { folderKey, isIcon } from '../shared/folders.ts'
-import type { Structure } from './parse.ts'
+import { sortMail, type Structure } from './parse.ts'
 import { borrows, isBrand, verified, type Case, type Count, type Head } from './spam.ts'
 import { preview } from './text.ts'
 
@@ -147,6 +148,7 @@ const COLUMNS = [
   ['messages', 'tries', 'INTEGER NOT NULL DEFAULT 0'],
   ['messages', 'sorted', `TEXT NOT NULL DEFAULT ''`],
   ['senders', 'trust', 'INTEGER NOT NULL DEFAULT 0'],
+  ['senders', 'left_at', 'INTEGER NOT NULL DEFAULT 0'],
   ['folders', 'color', `TEXT NOT NULL DEFAULT ''`],
   ['folders', 'icon', `TEXT NOT NULL DEFAULT ''`],
 ] as const
@@ -235,6 +237,7 @@ const DEFAULTS: Settings = {
   theme: 'light',
   images: 'ask',
   notify: 'important',
+  notifyFor: [],
   spam: 'move',
   logos: true,
   layout: 'top',
@@ -787,6 +790,110 @@ export class Store {
     )?.category
   }
 
+  subscriptions(accountId: number): Subscription[] {
+    return this.#all<Record<string, string | number | null>>(
+      `SELECT m.account_id, m.from_addr, m.from_name, m.head, m.verdict, 0 AS mine,
+        MAX(m.date) AS last, COUNT(*) AS total, SUM(m.date > ?) AS recent,
+        COALESCE(s.left_at, 0) AS left_at
+       FROM messages m JOIN folders f ON f.id = m.folder_id
+       LEFT JOIN senders s ON s.account_id = m.account_id AND s.address = m.from_addr
+       WHERE (? = 0 OR m.account_id = ?) AND m.mine = 0 AND m.unsubscribe <> ''
+         AND m.verdict <> 'spam' AND COALESCE(f.role, '') NOT IN ('junk', 'sent', 'drafts')
+       GROUP BY m.account_id, m.from_addr
+       HAVING SUM(COALESCE(NULLIF(m.sorted, ''), m.category) <> 'notifications') > 0
+       ORDER BY recent DESC, last DESC`,
+      Date.now() - 90 * 86_400_000,
+      accountId,
+      accountId,
+    ).map((row) => ({
+      accountId: Number(row.account_id),
+      address: String(row.from_addr),
+      name: String(row.from_name || row.from_addr),
+      logo: logoOf(row),
+      recent: Number(row.recent),
+      total: Number(row.total),
+      last: Number(row.last),
+      left: Number(row.left_at),
+    }))
+  }
+
+  listMail(accountId: number, address: string, id = 0) {
+    return this.#get<{
+      unsubscribe: string
+      verdict: string
+      notice: number
+      srv_uid: number | null
+      srv_folder_id: number | null
+    }>(
+      `SELECT m.unsubscribe, m.verdict, m.srv_uid, m.srv_folder_id,
+        COALESCE(NULLIF(m.sorted, ''), m.category) = 'notifications' AS notice
+       FROM messages m JOIN folders f ON f.id = m.folder_id
+       WHERE m.account_id = ? AND m.from_addr = ? AND m.mine = 0 AND m.unsubscribe <> ''
+         AND (? = 0 OR m.id = ?) AND COALESCE(f.role, '') <> 'junk'
+       ORDER BY notice, m.date DESC LIMIT 1`,
+      accountId,
+      address,
+      id,
+      id,
+    )
+  }
+
+  leave(accountId: number, address: string, at: number) {
+    this.#run(
+      `INSERT INTO senders (account_id, address, left_at) VALUES (?, ?, ?)
+       ON CONFLICT (account_id, address) DO UPDATE SET left_at = excluded.left_at`,
+      accountId,
+      address,
+      at,
+    )
+  }
+
+  resort(after: number, limit: number) {
+    const ids = this.#all<{ id: number }>(
+      `SELECT id FROM messages WHERE id > ? AND mine = 0 AND head NOT IN ('', 'null')
+       ORDER BY id LIMIT ?`,
+      after,
+      limit,
+    ).map((one) => one.id)
+    this.transaction(() => ids.forEach((id) => this.#resort(id)))
+    return ids.at(-1) ?? 0
+  }
+
+  #resort(id: number) {
+    const row = this.#get<Record<string, string | number | null>>(
+      `SELECT m.account_id, m.from_addr, m.to_json, m.cc_json, m.subject, m.refs, m.head,
+        m.sorted, m.category, a.email FROM messages m JOIN accounts a ON a.id = m.account_id
+       WHERE m.id = ? AND m.mine = 0`,
+      id,
+    )
+    const head = readStoredHead(row?.head)
+    if (!row || !head) return
+    const accountId = Number(row.account_id)
+    const from = String(row.from_addr)
+    const everyone = [row.to_json, row.cc_json].flatMap(
+      (one) => JSON.parse(String(one)) as Address[],
+    )
+    const before = String(row.sorted)
+    const next = sortMail({
+      from,
+      to: everyone.map((one) => one.address),
+      me: String(row.email).toLowerCase(),
+      subject: String(row.subject),
+      bulk: head.bulk,
+      auto: head.auto,
+      relayed: head.relayed ?? (before || row.category) === 'notifications',
+      known: this.knows(accountId, from),
+      replyToMe: this.wroteAny(accountId, String(row.refs).split(' ').filter(Boolean)),
+    })
+    if (next === before) return
+    this.#run(
+      'UPDATE messages SET sorted = ?, category = ? WHERE id = ?',
+      next,
+      this.senderCategory(accountId, from) || next,
+      id,
+    )
+  }
+
   categorize(accountId: number, address: string, category: Category | null) {
     if (category?.startsWith('own:') && !this.ownIn(accountId, Number(category.slice(4)))) return
     this.#run(
@@ -1034,6 +1141,7 @@ export class Store {
 
   setHead(id: number, head: Head | null) {
     this.#run('UPDATE messages SET head = ? WHERE id = ?', JSON.stringify(head), id)
+    if (head) this.#resort(id)
   }
 
   evidence(id: number) {
@@ -1268,6 +1376,8 @@ export class Store {
             AND m.folder_id IN (SELECT id FROM folders WHERE role = 'inbox')`,
           args: [accountId],
         }
+      case 'lists':
+        return null
       case 'search':
         return this.#searchScope(accountId, view.query)
     }
@@ -1332,6 +1442,7 @@ export class Store {
         COALESCE((SELECT f.id FROM messages x JOIN folders f ON f.id = x.folder_id
          WHERE x.thread_id = p.thread_id AND f.role IS NULL LIMIT 1), 0) AS folder,
         m.from_name, m.from_addr, m.to_json, m.subject, m.snippet, m.mine, m.head, m.verdict,
+        m.unsubscribe <> '' AS list,
         c.sent AS known, c.received,
         (SELECT COUNT(DISTINCT CASE WHEN x.message_id = '' THEN x.id ELSE x.message_id END)
          FROM messages x LEFT JOIN folders f ON f.id = x.folder_id
@@ -1371,6 +1482,7 @@ export class Store {
           logo: seen(logoOf(row)),
           verdict: (row.verdict || 'ok') as Verdict,
           mine: !!row.mine,
+          list: !!row.list && !row.mine,
         }
       }),
     }
@@ -1479,7 +1591,7 @@ export class Store {
     const accountId = from || (this.threadAccount(threadId) ?? 0)
     const rows = this.#all<Record<string, string | number | null>>(
       `SELECT m.*, f.role, b.html, b.text, COALESCE(s.images, 0) AS images, c.sent AS known,
-        c.received
+        c.received, COALESCE(s.left_at, 0) AS left_at
        FROM messages m JOIN folders f ON f.id = m.folder_id
        LEFT JOIN bodies b ON b.message_id = m.id
        LEFT JOIN senders s ON s.account_id = m.account_id AND s.address = m.from_addr
@@ -1537,6 +1649,7 @@ export class Store {
         text: String(row.text ?? ''),
         snippet: String(row.snippet),
         unsubscribe: String(row.unsubscribe),
+        left: Number(row.left_at),
         images: !!row.images,
         draft: !!row.draft,
         logo: logoOf(row),

@@ -17,7 +17,7 @@ import {
 } from './boxes.ts'
 import { count } from './format.ts'
 import { Icon } from './icons.tsx'
-import { Fold, Glide, Roll } from './motion.tsx'
+import { Fold, Glide, Roll, Trail } from './motion.tsx'
 import { reach } from './Search.tsx'
 import { useSort } from './sort.ts'
 import {
@@ -46,11 +46,9 @@ const swap = () => {
   void saveSettings({ layout: side ? 'top' : 'side' })
 }
 
-function useMore(
-  out: Box[],
-  button: HTMLElement | null,
-  onEdit: (at: Spot, key: string, from: HTMLElement | null) => void,
-) {
+type OnEdit = (at: Spot, key: string, from: HTMLElement | null, back: () => void) => void
+
+function useMore(out: Box[], button: HTMLElement | null, onEdit: OnEdit, back: () => void) {
   const side = useApp((s) => s.settings?.layout === 'side')
   const view = useApp((s) => s.view)
   const totals = useNumbers()
@@ -58,7 +56,7 @@ function useMore(
     label: box.label,
     icon: box.icon,
     ...(box.color ? { color: box.color } : {}),
-    edit: (at) => onEdit(at, box.key, button),
+    edit: (at) => onEdit(at, box.key, button, back),
     current: sameView(box.view, view),
     ...(totals[box.key] ? { hint: count(totals[box.key] ?? 0) } : {}),
     run: () => goView(box.view),
@@ -78,9 +76,13 @@ function useMore(
           {
             label: 'New folder…',
             icon: 'folder' as const,
-            run: () => openPanel('folder', button),
+            run: () => openPanel('folder', button, back),
           },
-          { label: 'New category…', icon: 'tag' as const, run: () => openPanel('own', button) },
+          {
+            label: 'New category…',
+            icon: 'tag' as const,
+            run: () => openPanel('own', button, back),
+          },
         ]),
     ...(side
       ? []
@@ -91,14 +93,19 @@ function useMore(
             run: () => raise(!up),
           },
         ]),
-    { label: 'Sort and hide…', icon: 'sort', run: () => openPanel('boxes', button) },
+    { label: 'Sort and hide…', icon: 'sort', run: () => openPanel('boxes', button, back) },
     { label: side ? 'Show on top' : 'Show on the left', icon: 'sidebar', run: swap },
   ]
   return rest.length ? [...rest, 'line' as const, ...tools] : tools
 }
 
 function useBoxMenu() {
-  const [menu, setMenu] = useState<{ at: Spot; key: string; from: HTMLElement | null } | null>(null)
+  const [menu, setMenu] = useState<{
+    at: Spot
+    key: string
+    from: HTMLElement | null
+    back?: () => void
+  } | null>(null)
   const side = useApp((s) => s.settings?.layout === 'side')
   const settings = useApp((s) => s.settings)
   const account = useAccount()
@@ -106,7 +113,8 @@ function useBoxMenu() {
     event.preventDefault()
     setMenu({ at: { x: event.clientX, y: event.clientY }, key, from: event.currentTarget })
   }
-  const openAt = (at: Spot, key: string, from: HTMLElement | null) => setMenu({ at, key, from })
+  const openAt: OnEdit = (at, key, from, back) => setMenu({ at, key, from, back })
+  const back = menu ? (menu.back ?? (() => setMenu(menu))) : undefined
   const folder =
     menu && account?.folders.find((one) => folderKey(account.id, one.path) === menu.key)
   const step = (key: string, by: -1 | 1) => {
@@ -131,6 +139,7 @@ function useBoxMenu() {
   const node = menu && (
     <Menu
       anchor={menu.at}
+      over={!!menu.back}
       onClose={() => setMenu(null)}
       items={[
         ...(side || inBar
@@ -170,7 +179,7 @@ function useBoxMenu() {
               {
                 label: 'Change icon…',
                 icon: 'palette' as const,
-                run: () => openPanel(`icon:${menu.key}`, menu.from),
+                run: () => openPanel(`icon:${menu.key}`, menu.from, back),
               },
             ]),
         ...(side || !inBar
@@ -194,7 +203,7 @@ function useBoxMenu() {
               {
                 label: 'Edit folder…',
                 icon: 'pencil' as const,
-                run: () => openPanel(`folder:${folder.id}`, menu.from),
+                run: () => openPanel(`folder:${folder.id}`, menu.from, back),
               },
             ]
           : []),
@@ -203,14 +212,14 @@ function useBoxMenu() {
               {
                 label: 'Edit category…',
                 icon: 'pencil' as const,
-                run: () => openPanel(menu.key as Own, menu.from),
+                run: () => openPanel(menu.key as Own, menu.from, back),
               },
             ]
           : []),
         {
           label: 'Sort and hide…',
           icon: 'sort',
-          run: () => openPanel(folder ? 'folders' : 'boxes', menu.from),
+          run: () => openPanel(folder ? 'folders' : 'boxes', menu.from, back),
         },
       ]}
     />
@@ -218,15 +227,10 @@ function useBoxMenu() {
   return { open, openAt, node }
 }
 
-function More({
-  out,
-  onEdit,
-}: {
-  out: Box[]
-  onEdit(at: Spot, key: string, from: HTMLElement | null): void
-}) {
+function More({ out, onEdit }: { out: Box[]; onEdit: OnEdit }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  const items = useMore(out, anchor, onEdit)
+  const items = useMore(out, anchor, onEdit, () => setAnchor(anchor))
+  const busy = useApp((s) => s.panel !== null)
   return (
     <>
       <IconButton
@@ -239,7 +243,7 @@ function More({
           setAnchor(anchor ? null : event.currentTarget)
         }}
       />
-      {anchor && <Menu anchor={anchor} onClose={() => setAnchor(null)} items={items} />}
+      {anchor && !busy && <Menu anchor={anchor} onClose={() => setAnchor(null)} items={items} />}
     </>
   )
 }
@@ -280,7 +284,8 @@ function Tab({
 
 const ICONS = 28 * 5 + 4 * 4 + 12
 const SMALL = 32
-const LINE = 17
+const LINE = 19
+const GAP = 4
 
 type Bare = 'none' | 'some' | 'all'
 
@@ -288,7 +293,7 @@ const isBare = (box: Box, bare: Bare) => bare === 'all' || (bare === 'some' && i
 
 const fits = (room: number, widths: number[]) => {
   let left = room
-  const over = widths.findIndex((one) => (left -= one + 2) < 0)
+  const over = widths.findIndex((one) => (left -= one + GAP) < 0)
   return over < 0 ? widths.length : over
 }
 
@@ -356,7 +361,7 @@ export function BoxTabs() {
       })
     const room = box.clientWidth - 12 - ICONS - SMALL
     const plan = (mine: number[]) => {
-      const beside = (width: number) => fits(room - width - 2 - LINE, mine)
+      const beside = (width: number) => fits(room - width - GAP - LINE, mine)
       const all = other ? beside(widths.at(-1) ?? 0) : fits(room, mine)
       return here >= all ? Math.min(here, beside((mine[here] ?? 0) + 24)) : all
     }
@@ -481,6 +486,7 @@ export function BoxSide() {
       <div className="side-scroll" ref={list}>
         <div className="side-list" onPointerDown={sort}>
           <Glide jump />
+          <Trail />
           {shown.map((box) =>
             box ? row(box) : <i key="|" className="side-line" data-key="|" data-fixed="" />,
           )}
@@ -512,6 +518,7 @@ export function BoxSide() {
             <Fold open={open}>
               <div className="side-list" onPointerDown={sort}>
                 <Glide jump />
+                <Trail />
                 {folders.map(row)}
               </div>
             </Fold>

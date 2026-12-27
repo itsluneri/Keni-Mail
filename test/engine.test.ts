@@ -11,7 +11,7 @@ import { createEngine } from '../src/engine/engine.ts'
 import type { Draft, EngineEvent, NewAccount, Sort } from '../src/shared/types.ts'
 import { startImap, startSmtp, type Boxes } from './servers.ts'
 
-const ME = 'leni@lunmail.test'
+const ME = 'leni@monomail.test'
 const PASS = 'test-password'
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000)
 
@@ -20,10 +20,10 @@ const boxes: Boxes = {
     {
       from: ['Nora Lind', 'nora@example.com'],
       subject: 'Re: Launch copy',
-      text: 'Second line is better. Ship it.\n\nOn Mon, 21 Dec 2026 at 10:00, Leni <leni@lunmail.test> wrote:\n> Which one?',
+      text: 'Second line is better. Ship it.\n\nOn Mon, 21 Dec 2026 at 10:00, Leni <leni@monomail.test> wrote:\n> Which one?',
       at: ago(10),
       id: '<b@example.com>',
-      parents: ['<a@lunmail.test>'],
+      parents: ['<a@monomail.test>'],
     },
     {
       from: ['The Weekly', 'hello@weekly.example'],
@@ -35,14 +35,14 @@ const boxes: Boxes = {
     },
     {
       from: ['GitHub', 'notifications@github.com'],
-      subject: '[lunmail] Build passed',
+      subject: '[mono-mail] Build passed',
       text: 'All checks have passed.',
       at: ago(90),
-      headers: { 'List-ID': 'lunmail <lunmail.github.com>', 'X-GitHub-Reason': 'author' },
+      headers: { 'List-ID': 'mono-mail <monomail.github.com>', 'X-GitHub-Reason': 'author' },
     },
     {
       from: ['Unknown', 'someone@else.example'],
-      to: 'team@lunmail.test',
+      to: 'team@monomail.test',
       subject: 'Grüße aus München',
       text: 'Schöne Grüße, wir sehen uns im Café.',
       at: ago(120),
@@ -57,7 +57,7 @@ const boxes: Boxes = {
       subject: 'Launch copy',
       text: 'Which one?',
       at: ago(30),
-      id: '<a@lunmail.test>',
+      id: '<a@monomail.test>',
       flags: ['\\Seen'],
     },
   ],
@@ -65,10 +65,14 @@ const boxes: Boxes = {
 
 type Harness = Awaited<ReturnType<typeof setup>>
 
-async function setup(options: Parameters<typeof startImap>[3] = {}, seed = boxes) {
+async function setup(
+  options: Parameters<typeof startImap>[3] = {},
+  seed = boxes,
+  extra: { leave?(link: string): Promise<boolean> } = {},
+) {
   const imap = await startImap(ME, PASS, seed, options)
   const smtp = await startSmtp(ME, PASS)
-  const dir = await mkdtemp(join(tmpdir(), 'lunmail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
   const events: EngineEvent[] = []
   const engine = await createEngine({
     dir,
@@ -77,6 +81,7 @@ async function setup(options: Parameters<typeof startImap>[3] = {}, seed = boxes
     openExternal: () => {},
     openPath: async () => {},
     emit: (event) => events.push(event),
+    ...extra,
   })
   const account: NewAccount = {
     email: ME,
@@ -230,7 +235,7 @@ test('search finds words in bodies, senders and accents', () => {
   const find = (query: string) =>
     h.api.threads(id, { kind: 'search', query }, 50).rows.map((row) => row.subject)
   assert.deepEqual(find('cafe'), ['Grüße aus München'])
-  assert.deepEqual(find('from:github'), ['[lunmail] Build passed'])
+  assert.deepEqual(find('from:github'), ['[mono-mail] Build passed'])
   assert.deepEqual(find('has:attachment'), ['Grüße aus München'])
   assert.deepEqual(find('" OR *'), [])
   assert.equal(find('nora').length, 2)
@@ -250,7 +255,7 @@ test('sending delivers, files a copy in Sent and keeps bcc out of the message', 
     draftFor(id, {
       bcc: [{ name: '', address: 'quiet@example.com' }],
       inReplyTo: '<b@example.com>',
-      references: '<a@lunmail.test> <b@example.com>',
+      references: '<a@monomail.test> <b@example.com>',
       subject: 'Re: Launch copy',
       quote,
     }),
@@ -396,10 +401,10 @@ test('closing does not wait for a server that never answers', async () => {
   await new Promise<void>((done) => silent.listen(0, '127.0.0.1', done))
   const { port } = silent.address() as AddressInfo
   const server = { host: '127.0.0.1', port, security: 'none' as const }
-  const dir = await mkdtemp(join(tmpdir(), 'lunmail-silent-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-silent-'))
   const store = new Store(join(dir, 'mail.db'))
   store.addAccount({
-    email: 'hello@lunmail.test',
+    email: 'hello@monomail.test',
     name: 'Leni',
     provider: 'custom',
     auth: 'password',
@@ -525,7 +530,7 @@ test('the first sync knows who I write to before it judges', async () => {
       ],
       Sent: [
         {
-          from: ['Leni', 'leni@lunmail.test'],
+          from: ['Leni', 'leni@monomail.test'],
           to: 'marek@example.com',
           subject: 'Hello',
           text: 'Hello Marek',
@@ -592,7 +597,7 @@ test('checks stored by an older version are read again', async () => {
     })
     await until(() => engine.store.evidence(mail)?.head, 'read again')
     assert.deepEqual(engine.store.evidence(mail)!.head, real)
-    assert.equal(engine.store.version(), 2)
+    assert.equal(engine.store.version(), 3)
   } finally {
     await engine.close().catch(() => {})
     await Promise.all([one.imap.stop(), one.smtp.stop()])
@@ -602,7 +607,7 @@ test('checks stored by an older version are read again', async () => {
 
 test('logos are looked up once and kept', async () => {
   const asked: string[] = []
-  const dir = await mkdtemp(join(tmpdir(), 'lunmail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
   const engine = await createEngine({
     dir,
     encrypt: async (text) => text,
@@ -637,7 +642,7 @@ test('logos are looked up once and kept', async () => {
 })
 
 test('quitting doesn’t wait for a lookup that never answers', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'lunmail-quit-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-quit-'))
   const stuck = `
     const { EventEmitter } = require('node:events')
     process.parentPort = Object.assign(new EventEmitter(), { postMessage() {} })
@@ -647,7 +652,7 @@ test('quitting doesn’t wait for a lookup that never answers', async () => {
   await writeFile(join(dir, 'stuck.cjs'), stuck)
   const entry = new URL('../src/engine/index.ts', import.meta.url).pathname
   const engine = spawn(process.execPath, ['-r', join(dir, 'stuck.cjs'), entry], {
-    env: { ...process.env, LUNMAIL_DATA: dir },
+    env: { ...process.env, MONOMAIL_DATA: dir },
     stdio: 'ignore',
   })
   const gone = new Promise((done) => engine.once('exit', () => done('gone')))
@@ -794,8 +799,8 @@ test('a folder with folders inside is not deleted, and servers without extras wo
 
 test('mail can be sorted, and all accounts can be seen at once', async () => {
   const one = await setup()
-  const out = await startSmtp('two@lunmail.test', PASS)
-  const second = await startImap('two@lunmail.test', PASS, {
+  const out = await startSmtp('two@monomail.test', PASS)
+  const second = await startImap('two@monomail.test', PASS, {
     INBOX: [
       {
         from: ['Aaron Ax', 'aaron@example.com'],
@@ -811,8 +816,8 @@ test('mail can be sorted, and all accounts can be seen at once', async () => {
     const id = await one.api.addAccount(one.account)
     const other = await one.api.addAccount({
       ...one.account,
-      email: 'two@lunmail.test',
-      username: 'two@lunmail.test',
+      email: 'two@monomail.test',
+      username: 'two@monomail.test',
       imap: { ...one.account.imap, port: second.port },
       smtp: { ...one.account.smtp, port: out.port },
     })
@@ -859,5 +864,128 @@ test('mail can be sorted, and all accounts can be seen at once', async () => {
     await one.stop()
     await second.stop()
     await out.stop()
+  }
+})
+
+test('newsletters are listed and can be left', async () => {
+  const asked: string[] = []
+  const letter = (
+    name: string,
+    address: string,
+    headers: Record<string, string>,
+    minutes = 60,
+  ) => ({
+    from: [name, address] as [string, string],
+    subject: 'Issue 1',
+    text: 'Hello.',
+    at: ago(minutes),
+    headers,
+  })
+  const one = await setup(
+    {},
+    {
+      INBOX: [
+        letter('One Click', 'hi@one.example', {
+          'List-Unsubscribe': '<mailto:out@one.example>, <https://one.example/u>',
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        }),
+        letter(
+          'One Click',
+          'hi@one.example',
+          { 'List-Unsubscribe': '<https://one.example/old>' },
+          900,
+        ),
+        letter('By Mail', 'hi@mail.example', {
+          'List-Unsubscribe': '<mailto:out@mail.example?subject=stop%20please>',
+        }),
+        letter('By Page', 'hi@page.example', { 'List-Unsubscribe': '<https://page.example/u>' }),
+        letter('Broken', 'hi@broken.example', {
+          'List-Unsubscribe': '<https://broken.example/u>',
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        }),
+        letter('GitHub', 'notifications@github.com', {
+          'List-Unsubscribe': '<https://github.com/u>',
+        }),
+        letter('Ana', 'ana@example.com', {}),
+      ],
+      Sent: [],
+    },
+    {
+      leave: async (link) => {
+        asked.push(link)
+        return !link.includes('broken')
+      },
+    },
+  )
+  try {
+    const me = await one.api.addAccount(one.account)
+    await until(() => one.api.accounts()[0]?.state === 'ready', 'sync')
+    const list = () => one.api.subscriptions(me)
+    assert.deepEqual(
+      list()
+        .map((it) => [it.address, it.total, it.left])
+        .toSorted(),
+      [
+        ['hi@broken.example', 1, 0],
+        ['hi@mail.example', 1, 0],
+        ['hi@one.example', 2, 0],
+        ['hi@page.example', 1, 0],
+      ],
+    )
+    const left = (address: string) => list().find((it) => it.address === address)!.left > 0
+
+    assert.deepEqual(await one.api.leaveList(me, 'hi@one.example'), { how: 'done', url: '' })
+    assert.deepEqual(asked, ['https://one.example/u'])
+    assert.equal(one.smtp.received.length, 0)
+    assert.equal(left('hi@one.example'), true)
+
+    assert.deepEqual(await one.api.leaveList(me, 'hi@mail.example'), { how: 'mail', url: '' })
+    assert.deepEqual(one.smtp.received[0]?.to, ['out@mail.example'])
+    assert.match(one.smtp.received[0]?.raw ?? '', /^Subject: stop please\r?$/m)
+    assert.equal(left('hi@mail.example'), true)
+
+    for (const site of ['page', 'broken'])
+      assert.deepEqual(await one.api.leaveList(me, `hi@${site}.example`), {
+        how: 'page',
+        url: `https://${site}.example/u`,
+      })
+    assert.equal(left('hi@page.example'), false)
+    one.api.markLeft(me, 'hi@page.example')
+    assert.equal(left('hi@page.example'), true)
+    await assert.rejects(one.api.leaveList(me, 'ana@example.com'), /way to unsubscribe/)
+    assert.equal(asked.length, 2)
+  } finally {
+    await one.stop()
+  }
+})
+
+test('mail that is already here is sorted by the new rules once', async () => {
+  const one = await setup(
+    {},
+    {
+      INBOX: [
+        {
+          from: ['Shop', 'hello@shop.example'],
+          subject: 'Your order #12 has shipped',
+          text: 'It is on its way.',
+          at: ago(30),
+          headers: { 'List-Unsubscribe': '<https://shop.example/u>' },
+        },
+      ],
+      Sent: [],
+    },
+  )
+  try {
+    const me = await one.api.addAccount(one.account)
+    await until(() => one.api.accounts()[0]?.state === 'ready', 'sync')
+    const at = () => one.api.threads(me, { kind: 'role', role: 'inbox' }, 5).rows[0]?.category
+    assert.equal(at(), 'notifications')
+    one.api.categorize(me, 'hello@shop.example', 'other')
+    assert.ok(one.engine.store.resort(0, 100) > 0)
+    assert.equal(at(), 'other', 'a place chosen by hand stays')
+    one.api.categorize(me, 'hello@shop.example', null)
+    assert.equal(at(), 'notifications')
+  } finally {
+    await one.stop()
   }
 })

@@ -1,0 +1,3 @@
+- Notifications for each category
+- Unsubscribe with one click, and a page with all your newsletters
+- Smaller window buttons on Windows

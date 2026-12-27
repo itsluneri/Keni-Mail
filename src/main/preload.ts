@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { MenuState } from '../shared/menu.ts'
+import type { Update } from '../shared/update.ts'
 import type { DeskCard } from './desk.ts'
 
 ipcRenderer.on('engine-port', (event) => {
@@ -26,10 +27,13 @@ export type TextMenu = {
 
 const bridge = {
   platform: process.platform,
-  twelveHour: process.argv.includes('--lunmail-clock=12'),
+  twelveHour: process.argv.includes('--mono-mail-clock=12'),
   ready: () => ipcRenderer.send('page-ready'),
   setTheme: (theme: 'system' | 'light' | 'dark') => ipcRenderer.send('theme', theme),
   setMenu: (state: MenuState) => ipcRenderer.send('menu', state),
+  windowDo: (what: 'min' | 'max' | 'close') => ipcRenderer.send('window', what),
+  checkUpdate: () => ipcRenderer.send('update-check'),
+  installUpdate: () => ipcRenderer.send('update-install'),
   edit: (what: 'undo' | 'redo' | 'selectAll' | 'cut' | 'copy' | 'paste') =>
     ipcRenderer.send('edit', what),
   testNote: (quiet: boolean, own: boolean) => ipcRenderer.send('test-note', quiet, own),
@@ -50,8 +54,10 @@ const bridge = {
   onTextMenu: on<[TextMenu]>('text-menu'),
   onOpenThread: on<[number, string]>('open-thread'),
   onFullscreen: on<[boolean]>('fullscreen'),
+  onMaximized: on<[boolean]>('maximized'),
+  onUpdate: on<[Update]>('update'),
 }
 
 export type Bridge = typeof bridge
 
-contextBridge.exposeInMainWorld('lunmail', bridge)
+contextBridge.exposeInMainWorld('monomail', bridge)

@@ -17,17 +17,19 @@ import type {
   Undo,
   View,
 } from '../shared/types.ts'
+import { tells } from '../shared/notify.ts'
 import { SHOP } from '../shared/shop.ts'
 import { Resend, ResendSync } from './resend.ts'
 import { createLicense } from './license.ts'
 import { AccountSync, explain, imapClient, type AccountHooks, type Arrival } from './account.ts'
 import { createAi, type AiPlace } from './ai.ts'
-import { Store } from './db.ts'
+import { Store, type AccountRow } from './db.ts'
 import { createGuard } from './guard.ts'
 import { findLogo } from './logos.ts'
 import { ENDPOINTS, GRAPH_SEND, refresh, signIn, type OAuthSecret } from './oauth.ts'
 import { discover, lookAt } from './providers.ts'
-import { buildMessage, htmlOf, smtpTransport, type SmtpAuth } from './send.ts'
+import { buildMessage, htmlOf, plainMessage, smtpTransport, type SmtpAuth } from './send.ts'
+import { isOneClick, postOneClick, readMailto, waysOut } from './leave.ts'
 
 const run = promisify(execFile)
 
@@ -41,6 +43,7 @@ export type EngineDeps = {
   openPath(path: string): Promise<void>
   emit(event: EngineEvent): void
   findLogo?(site: string): Promise<string>
+  leave?(link: string): Promise<boolean>
   ai?: Partial<AiPlace> & { wait?: number }
   shop?: { api: string; organization: string; devices?: string }
   resend?: string
@@ -132,14 +135,11 @@ export async function createEngine(deps: EngineDeps) {
   }
 
   function arrived(accountId: number, list: Arrival[]) {
-    const { notify, sound, banners } = store.settings()
+    const settings = store.settings()
+    const { sound, banners } = settings
     const own = banners === 'own'
     for (const one of list) store.wake(one.threadId)
-    const told = list.filter(
-      (one) =>
-        !one.seen &&
-        (notify === 'all' || (notify === 'important' && /^(important$|own:)/.test(one.category))),
-    )
+    const told = list.filter((one) => !one.seen && tells(settings, one.category))
     const [first] = told
     if (!first) return
     if (told.length > 3)
@@ -206,18 +206,23 @@ export async function createEngine(deps: EngineDeps) {
       store.forgetHeads()
       store.version(2)
     }
-    if (store.version() >= 2) return
-    let last = 0
-    for (;;) {
-      if (closed) return
-      const rows = store.staleSnippets(last, 40)
-      if (!rows.length) break
-      store.renewSnippets(rows)
-      last = rows.at(-1)?.id ?? last
-      await new Promise((resolve) => setTimeout(resolve, 4))
+    if (store.version() >= 3) return
+    const pause = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(!closed), 4))
+    if (store.version() < 2) {
+      let rows = store.staleSnippets(0, 40)
+      while (rows.length) {
+        store.renewSnippets(rows)
+        if (!(await pause())) return
+        rows = store.staleSnippets(rows.at(-1)?.id ?? 0, 40)
+      }
+      store.version(2)
     }
-    if (closed) return
-    store.version(2)
+    let last = store.resort(0, 100)
+    while (last) {
+      if (!(await pause())) return
+      last = store.resort(last, 100)
+    }
+    store.version(3)
     for (const account of store.accounts()) changed(account.id)
   }
 
@@ -289,6 +294,22 @@ export async function createEngine(deps: EngineDeps) {
       throw new Error('That account is already in Mono Mail.')
   }
 
+  async function hand(account: AccountRow, envelope: { from: string; to: string[] }, raw: Buffer) {
+    const transport = smtpTransport(account.smtp, await authFor(account.id, false))
+    try {
+      await transport.sendMail({ envelope, raw })
+      return account.provider === 'gmail' || account.provider === 'outlook'
+    } catch (error) {
+      const secret = await secretOf(account.id)
+      const blocked = (error as { code?: string }).code === 'EAUTH'
+      if (!blocked || secret.kind !== 'oauth' || secret.provider !== 'outlook') throw error
+      await sendWithGraph(secret, raw)
+      return true
+    } finally {
+      transport.close()
+    }
+  }
+
   async function deliver(draftId: string) {
     const draft = store.draft(draftId)
     const account = draft && store.account(draft.accountId)
@@ -317,19 +338,7 @@ export async function createEngine(deps: EngineDeps) {
         return changed(account.id)
       }
       const { raw, envelope } = await buildMessage({ ...draft, files }, account)
-      let saved = account.provider === 'gmail' || account.provider === 'outlook'
-      const transport = smtpTransport(account.smtp, await authFor(account.id, false))
-      try {
-        await transport.sendMail({ envelope, raw })
-      } catch (error) {
-        const secret = await secretOf(account.id)
-        const blocked = (error as { code?: string }).code === 'EAUTH'
-        if (!blocked || secret.kind !== 'oauth' || secret.provider !== 'outlook') throw error
-        await sendWithGraph(secret, raw)
-        saved = true
-      } finally {
-        transport.close()
-      }
+      const saved = await hand(account, envelope, raw)
       store.deleteDraft(draftId)
       if (draft.serverId) store.trashMessage(draft.serverId)
       deps.emit({ type: 'sent', draftId, ok: true, error: '' })
@@ -732,6 +741,48 @@ export async function createEngine(deps: EngineDeps) {
     },
     categorize(accountId, address, category) {
       store.categorize(accountId, address.toLowerCase(), category)
+      changed(accountId)
+    },
+    subscriptions: (accountId) => store.subscriptions(accountId),
+    async leaveList(accountId, address, messageId = 0) {
+      const who = address.toLowerCase()
+      const account = store.account(accountId)
+      const mail = store.listMail(accountId, who, messageId)
+      if (!account || !mail) throw new Error('This sender didn’t add a way to unsubscribe.')
+      if (mail.verdict === 'spam')
+        throw new Error('This looks like spam. Move it to Spam instead of answering it.')
+      const ways = waysOut(mail.unsubscribe)
+      const done = (how: 'done' | 'mail') => {
+        if (!mail.notice) store.leave(accountId, who, Date.now())
+        changed(accountId)
+        return { how, url: '' }
+      }
+      const sync = syncs.get(accountId)
+      if (ways.web && mail.srv_uid && mail.srv_folder_id && sync instanceof AccountSync) {
+        const headers = await sync.headersOf(mail.srv_folder_id, mail.srv_uid).catch(() => ({}))
+        if (
+          isOneClick(headers) &&
+          (await (deps.leave ?? postOneClick)(ways.web).catch(() => false))
+        )
+          return done('done')
+      }
+      const to = readMailto(ways.mail)
+      if (to && sync instanceof AccountSync) {
+        const { raw, envelope } = await plainMessage(account, to.address, to.subject, to.body)
+        const sent = await hand(account, envelope, raw).then(
+          () => true,
+          (error: unknown) => {
+            if (!ways.web) throw new Error(explain(error, account.smtp.host), { cause: error })
+            return false
+          },
+        )
+        if (sent) return done('mail')
+      }
+      if (ways.web) return { how: 'page', url: ways.web }
+      throw new Error('This sender didn’t add a way to unsubscribe.')
+    },
+    markLeft(accountId, address) {
+      store.leave(accountId, address.toLowerCase(), Date.now())
       changed(accountId)
     },
     async addFolder(accountId, name, color = '', icon = '') {

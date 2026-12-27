@@ -68,7 +68,7 @@ const cover = (color: string, color2: string) =>
   )
 
 export const passed = (host: string) => ({
-  'Authentication-Results': `mx.lunmail.test; dkim=pass header.i=@${host}; spf=pass smtp.mailfrom=${host}; dmarc=pass header.from=${host}`,
+  'Authentication-Results': `mx.monomail.test; dkim=pass header.i=@${host}; spf=pass smtp.mailfrom=${host}; dmarc=pass header.from=${host}`,
 })
 
 const sale = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -144,6 +144,7 @@ export const letters = (mins: (n: number) => Date): Seed[] => [
     headers: {
       ...passed('northwind.example'),
       'List-Unsubscribe': '<https://northwind.example/unsubscribe>',
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     },
     files: [
       {

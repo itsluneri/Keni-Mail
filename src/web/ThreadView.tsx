@@ -16,7 +16,8 @@ import { endOf, opens, runs } from '../shared/files.ts'
 import { Avatar } from './Avatar.tsx'
 import { placeItems, put } from './groups.ts'
 import { WhoMenu } from './Who.tsx'
-import { forward, mailto, reply } from './compose.ts'
+import { forward, reply } from './compose.ts'
+import { hasLeft, leaveSender } from './leave.ts'
 import { FolderTag } from './Folders.tsx'
 import { bridge, engine } from './engine.ts'
 import { Frame, follow, point, useDark } from './Frame.tsx'
@@ -336,6 +337,30 @@ function File({ file, wary }: { file: Attachment; wary: boolean }) {
   )
 }
 
+function Leave({ message, accountId }: { message: Message; accountId: number }) {
+  const [busy, setBusy] = useState(false)
+  if (hasLeft(message.left, message.date)) return <span className="leave">Unsubscribed</span>
+  const leave = async () => {
+    setBusy(true)
+    const { address, name } = message.from
+    await leaveSender(accountId, address, name || address, message.id)
+    setBusy(false)
+  }
+  return (
+    <button
+      type="button"
+      className="text-button leave"
+      disabled={busy}
+      onClick={(event) => {
+        event.stopPropagation()
+        void leave()
+      }}
+    >
+      {busy ? 'Unsubscribing' : 'Unsubscribe'}
+    </button>
+  )
+}
+
 const Card = memo(function Card({
   message,
   thread,
@@ -343,12 +368,14 @@ const Card = memo(function Card({
   last,
   order,
   original,
+  list,
   onToggle,
   onMenu,
 }: {
   message: Message
   thread: Thread
   original: boolean
+  list: boolean
   open: boolean
   last: boolean
   order: number
@@ -441,6 +468,7 @@ const Card = memo(function Card({
         <span className="to" data-tip={to.map((one) => one.address).join(', ')}>
           {to.length ? `to ${to.map((one) => one.address).join(', ')}` : ''}
         </span>
+        {list && <Leave message={message} accountId={thread.accountId} />}
         <time>{long(message.date)}</time>
         <span className="message-quick" onClick={(event) => event.stopPropagation()}>
           <IconButton icon="reply" label="Reply  R" onClick={() => reply(thread, false, message)} />
@@ -464,14 +492,6 @@ const Card = memo(function Card({
     </article>,
   )
 })
-
-export function unsubscribe(message: Message) {
-  const links = message.unsubscribe.match(/<[^>]+>/g)?.map((one) => one.slice(1, -1)) ?? []
-  const web = links.find((one) => /^https?:/i.test(one))
-  const mail = links.find((one) => /^mailto:/i.test(one))
-  if (web) bridge.openExternal(web)
-  else if (mail) mailto(mail)
-}
 
 export function ThreadView() {
   const thread = useApp((s) => s.thread)
@@ -656,6 +676,7 @@ export function ThreadView() {
                 message={message}
                 thread={thread}
                 original={original.has(message.id)}
+                list={message === news && !gone}
                 last={message === last}
                 order={Math.min(order, 6)}
                 open={opened[message.id] ?? start.current.open.has(message.id)}
@@ -690,12 +711,6 @@ export function ThreadView() {
                 Forward <kbd>F</kbd>
               </button>
               {note && <span className="replies-note">Replies aren’t read</span>}
-              <span className="grow" />
-              {news && !gone && (
-                <button type="button" onClick={() => unsubscribe(news)}>
-                  Unsubscribe
-                </button>
-              )}
             </footer>
             <Related key={thread.id} thread={thread} />
           </div>

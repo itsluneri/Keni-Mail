@@ -41,7 +41,11 @@ export async function dropGroup(id: number) {
     goView({ kind: 'category', category: 'important' })
   await engine.removeGroup(id)
   const without = (list: string[] = []) => list.filter((one) => one !== key)
-  void saveSettings({ boxes: without(settings?.boxes), hidden: without(settings?.hidden) })
+  void saveSettings({
+    boxes: without(settings?.boxes),
+    hidden: without(settings?.hidden),
+    notifyFor: without(settings?.notifyFor),
+  })
 }
 
 export function put(who: Address, category: Category | null, name = '', accountId = accountFor()) {

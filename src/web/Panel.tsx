@@ -19,10 +19,18 @@ export function Head({
   children?: ReactNode
 }) {
   const first = useApp((s) => s.spot?.first === s.panel)
+  const before = useApp((s) => s.spot?.back)
+  const leave = first
+    ? before &&
+      (() => {
+        open(null)
+        before()
+      })
+    : back && (() => open(back))
   return (
     <header className="panel-head">
-      {back && !first && (
-        <IconButton label="Back" onClick={() => open(back)}>
+      {leave && (
+        <IconButton label="Back" onClick={leave}>
           <Icon name="arrow-left" size={16} />
         </IconButton>
       )}

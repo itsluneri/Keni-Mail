@@ -4,6 +4,7 @@ import type { Folder } from '../shared/types.ts'
 import { foldersOf } from './boxes.ts'
 import { engine } from './engine.ts'
 import { Icon, type IconName } from './icons.tsx'
+import { Trail } from './motion.tsx'
 import {
   accountFor,
   act,
@@ -144,6 +145,7 @@ export function MoveMenu({ moving }: { moving: Moving }) {
         </label>
         {places.length > 0 && (
           <div className="menu" role="listbox">
+            <Trail />
             {places.map((place, index) => (
               <button
                 key={place.key}

@@ -10,7 +10,7 @@ import { createEngine } from '../src/engine/engine.ts'
 import { ENDPOINTS } from '../src/engine/oauth.ts'
 import { startImap } from './servers.ts'
 
-const ME = 'leni@lunmail.test'
+const ME = 'leni@monomail.test'
 const asked: Record<string, string>[] = []
 let imap: Awaited<ReturnType<typeof startImap>>
 let engine: Awaited<ReturnType<typeof createEngine>>
@@ -51,7 +51,7 @@ before(async () => {
   await new Promise<void>((resolve) => tokens.listen(0, '127.0.0.1', resolve))
   ENDPOINTS.outlook.token = `http://127.0.0.1:${(tokens.address() as AddressInfo).port}/token`
   ENDPOINTS.outlook.imap = { host: '127.0.0.1', port: imap.port, security: 'none' }
-  dir = await mkdtemp(join(tmpdir(), 'lunmail-signin-'))
+  dir = await mkdtemp(join(tmpdir(), 'mono-mail-signin-'))
   engine = await createEngine({
     dir,
     encrypt: async (text) => text,

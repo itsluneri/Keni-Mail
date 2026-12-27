@@ -18,7 +18,7 @@ const HOSTS: Host[] = [
   {
     name: 'Resend',
     site: 'resend.com',
-    text: 'If your app sends with it',
+    text: 'Good if your app uses it',
     url: 'https://resend.com/inboxes',
     as: 'resend',
   },
@@ -72,8 +72,8 @@ export function NewAddress({ onDone }: { onDone(domain: string, as?: Preferred):
 
   return (
     <form className="column form steady" noValidate onSubmit={submit}>
-      <h1>Make an address</h1>
-      <p className="intro">For a domain you own, like hello@your-domain.com.</p>
+      <h1>Set up a new address</h1>
+      <p className="intro">For a domain you already own.</p>
       <div className="tray">
         <div className="paper fields">
           <Grow>
@@ -102,16 +102,16 @@ export function NewAddress({ onDone }: { onDone(domain: string, as?: Preferred):
             )}
             {ready && (
               <p className="help">
-                Mail for {info.domain} goes to {info.mail}. Make the address in your account there
-                if you haven’t yet, then add it here.
+                {info.mail} handles mail for {info.domain}. Create the address in your account
+                there, then add it here.
               </p>
             )}
             {info?.there && !ready && (
               <>
                 <p className="help">
                   {info.forwards
-                    ? `${info.mail} only forwards mail for ${info.domain}. To write from it too, you need a mailbox. Who should keep it?`
-                    : `${info.domain} has no mail yet. Who should keep it?`}
+                    ? `${info.mail} only forwards mail for ${info.domain}. To send mail too, you need a mailbox. Pick a service:`
+                    : `${info.domain} has no mail service yet. Pick one:`}
                 </p>
                 <div className="hosts" role="radiogroup" aria-label="Mail service">
                   {HOSTS.map((one) => (
@@ -162,16 +162,20 @@ export function NewAddress({ onDone }: { onDone(domain: string, as?: Preferred):
           </Grow>
         </div>
         <div className="tray-foot form-foot">
-          <span className={error ? 'problem' : busy ? 'sheen' : undefined} role="status">
-            {error ||
-              (busy
-                ? 'Looking at your domain'
-                : looked > 1 && info?.there && !ready
-                  ? 'No mail service found yet.'
-                  : '')}
-          </span>
+          <Grow>
+            <span className={error ? 'problem' : busy ? 'sheen' : undefined} role="status">
+              {error ||
+                (busy
+                  ? 'Looking up your domain'
+                  : !info
+                    ? 'We’ll look up who handles its mail.'
+                    : looked > 1 && info.there && !ready
+                      ? 'No mail service found yet.'
+                      : '')}
+            </span>
+          </Grow>
           <button type="submit" className="primary" disabled={busy || !text.trim()}>
-            {ready ? 'Add the address' : info ? 'Check again' : 'Check'}
+            {ready ? 'Add address' : info ? 'Check again' : 'Check'}
           </button>
         </div>
       </div>
