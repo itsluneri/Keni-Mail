@@ -1,0 +1,951 @@
+import { execFile } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { chmod, copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { extname, join, basename } from 'node:path'
+import { promisify } from 'node:util'
+import { honest, opens } from '../shared/files.ts'
+import { cleanFolder, folderKey, isColor, isIcon } from '../shared/folders.ts'
+import type {
+  Account,
+  EngineApi,
+  EngineEvent,
+  EngineMethod,
+  NewAccount,
+  Settings,
+  SyncState,
+  Undo,
+  View,
+} from '../shared/types.ts'
+import { SHOP } from '../shared/shop.ts'
+import { Resend, ResendSync } from './resend.ts'
+import { createLicense } from './license.ts'
+import { AccountSync, explain, imapClient, type AccountHooks, type Arrival } from './account.ts'
+import { createAi, type AiPlace } from './ai.ts'
+import { Store } from './db.ts'
+import { createGuard } from './guard.ts'
+import { findLogo } from './logos.ts'
+import { ENDPOINTS, GRAPH_SEND, refresh, signIn, type OAuthSecret } from './oauth.ts'
+import { discover, lookAt } from './providers.ts'
+import { buildMessage, htmlOf, smtpTransport, type SmtpAuth } from './send.ts'
+
+const run = promisify(execFile)
+
+type Secret = { kind: 'password'; password: string } | OAuthSecret
+
+export type EngineDeps = {
+  dir: string
+  encrypt(text: string): Promise<string>
+  decrypt(text: string): Promise<string>
+  openExternal(url: string): void
+  openPath(path: string): Promise<void>
+  emit(event: EngineEvent): void
+  findLogo?(site: string): Promise<string>
+  ai?: Partial<AiPlace> & { wait?: number }
+  shop?: { api: string; organization: string; devices?: string }
+  resend?: string
+}
+
+const MAX_INLINE = 8_000_000
+const DAY = 86_400_000
+const SEALED = 'sealed:'
+const ALWAYS = new Set<EngineMethod>([
+  'license',
+  'activateLicense',
+  'removeLicense',
+  'settings',
+  'setSettings',
+  'accounts',
+  'editing',
+  'asks',
+])
+
+export async function createEngine(deps: EngineDeps) {
+  await mkdir(deps.dir, { recursive: true, mode: 0o700 })
+  await chmod(deps.dir, 0o700).catch(() => {})
+  const store = new Store(join(deps.dir, 'mail.db'))
+  store.recoverDrafts()
+  const guard = createGuard(store)
+  const lookingFor = new Map<string, Promise<string>>()
+  let looking = 0
+  const lookups: (() => void)[] = []
+  const syncs = new Map<number, AccountSync | ResendSync>()
+  const reviewed = new Set<number>()
+  const states = new Map<number, { state: SyncState; error: string }>()
+  const secrets = new Map<number, Secret>()
+  const pending = new Map<number, NodeJS.Timeout>()
+  let timer: NodeJS.Timeout | undefined
+  let lastWake = Date.now()
+  let closed = false
+
+  const each = (accountId: number) => (accountId ? [accountId] : [...syncs.keys()])
+
+  const need = (id: number) => {
+    const found = syncs.get(id)
+    if (!found) throw new Error('This account is gone.')
+    return found
+  }
+
+  function badge() {
+    let count = 0
+    for (const account of store.accounts()) count += store.unread(account.id, 'important')
+    deps.emit({ type: 'badge', count })
+  }
+
+  function changed(accountId: number) {
+    if (closed || pending.has(accountId)) return
+    pending.set(
+      accountId,
+      setTimeout(() => {
+        pending.delete(accountId)
+        if (closed) return
+        deps.emit({ type: 'changed', accountId })
+        badge()
+      }, 60),
+    )
+  }
+
+  async function secretOf(id: number) {
+    const known = secrets.get(id)
+    if (known) return known
+    const row = store.account(id)
+    if (!row) throw new Error('This account is gone.')
+    const secret = JSON.parse(await deps.decrypt(row.secret)) as Secret
+    secrets.set(id, secret)
+    return secret
+  }
+
+  async function keep(id: number, secret: Secret) {
+    secrets.set(id, secret)
+    store.updateAccount(id, { secret: await deps.encrypt(JSON.stringify(secret)) })
+  }
+
+  async function authFor(id: number, fresh: boolean): Promise<SmtpAuth> {
+    const user = store.account(id)?.username ?? ''
+    let secret = await secretOf(id)
+    if (secret.kind === 'password') return { user, pass: secret.password }
+    if (fresh || secret.expires < Date.now() + 60_000) {
+      secret = await refresh(secret)
+      await keep(id, secret)
+    }
+    return { user, accessToken: secret.accessToken }
+  }
+
+  function arrived(accountId: number, list: Arrival[]) {
+    const { notify, sound, banners } = store.settings()
+    const own = banners === 'own'
+    for (const one of list) store.wake(one.threadId)
+    const told = list.filter(
+      (one) =>
+        !one.seen &&
+        (notify === 'all' || (notify === 'important' && /^(important$|own:)/.test(one.category))),
+    )
+    const [first] = told
+    if (!first) return
+    if (told.length > 3)
+      return deps.emit({
+        type: 'notify',
+        accountId,
+        threadId: '',
+        title: `${told.length} new mails`,
+        body: [...new Set(told.map((one) => one.from))].slice(0, 4).join(', '),
+        snippet: '',
+        logo: '',
+        quiet: !sound,
+        own,
+      })
+    for (const one of told) {
+      const row = store.peek(one.threadId)
+      deps.emit({
+        type: 'notify',
+        accountId,
+        threadId: one.threadId,
+        title: one.from,
+        body: one.subject || 'No subject',
+        snippet: row.snippet,
+        logo: row.logo,
+        quiet: !sound || one !== first,
+        own,
+      })
+    }
+  }
+
+  function caught(accountId: number, list: Arrival[]) {
+    if (store.settings().spam !== 'move') return list
+    const bad = list.filter((one) => !one.seen && store.verdict(one.id) === 'spam')
+    if (!bad.length || !store.role(accountId, 'junk')) return list
+    store.place(
+      bad.map((one) => one.id),
+      'junk',
+    )
+    syncs.get(accountId)?.pushSoon()
+    changed(accountId)
+    return list.filter((one) => !bad.includes(one))
+  }
+
+  async function logoFor(site: string) {
+    const kept = store.logo(site)
+    if (kept && kept.until > Date.now()) return kept.data
+    if (looking >= 4) await new Promise<void>((resolve) => lookups.push(resolve))
+    looking++
+    try {
+      const data = await (deps.findLogo ?? findLogo)(site)
+      if (!closed) store.keepLogo(site, data, Date.now() + (data ? 60 : 10) * DAY)
+      return data
+    } catch {
+      return kept?.data ?? ''
+    } finally {
+      looking--
+      lookups.shift()?.()
+    }
+  }
+
+  async function tidy() {
+    if (store.version() === 1) {
+      store.forgetMissingLogos()
+      store.forgetHeads()
+      store.version(2)
+    }
+    if (store.version() >= 2) return
+    let last = 0
+    for (;;) {
+      if (closed) return
+      const rows = store.staleSnippets(last, 40)
+      if (!rows.length) break
+      store.renewSnippets(rows)
+      last = rows.at(-1)?.id ?? last
+      await new Promise((resolve) => setTimeout(resolve, 4))
+    }
+    if (closed) return
+    store.version(2)
+    for (const account of store.accounts()) changed(account.id)
+  }
+
+  async function review(accountId: number) {
+    if (reviewed.has(accountId) || store.settings().spam === 'off') return
+    reviewed.add(accountId)
+    const ids = store.recentIncoming(accountId, 400)
+    for (let at = 0; at < ids.length; at += 20) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      if (closed || !syncs.has(accountId)) return
+      guard.look(ids.slice(at, at + 20))
+    }
+    if (ids.length) changed(accountId)
+  }
+
+  function begin(id: number) {
+    const hooks: AccountHooks = {
+      auth: authFor,
+      changed,
+      arrived,
+      caught,
+      loaded(ids) {
+        if (store.settings().spam !== 'off') guard.look(ids)
+      },
+      state(accountId, state, error) {
+        const before = states.get(accountId)
+        if (before?.state === state && before.error === error) return
+        states.set(accountId, { state, error })
+        deps.emit({ type: 'accounts' })
+        if (state === 'ready') void review(accountId)
+      },
+    }
+    const sync =
+      store.account(id)?.provider === 'resend'
+        ? new ResendSync(id, store, hooks, deps.resend)
+        : new AccountSync(id, store, hooks)
+    syncs.set(id, sync)
+    states.set(id, { state: 'connecting', error: '' })
+    sync.start()
+  }
+
+  async function verify(input: NewAccount) {
+    if (input.provider === 'resend')
+      return (await new Resend(input.password.trim(), deps.resend).inbox(input.email.trim())).name
+    const auth = { user: input.username, pass: input.password }
+    const client = imapClient(input.imap, auth)
+    try {
+      await client.connect()
+      await client.logout()
+    } catch (error) {
+      client.close()
+      throw new Error(explain(error, input.imap.host), { cause: error })
+    }
+    const transport = smtpTransport(input.smtp, auth)
+    try {
+      await transport.verify()
+    } catch (error) {
+      throw new Error(`Mail can come in, but not go out. ${explain(error, input.smtp.host)}`, {
+        cause: error,
+      })
+    } finally {
+      transport.close()
+    }
+    return input.name.trim()
+  }
+
+  function refuseTwice(email: string) {
+    if (store.accounts().some((one) => one.email.toLowerCase() === email.toLowerCase()))
+      throw new Error('That account is already in Mono Mail.')
+  }
+
+  async function deliver(draftId: string) {
+    const draft = store.draft(draftId)
+    const account = draft && store.account(draft.accountId)
+    if (!draft || !account) return
+    store.setDraftState(draftId, 'sending', draft.sendAt)
+    try {
+      const files = await Promise.all(
+        draft.files.map(async (file) => {
+          const forwarded = /^attachment:(\d+)$/.exec(file.path)?.[1]
+          const path = forwarded ? (await fileOf(Number(forwarded))).path : file.path
+          if (!existsSync(path))
+            throw new Error(`${file.name} isn’t where it was. Attach it again.`)
+          return { ...file, path }
+        }),
+      )
+      const sync = syncs.get(account.id)
+      if (sync instanceof ResendSync) {
+        const loaded = files.map(async (file) => ({
+          name: file.name,
+          data: await readFile(file.path),
+        }))
+        await sync.send(draft, htmlOf(draft), await Promise.all(loaded))
+        store.deleteDraft(draftId)
+        deps.emit({ type: 'sent', draftId, ok: true, error: '' })
+        if (draft.inReplyTo) store.answered(account.id, draft.inReplyTo)
+        return changed(account.id)
+      }
+      const { raw, envelope } = await buildMessage({ ...draft, files }, account)
+      let saved = account.provider === 'gmail' || account.provider === 'outlook'
+      const transport = smtpTransport(account.smtp, await authFor(account.id, false))
+      try {
+        await transport.sendMail({ envelope, raw })
+      } catch (error) {
+        const secret = await secretOf(account.id)
+        const blocked = (error as { code?: string }).code === 'EAUTH'
+        if (!blocked || secret.kind !== 'oauth' || secret.provider !== 'outlook') throw error
+        await sendWithGraph(secret, raw)
+        saved = true
+      } finally {
+        transport.close()
+      }
+      store.deleteDraft(draftId)
+      if (draft.serverId) store.trashMessage(draft.serverId)
+      deps.emit({ type: 'sent', draftId, ok: true, error: '' })
+      if (draft.inReplyTo) store.answered(account.id, draft.inReplyTo)
+      if (sync) {
+        if (!saved) await sync.append('sent', raw, ['\\Seen']).catch(() => {})
+        const sent = store.role(account.id, 'sent')
+        if (sent) await sync.syncFolder(sent.id).catch(() => {})
+        sync.pushSoon()
+      }
+    } catch (error) {
+      const text = explain(error, account.smtp.host)
+      store.setDraftState(draftId, 'failed', 0, text)
+      deps.emit({ type: 'sent', draftId, ok: false, error: text })
+    }
+    changed(account.id)
+  }
+
+  async function sendWithGraph(secret: OAuthSecret, raw: Buffer) {
+    const token = await refresh(secret, GRAPH_SEND)
+    const answer = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token.accessToken}`, 'content-type': 'text/plain' },
+      body: raw.toString('base64'),
+      signal: AbortSignal.timeout(60_000),
+    })
+    if (!answer.ok) throw new Error(`Microsoft didn’t take the message (${answer.status}).`)
+  }
+
+  async function tick() {
+    clearTimeout(timer)
+    if (closed || !open()) return
+    const since = lastWake
+    lastWake = Date.now()
+    for (const one of store.dueSnoozes(since)) {
+      store.act([one.thread_id], 'unread')
+      syncs.get(one.account_id)?.pushSoon()
+      const row = store.thread(one.account_id, one.thread_id)
+      const last = row?.messages.at(-1)
+      if (row && last)
+        deps.emit({
+          type: 'notify',
+          accountId: one.account_id,
+          threadId: one.thread_id,
+          title: last.from.name || last.from.address,
+          body: row.subject,
+          snippet: last.snippet,
+          logo: last.logo,
+          quiet: !store.settings().sound,
+          own: store.settings().banners === 'own',
+        })
+      changed(one.account_id)
+    }
+    await Promise.all(store.dueDrafts(Date.now()).map((draft) => deliver(draft.id)))
+    schedule()
+  }
+
+  function schedule() {
+    clearTimeout(timer)
+    if (closed) return
+    const next = [store.nextDraft(), store.nextSnooze()].filter((at) => at > 0)
+    if (!next.length) return
+    const wait = Math.max(0, Math.min(...next) - Date.now())
+    timer = setTimeout(() => void tick(), Math.min(wait + 5, 60_000))
+  }
+
+  async function fileOf(id: number) {
+    const file = store.attachment(id)
+    if (!file) throw new Error('That file is gone.')
+    const mark = [id, file.header, file.date, file.part, file.size, file.name]
+    const key = createHash('sha256').update(JSON.stringify(mark)).digest('hex').slice(0, 32)
+    const dir = join(deps.dir, 'files', shelf(file.account_id), key)
+    const path = join(dir, safeName(file.name))
+    if (!existsSync(path)) {
+      if (file.srv_uid === null) throw new Error('Still syncing. Try again in a moment.')
+      const data = await need(file.account_id).download(file.srv_folder_id, file.srv_uid, file.part)
+      await mkdir(dir, { recursive: true })
+      await writeFile(path, data)
+      try {
+        await quarantine(path)
+      } catch (error) {
+        await rm(path, { force: true })
+        throw error
+      }
+      await chmod(path, 0o444)
+    }
+    return { file, path }
+  }
+
+  const shelf = (accountId: number) => {
+    const email = store.account(accountId)?.email ?? ''
+    return `${accountId}-${createHash('sha256').update(email).digest('hex').slice(0, 12)}`
+  }
+
+  async function sweep() {
+    const root = join(deps.dir, 'files')
+    const mine = new Set(store.accounts().map((one) => shelf(one.id)))
+    for (const name of await readdir(root).catch(() => [])) {
+      const box = join(root, name)
+      if (/^\d+-[0-9a-f]{12}$/.test(name) && !mine.has(name)) {
+        await rm(box, { recursive: true, force: true })
+        continue
+      }
+      const list = mine.has(name) ? await readdir(box).catch(() => []) : ['']
+      for (const one of list) {
+        const at = join(box, one)
+        const age = Date.now() - ((await stat(at).catch(() => null))?.mtimeMs ?? Date.now())
+        if (age > KEEP) await rm(at, { recursive: true, force: true })
+      }
+    }
+  }
+
+  const poke = (accounts: Iterable<number>) => {
+    for (const id of accounts) {
+      syncs.get(id)?.pushSoon()
+      changed(id)
+    }
+  }
+
+  async function plainly<T>(
+    accountId: number,
+    work: (sync: AccountSync | ResendSync) => Promise<T>,
+  ) {
+    try {
+      return await work(need(accountId))
+    } catch (error) {
+      const host = store.account(accountId)?.imap.host ?? 'the server'
+      throw new Error(explain(error, host), { cause: error })
+    }
+  }
+
+  function rekey(accountId: number, moved: Map<string, string | null>) {
+    const names = new Map(
+      [...moved].map(([from, to]) => [
+        folderKey(accountId, from) as string,
+        to === null ? null : folderKey(accountId, to),
+      ]),
+    )
+    const next = (list: string[]) =>
+      list.flatMap((key) => {
+        const to = names.has(key) ? names.get(key) : key
+        return to ? [to] : []
+      })
+    const { boxes, hidden } = store.settings()
+    if (![...boxes, ...hidden].some((key) => names.has(key))) return
+    store.setSettings({ boxes: next(boxes), hidden: next(hidden) })
+    deps.emit({ type: 'settings' })
+  }
+
+  const folderFor = (accountId: number, view: View) => {
+    if (view.kind === 'folder') return store.folder(view.id)
+    if (view.kind === 'role') return store.role(accountId, view.role)
+    if (view.kind === 'category') return store.role(accountId, 'inbox')
+    return undefined
+  }
+
+  let sealing = Promise.resolve()
+  const seal = (text: string) => {
+    sealing = sealing
+      .then(async () => store.sealClientSecret(text && SEALED + (await deps.encrypt(text))))
+      .catch(() => {})
+  }
+  const clientSecret = async () => {
+    await sealing
+    const kept = store.settings().googleClientSecret
+    return kept.startsWith(SEALED) ? deps.decrypt(kept.slice(SEALED.length)) : kept
+  }
+  const shown = (settings: Settings): Settings => ({
+    ...settings,
+    googleClientSecret: settings.googleClientSecret && 'saved',
+  })
+  const loose = store.settings().googleClientSecret
+  if (loose && !loose.startsWith(SEALED)) seal(loose)
+
+  const license = createLicense({
+    ...(deps.shop ?? SHOP),
+    label: { darwin: 'Mac', win32: 'Windows', linux: 'Linux' }[process.platform as string] ?? 'PC',
+    read: () => store.note('license'),
+    write: (value) => store.setNote('license', value),
+    encrypt: deps.encrypt,
+    decrypt: deps.decrypt,
+    changed: () => {
+      deps.emit({ type: 'license' })
+      unlock()
+    },
+  })
+  const open = () => {
+    const { needed, state } = license.info()
+    return !needed || state === 'active'
+  }
+  const unlock = () => {
+    if (closed) return
+    if (open()) {
+      for (const one of store.accounts()) if (!syncs.has(one.id)) begin(one.id)
+    } else {
+      for (const sync of syncs.values()) void sync.stop()
+      syncs.clear()
+    }
+    if (store.settings().ai) void ai.apply()
+    schedule()
+  }
+  const checks = [
+    setTimeout(() => void license.check(), 20_000),
+    setInterval(() => void license.check(), DAY / 2),
+  ]
+  for (const one of checks) one.unref()
+
+  const api: EngineApi = {
+    license: () => {
+      void license.count().catch(() => {})
+      return license.info()
+    },
+    activateLicense: (key) => license.activate(key),
+    removeLicense: () => license.remove(),
+    accounts: () =>
+      store.accounts().map(({ secret: _secret, ...row }): Account => ({
+        ...row,
+        state: states.get(row.id)?.state ?? 'connecting',
+        error: states.get(row.id)?.error ?? '',
+        unread: store.unread(row.id),
+        folders: store.publicFolders(row.id),
+        groups: store.groups(row.id),
+        fresh: (store.role(row.id, 'inbox')?.low_uid ?? null) === null,
+      })),
+    discover,
+    domain: lookAt,
+    async addAccount(input) {
+      const email = input.email.trim().toLowerCase()
+      refuseTwice(email)
+      const name = await verify(input)
+      const secret: Secret = { kind: 'password', password: input.password }
+      const id = store.addAccount({
+        email,
+        name,
+        provider: input.provider,
+        auth: 'password',
+        username: input.username,
+        secret: await deps.encrypt(JSON.stringify(secret)),
+        imap: input.imap,
+        smtp: input.smtp,
+      })
+      begin(id)
+      deps.emit({ type: 'accounts' })
+      return id
+    },
+    async addOAuth({ email: raw, name, provider }) {
+      const email = raw.trim().toLowerCase()
+      refuseTwice(email)
+      const settings = store.settings()
+      const client =
+        provider === 'gmail'
+          ? { id: settings.googleClientId, secret: await clientSecret() }
+          : { id: settings.microsoftClientId, secret: '' }
+      if (!client.id) throw new Error('Add a client ID first.')
+      const secret = await signIn(provider, client, email, deps.openExternal)
+      const found = await discover(email)
+      const { imap } = ENDPOINTS[provider]
+      const smtp = found.provider === provider ? found.smtp : ENDPOINTS[provider].smtp
+      const probe = imapClient(imap, { user: email, accessToken: secret.accessToken })
+      try {
+        await probe.connect()
+        await probe.logout()
+      } catch (error) {
+        probe.close()
+        throw new Error('You signed in, but the mailbox didn’t open. Is this the right address?', {
+          cause: error,
+        })
+      }
+      const id = store.addAccount({
+        email,
+        name: name.trim(),
+        provider,
+        auth: 'oauth',
+        username: email,
+        secret: await deps.encrypt(JSON.stringify(secret)),
+        imap,
+        smtp,
+      })
+      secrets.set(id, secret)
+      begin(id)
+      deps.emit({ type: 'accounts' })
+      return id
+    },
+    updateAccount(id, patch) {
+      store.updateAccount(id, {
+        ...(patch.name === undefined ? {} : { name: patch.name }),
+        ...(patch.signature === undefined ? {} : { signature: patch.signature }),
+      })
+      deps.emit({ type: 'accounts' })
+    },
+    async updatePassword(id, password) {
+      const row = store.account(id)
+      if (!row) throw new Error('This account is gone.')
+      await verify({ ...row, password })
+      await keep(id, { kind: 'password', password })
+      need(id).restart()
+    },
+    reconnect: (id) => need(id).restart(),
+    moveAccount(id, to) {
+      store.moveAccount(id, to)
+      deps.emit({ type: 'accounts' })
+    },
+    async removeAccount(id) {
+      const sync = syncs.get(id)
+      syncs.delete(id)
+      states.delete(id)
+      reviewed.delete(id)
+      secrets.delete(id)
+      await sync?.stop()
+      store.removeAccount(id)
+      await sweep().catch(() => {})
+      deps.emit({ type: 'accounts' })
+      badge()
+    },
+    counts: (accountId) => store.counts(accountId),
+    threads: (accountId, view, limit, sort) => {
+      const page = store.threads(accountId, view, limit, sort)
+      const waiting = each(accountId).some((id) => folderFor(id, view)?.complete === 0)
+      return { ...page, more: page.more || waiting }
+    },
+    async older(accountId, view) {
+      const got = await Promise.all(
+        each(accountId).map(async (id) => {
+          const folder = folderFor(id, view)
+          if (!folder || folder.complete) return false
+          const sync = need(id)
+          if (folder.low_uid === null) {
+            await sync.syncFolder(folder.id)
+            return true
+          }
+          return (await sync.older(folder.id)) > 0
+        }),
+      )
+      return got.some(Boolean)
+    },
+    async searchServer(accountId, query) {
+      const got = await Promise.all(
+        each(accountId).map((id) =>
+          need(id)
+            .searchServer(query)
+            .catch(() => 0),
+        ),
+      )
+      return got.reduce((sum, one) => sum + one, 0)
+    },
+    thread(accountId, threadId) {
+      const now = store.thread(accountId, threadId)
+      if (now?.messages.some((message) => !message.loaded))
+        syncs
+          .get(now.accountId)
+          ?.loadThread(threadId)
+          .then((did) => did && changed(now.accountId))
+          .catch(() => {})
+      return now
+    },
+    async inline(messageId) {
+      const out: Record<string, string> = {}
+      const files = store.inlineFiles(messageId).filter((file) => file.size <= MAX_INLINE)
+      await Promise.all(
+        files.map(async (file) => {
+          const found = await fileOf(file.id).catch(() => null)
+          const data = found && (await readFile(found.path).catch(() => null))
+          if (data) out[file.cid] = `data:${file.type};base64,${data.toString('base64')}`
+        }),
+      )
+      return out
+    },
+    act(threadIds, action) {
+      const { undo, accounts } = store.act(threadIds, action)
+      const moved = undo.map((one) => one.id)
+      const wasJunk = undo.filter((one) => one.folder && store.folder(one.folder)?.role === 'junk')
+      if (action === 'junk') guard.decide(moved, 'spam')
+      const sorted = action.startsWith('folder:')
+      if ((action === 'inbox' || sorted) && wasJunk.length)
+        guard.decide(
+          wasJunk.map((one) => one.id),
+          'good',
+        )
+      if (action === 'archive' || action === 'star' || (sorted && !wasJunk.length))
+        guard.decide(moved, 'keep')
+      poke(accounts)
+      return undo
+    },
+    undo(token: Undo) {
+      const role = (id: number | null) => (id ? store.folder(id)?.role : null)
+      const crossed = token.filter(
+        (one) => (role(store.placeOf(one.id)) === 'junk') !== (role(one.folder) === 'junk'),
+      )
+      poke(store.undo(token))
+      guard.forget(crossed.map((one) => one.id))
+    },
+    snooze(threadIds, until) {
+      const accounts = new Set<number>()
+      for (const id of threadIds) {
+        const accountId = store.snooze(id, until)
+        if (accountId !== undefined) accounts.add(accountId)
+      }
+      for (const id of accounts) changed(id)
+      schedule()
+    },
+    categorize(accountId, address, category) {
+      store.categorize(accountId, address.toLowerCase(), category)
+      changed(accountId)
+    },
+    async addFolder(accountId, name, color = '', icon = '') {
+      const clean = cleanFolder(name)
+      if (!clean) throw new Error('Give the folder a name.')
+      const id = await plainly(accountId, (sync) => sync.addFolder(clean))
+      if (color && isColor(color)) store.colorFolder(id, color)
+      if (isIcon(icon)) store.iconFolder(id, icon)
+      deps.emit({ type: 'accounts' })
+      changed(accountId)
+      return id
+    },
+    async changeFolder(id, { name, color, icon }) {
+      const folder = store.folder(id)
+      if (!folder || folder.role) throw new Error('This folder is gone.')
+      if (color !== undefined && isColor(color)) store.colorFolder(id, color)
+      if (icon !== undefined && isIcon(icon)) store.iconFolder(id, icon)
+      const clean = name === undefined ? '' : cleanFolder(name)
+      if (clean && clean !== folder.name) {
+        const moved = await plainly(folder.account_id, (sync) => sync.renameFolder(id, clean))
+        rekey(folder.account_id, new Map(moved.map((one) => [one.from, one.to])))
+      }
+      deps.emit({ type: 'accounts' })
+      changed(folder.account_id)
+    },
+    async removeFolder(id) {
+      const folder = store.folder(id)
+      if (!folder) return
+      await plainly(folder.account_id, (sync) => sync.removeFolder(id))
+      rekey(folder.account_id, new Map([[folder.path, null]]))
+      deps.emit({ type: 'accounts' })
+      changed(folder.account_id)
+    },
+    addGroup(accountId, name, addresses) {
+      const id = store.addGroup(accountId, name.trim().slice(0, 40) || 'New category', addresses)
+      changed(accountId)
+      return id
+    },
+    renameGroup(id, name) {
+      const clean = name.trim().slice(0, 40)
+      const accountId = clean ? store.renameGroup(id, clean) : undefined
+      if (accountId !== undefined) changed(accountId)
+    },
+    removeGroup(id) {
+      const accountId = store.removeGroup(id)
+      if (accountId !== undefined) changed(accountId)
+    },
+    trustImages(accountId, address) {
+      store.trustImages(accountId, address)
+      changed(accountId)
+    },
+    trustSender(accountId, threadId) {
+      guard.decide(store.incomingIn(threadId), 'good')
+      changed(accountId)
+    },
+    async logo(site) {
+      if (!store.settings().logos || !/^[a-z0-9.-]+\.[a-z0-9-]+$/.test(site)) return ''
+      const already = lookingFor.get(site)
+      if (already) return already
+      const job = logoFor(site).finally(() => lookingFor.delete(site))
+      lookingFor.set(site, job)
+      return job
+    },
+    async openAttachment(id) {
+      const name = store.attachment(id)?.name ?? ''
+      if (name && !opens(name))
+        throw new Error(
+          'Mono Mail doesn’t open this kind of file. Save it if you trust the sender.',
+        )
+      const { path } = await fileOf(id)
+      await deps.openPath(path)
+    },
+    async saveAttachment(id, dir) {
+      const { path } = await fileOf(id)
+      const target = await freeName(dir, basename(path))
+      await copyFile(path, target)
+      await chmod(target, 0o644)
+      await quarantine(target)
+      return target
+    },
+    drafts: (accountId) => store.drafts(accountId),
+    draft: (id) => store.draft(id),
+    saveDraft(draft) {
+      const before = store.draft(draft.id)
+      if (before?.state === 'sending') return
+      store.saveDraft({ ...draft, state: 'draft', sendAt: 0, error: '' })
+      changed(draft.accountId)
+    },
+    deleteDraft(id) {
+      const draft = store.draft(id)
+      store.deleteDraft(id)
+      if (draft?.serverId) store.trashMessage(draft.serverId)
+      if (draft) poke([draft.accountId])
+    },
+    send(id, at) {
+      const draft = store.draft(id)
+      if (!draft) throw new Error('That draft is gone.')
+      if (![...draft.to, ...draft.cc, ...draft.bcc].length)
+        throw new Error('Add someone to send it to.')
+      store.setDraftState(id, 'scheduled', at)
+      changed(draft.accountId)
+      schedule()
+    },
+    unsend(id) {
+      const draft = store.draft(id)
+      if (!draft || draft.state === 'sending') return null
+      store.setDraftState(id, 'draft', 0)
+      changed(draft.accountId)
+      schedule()
+      return store.draft(id)
+    },
+    contacts: (accountId, query, everyone) => store.contacts(accountId, query, everyone),
+    settings: () => shown(store.settings()),
+    setSettings({ googleClientSecret, ...patch }) {
+      const now = shown(store.setSettings(patch))
+      if (googleClientSecret !== undefined) seal(googleClientSecret)
+      if ('ai' in patch || 'aiMay' in patch || 'aiHidden' in patch) void ai.apply()
+      deps.emit({ type: 'settings' })
+      return googleClientSecret === undefined
+        ? now
+        : { ...now, googleClientSecret: googleClientSecret && 'saved' }
+    },
+    sync: (accountId) => each(accountId).forEach((id) => void need(id).sync()),
+    ai: () => ai.info(),
+    connectDesktop: (on) => ai.connectDesktop(on),
+    asks: () => ai.asks(),
+    answerAsk: (id, yes) => ai.answer(id, yes),
+    undoAi: (key) => ai.undo(key),
+    editing: (id) => ai.editing(id),
+  }
+
+  const ai = createAi({
+    dir: deps.dir,
+    place: { app: '', desktop: '', downloads: deps.dir, ...deps.ai },
+    wait: deps.ai?.wait,
+    store,
+    api,
+    allowed: open,
+    emit: deps.emit,
+    file: async (id) => (await fileOf(id)).path,
+    async whole(accountId, threadId) {
+      const now = store.thread(accountId, threadId)
+      if (!now?.messages.some((one) => !one.loaded)) return now
+      const loading = syncs.get(accountId)?.loadThread(threadId)
+      await Promise.race([
+        Promise.resolve(loading).catch(() => {}),
+        new Promise((done) => setTimeout(done, 20_000).unref()),
+      ])
+      return store.thread(accountId, threadId)
+    },
+  })
+  if (store.settings().ai) void ai.apply()
+
+  if (open()) for (const account of store.accounts()) begin(account.id)
+  void tick()
+  void tidy()
+  void sweep().catch(() => {})
+
+  const guarded = new Proxy(api, {
+    get(target, name: EngineMethod) {
+      const method = target[name]
+      if (typeof method !== 'function' || ALWAYS.has(name) || open()) return method
+      return () => {
+        throw new Error('Mono Mail needs a license key first.')
+      }
+    },
+  })
+
+  return {
+    api: guarded,
+    store,
+    newId: () => randomUUID(),
+    async close() {
+      checks.forEach(clearTimeout)
+      await ai.close().catch(() => {})
+      const soon = !open() ? [] : store.dueDrafts(Date.now() + store.settings().undoSeconds * 1000)
+      await Promise.all(soon.map((draft) => deliver(draft.id)))
+      let patience: NodeJS.Timeout | undefined
+      await Promise.race([
+        Promise.all([...syncs.values()].map((sync) => sync.flush().catch(() => {}))),
+        new Promise((done) => (patience = setTimeout(done, 2000))),
+      ])
+      clearTimeout(patience)
+      closed = true
+      clearTimeout(timer)
+      for (const one of pending.values()) clearTimeout(one)
+      await Promise.all([...syncs.values()].map((sync) => sync.stop()))
+      store.close()
+    },
+  }
+}
+
+const KEEP = 7 * 24 * 60 * 60_000
+
+function safeName(name: string) {
+  const clean = basename(honest(name).replace(/[\\/:*?"<>|]/g, '-')).replace(/^\.+/, '')
+  const end = extname(clean).slice(0, 24)
+  return clean ? clean.slice(0, clean.length - extname(clean).length).slice(0, 150) + end : 'file'
+}
+
+async function quarantine(path: string) {
+  if (process.platform === 'win32')
+    await writeFile(`${path}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch(() => {})
+  if (process.platform !== 'darwin') return
+  const when = Math.floor(Date.now() / 1000).toString(16)
+  const value = `0081;${when};Mono Mail;${randomUUID().toUpperCase()}`
+  await run('/usr/bin/xattr', ['-w', 'com.apple.quarantine', value, path])
+}
+
+async function freeName(dir: string, name: string) {
+  const end = extname(name)
+  const base = name.slice(0, name.length - end.length)
+  for (let n = 0; ; n++) {
+    const path = join(dir, n ? `${base} ${n + 1}${end}` : name)
+    if (!(await stat(path).catch(() => null))) return path
+  }
+}
