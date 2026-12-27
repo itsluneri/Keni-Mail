@@ -118,12 +118,11 @@ nav .brand {
 
 .hero {
   padding: 78px var(--pad) 88px;
-  text-align: center;
 }
 
 .hero p {
   max-width: 580px;
-  margin: 0 auto 32px;
+  margin-bottom: 32px;
   font-size: 19px;
   line-height: 30px;
 }
@@ -137,12 +136,17 @@ h3 {
   line-height: 1.2;
 }
 
-h1 {
+.hero h1 {
   margin-bottom: 20px;
-  font-size: 60px;
-  letter-spacing: -0.03em;
-  line-height: 64px;
-  text-wrap: balance;
+  font-size: 48px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.14;
+  text-wrap: pretty;
+}
+
+.hero h1 span {
+  color: #6a7282;
 }
 
 h2 {
@@ -406,6 +410,8 @@ a:focus-visible {
 .legal h1 {
   margin-bottom: 8px;
   font-size: 44px;
+  letter-spacing: -0.03em;
+  line-height: 64px;
 }
 
 .legal small {
@@ -462,9 +468,8 @@ footer span {
     font-size: 18px;
   }
 
-  h1 {
-    font-size: 42px;
-    line-height: 46px;
+  .hero h1 {
+    font-size: min(8.6vw, 40px);
   }
 
   .legal {
@@ -473,6 +478,7 @@ footer span {
 
   .legal h1 {
     font-size: 36px;
+    line-height: 46px;
   }
 
   .accounts header {

@@ -106,7 +106,9 @@ export default function Page() {
 
       <Line />
       <header className="hero">
-        <h1>All your email in one quiet app</h1>
+        <h1>
+          Manage every inbox in one place, <span>without your mail touching a server.</span>
+        </h1>
         <p>
           Mono brings Gmail, Outlook, iCloud and your own domain together, sorts what comes in and
           works offline too.

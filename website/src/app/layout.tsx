@@ -3,21 +3,9 @@ import localFont from 'next/font/local'
 import type { ReactNode } from 'react'
 import './page.css'
 
-const runde = localFont({
-  src: [
-    {
-      path: '../../node_modules/@fontsource/open-runde/files/open-runde-latin-400-normal.woff2',
-      weight: '400',
-    },
-    {
-      path: '../../node_modules/@fontsource/open-runde/files/open-runde-latin-500-normal.woff2',
-      weight: '500',
-    },
-    {
-      path: '../../node_modules/@fontsource/open-runde/files/open-runde-latin-600-normal.woff2',
-      weight: '600',
-    },
-  ],
+const inter = localFont({
+  src: '../../node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2',
+  weight: '100 900',
 })
 
 export const metadata: Metadata = {
@@ -27,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={runde.className}>
+    <html lang="en" className={inter.className}>
       <body>{children}</body>
     </html>
   )
