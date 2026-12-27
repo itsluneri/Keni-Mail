@@ -1,0 +1,971 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { cleanFolder, COLORS } from '../shared/folders.ts'
+import type { Account, Address, Color, Folder, Group, Own } from '../shared/types.ts'
+import { ClientId, Field } from './AddAccount.tsx'
+import { DIVIDER, move, orderOf, setIcon, show, useBoxes, type Box } from './boxes.ts'
+import { ADDRESS } from '../shared/draft.ts'
+import { People } from './ComposeView.tsx'
+import { bridge, engine } from './engine.ts'
+import { IconPick } from './IconPick.tsx'
+import { nameOf } from './format.ts'
+import { dropGroup, keyOf } from './groups.ts'
+import { Icon, type IconName } from './icons.tsx'
+import { LicensePane } from './License.tsx'
+import { Fold, Slides, Unfold } from './motion.tsx'
+import { AiAccounts, AiApps, AiPane } from './AiPane.tsx'
+import { alone, done, Head, Line, open } from './Panel.tsx'
+import { useSort } from './sort.ts'
+import { fail, saveSettings, toast, useApp, type Panel } from './store.ts'
+import { Choice, IconButton, Popover, Switch } from './ui.tsx'
+
+const STATES = {
+  connecting: 'Connecting',
+  syncing: 'Syncing',
+  ready: 'Up to date',
+  offline: 'Offline',
+  auth: 'Needs your password',
+}
+
+function Main() {
+  const license = useApp((s) => s.license)
+  const accounts = useApp((s) => s.accounts)
+  const settings = useApp((s) => s.settings)
+  if (!settings) return null
+  return (
+    <>
+      <Head title="Settings">
+        <span className="panel-tools">
+          <IconButton
+            icon="key"
+            label="Sign-in IDs for Outlook and Google"
+            onClick={() => open('ids')}
+          />
+          <IconButton icon="keyboard" label="Keyboard shortcuts  ?" onClick={() => open('keys')} />
+        </span>
+      </Head>
+      <div className="panel-part">
+        {accounts.map((account) => (
+          <button
+            key={account.id}
+            type="button"
+            className="setting link-row"
+            onClick={() => open(account.id)}
+          >
+            <Icon name="mail" size={16} />
+            <span>{account.email}</span>
+            <small data-bad={account.state === 'auth' || account.state === 'offline' || undefined}>
+              {account.state === 'ready' ? '' : STATES[account.state]}
+            </small>
+            <Icon name="chevron-right" size={14} />
+          </button>
+        ))}
+      </div>
+      <div className="panel-part">
+        <Line label="Appearance">
+          <Choice
+            label="Appearance"
+            value={settings.theme}
+            options={[
+              ['system', 'System'],
+              ['light', 'Light'],
+              ['dark', 'Dark'],
+            ]}
+            onChange={(theme) => void saveSettings({ theme })}
+          />
+        </Line>
+      </div>
+      <div className="panel-part">
+        <Way to="list" icon="list" label="Mail list" />
+        <Way to="mail" icon="mail-open" label="Reading and sending" />
+        <Way
+          to="news"
+          icon="bell"
+          label="Notifications"
+          note={settings.notify === 'none' ? 'Off' : ''}
+        />
+        <Way to="boxes" icon="sort" label="Mailboxes and categories" />
+        <Way to="ai" icon="robot" label="AI access" note={settings.ai ? 'On' : ''} />
+        <Way
+          to="license"
+          icon="license"
+          label="License"
+          note={{ none: '', active: 'Active', ended: 'Ended' }[license.state]}
+        />
+      </div>
+    </>
+  )
+}
+
+function Way({
+  to,
+  icon,
+  label,
+  note = '',
+}: {
+  to: Panel
+  icon: IconName
+  label: string
+  note?: string
+}) {
+  return (
+    <button type="button" className="setting link-row quiet" onClick={() => open(to)}>
+      <Icon name={icon} size={16} />
+      <span>{label}</span>
+      <small>{note}</small>
+      <Icon name="chevron-right" size={14} />
+    </button>
+  )
+}
+
+function ListPane() {
+  const settings = useApp((s) => s.settings)
+  if (!settings) return null
+  return (
+    <>
+      <Head title="Mail list" back="main" />
+      <div className="panel-part">
+        <Line label="Preview">
+          <Choice
+            label="Preview"
+            value={settings.preview}
+            options={[
+              ['off', 'Off'],
+              ['short', 'Short'],
+              ['long', 'Long'],
+            ]}
+            onChange={(preview) => void saveSettings({ preview })}
+          />
+        </Line>
+        <Line label="Headings" note="Today, Yesterday, Last week">
+          <Switch
+            label="Headings"
+            on={settings.headings}
+            onChange={(headings) => void saveSettings({ headings })}
+          />
+        </Line>
+        <Line label="Counters">
+          <Choice
+            label="Counters"
+            value={settings.numbers}
+            options={[
+              ['off', 'Off'],
+              ['few', 'Important'],
+              ['all', 'Everything'],
+            ]}
+            onChange={(numbers) => void saveSettings({ numbers })}
+          />
+        </Line>
+        <Tabs />
+        <Line label="Senders">
+          <Choice
+            label="Senders"
+            value={settings.senders}
+            options={[
+              ['name', 'Names'],
+              ['address', 'Addresses'],
+            ]}
+            onChange={(senders) => void saveSettings({ senders })}
+          />
+        </Line>
+        <Line label="Sender logos" note="Fetched from the sender’s own site">
+          <Switch
+            label="Sender logos"
+            on={settings.logos}
+            onChange={(logos) => void saveSettings({ logos })}
+          />
+        </Line>
+      </div>
+    </>
+  )
+}
+
+function MailPane() {
+  const settings = useApp((s) => s.settings)
+  if (!settings) return null
+  return (
+    <>
+      <Head title="Reading and sending" back="main" />
+      <div className="panel-part">
+        <Line label="Spam filter">
+          <Choice
+            label="Spam filter"
+            value={settings.spam}
+            options={[
+              ['move', 'To Spam'],
+              ['warn', 'Warn'],
+              ['off', 'Off'],
+            ]}
+            onChange={(spam) => void saveSettings({ spam })}
+          />
+        </Line>
+        <Line label="Undo send">
+          <Choice
+            label="Undo send"
+            value={settings.undoSeconds}
+            options={[
+              [0, 'Off'],
+              [6, '6 s'],
+              [15, '15 s'],
+              [30, '30 s'],
+            ]}
+            onChange={(undoSeconds) => void saveSettings({ undoSeconds })}
+          />
+        </Line>
+        <Line label="Load pictures" note="Senders can tell when you do">
+          <Switch
+            label="Load pictures"
+            on={settings.images === 'always'}
+            onChange={(on) => void saveSettings({ images: on ? 'always' : 'ask' })}
+          />
+        </Line>
+      </div>
+    </>
+  )
+}
+
+const SYSTEM = { darwin: 'your Mac', win32: 'Windows' }[bridge.platform as string] ?? ''
+
+function NewsPane() {
+  const settings = useApp((s) => s.settings)
+  const [asked, setAsked] = useState<'' | 'yes?' | 'no'>('')
+  if (!settings) return null
+  const own = async () => {
+    await saveSettings({ banners: 'own' })
+    bridge.testNote(!settings.sound, true)
+    setAsked('no')
+  }
+  return (
+    <>
+      <Head title="Notifications" back="main" />
+      <div className="panel-part">
+        <Line label="Tell me about">
+          <Choice
+            label="Tell me about"
+            value={settings.notify}
+            options={[
+              ['important', 'Important'],
+              ['all', 'All'],
+              ['none', 'Nothing'],
+            ]}
+            onChange={(notify) => void saveSettings({ notify })}
+          />
+        </Line>
+        <Fold open={settings.notify !== 'none'}>
+          <Line
+            label="On your screen"
+            note={
+              settings.banners === 'own'
+                ? 'Always, even in Focus'
+                : `If ${SYSTEM || 'your system'} allows it`
+            }
+          >
+            <Choice
+              label="On your screen"
+              value={settings.banners}
+              options={[
+                ['system', SYSTEM === 'Windows' ? 'Windows' : SYSTEM ? 'macOS' : 'System'],
+                ['own', 'Mono Mail'],
+              ]}
+              onChange={(banners) => {
+                setAsked('')
+                void saveSettings({ banners })
+              }}
+            />
+          </Line>
+          <Line label="Cards in the app" note="While you’re using Mono Mail">
+            <Switch
+              label="Cards in the app"
+              on={settings.cards}
+              onChange={(cards) => void saveSettings({ cards })}
+            />
+          </Line>
+          <Line label="Sound">
+            <Switch
+              label="Sound"
+              on={settings.sound}
+              onChange={(sound) => void saveSettings({ sound })}
+            />
+          </Line>
+        </Fold>
+      </div>
+      {asked && (
+        <Unfold>
+          <div className="panel-part padded told">
+            <p>
+              {asked === 'no'
+                ? `Mono Mail shows its own cards now, at the top right of your screen. They come even when ${SYSTEM || 'your system'} is set to stay quiet.`
+                : 'Did something appear at the top right of your screen?'}
+            </p>
+            {asked === 'yes?' && (
+              <span>
+                <button type="button" className="soft-button" onClick={() => setAsked('')}>
+                  Yes
+                </button>
+                <button type="button" className="soft-button" onClick={() => void own()}>
+                  No
+                </button>
+              </span>
+            )}
+          </div>
+        </Unfold>
+      )}
+      <div className="panel-foot">
+        {SYSTEM && settings.banners === 'system' && (
+          <button type="button" className="text-button" onClick={() => bridge.noteSettings()}>
+            Settings of {SYSTEM}
+          </button>
+        )}
+        <button
+          type="button"
+          className="primary end"
+          onClick={() => {
+            bridge.testNote(!settings.sound, settings.banners === 'own')
+            setAsked(settings.banners === 'own' ? '' : 'yes?')
+          }}
+        >
+          Send a test
+        </button>
+      </div>
+    </>
+  )
+}
+
+function AccountPane({ account }: { account: Account }) {
+  const [name, setName] = useState(account.name)
+  const [signature, setSignature] = useState(account.signature)
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [sure, setSure] = useState(false)
+  const latest = useRef({ name, signature })
+  latest.current = { name, signature }
+  useLayoutEffect(
+    () => () => {
+      const now = latest.current
+      if (now.name !== account.name || now.signature !== account.signature)
+        void engine.updateAccount(account.id, {
+          name: now.name.trim(),
+          signature: now.signature,
+        })
+    },
+    [account.id],
+  )
+  const bad = account.state === 'auth' || account.state === 'offline'
+  return (
+    <>
+      <Head title={account.email} back="main" />
+      <div className="panel-part padded">
+        <p className={bad ? 'help problem' : 'help'}>
+          {account.error || STATES[account.state]}
+          {!bad && ` · ${account.imap.host}`}
+        </p>
+        {account.provider === 'resend' ? (
+          <Field label="Your name">
+            <span className="license-key">{account.name || 'Not set'}, from Resend</span>
+          </Field>
+        ) : (
+          <Field label="Your name">
+            <input value={name} onChange={(event) => setName(event.target.value)} />
+          </Field>
+        )}
+        <Field label="Signature">
+          <textarea
+            rows={3}
+            value={signature}
+            placeholder={'Your name\nyour-site.com'}
+            onChange={(event) => setSignature(event.target.value)}
+          />
+        </Field>
+        {account.auth === 'password' && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              setError('')
+              engine
+                .updatePassword(account.id, password)
+                .then(() => {
+                  setPassword('')
+                  toast('Password updated')
+                })
+                .catch((problem: Error) => setError(problem.message))
+            }}
+          >
+            <Field label={account.provider === 'resend' ? 'API key' : 'Password'}>
+              <input
+                type="password"
+                autoFocus={account.state === 'auth'}
+                value={password}
+                placeholder="Enter a new one to replace it"
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              {password && (
+                <button type="submit" className="text-button strong">
+                  Save
+                </button>
+              )}
+            </Field>
+          </form>
+        )}
+        {error && <p className="help problem">{error}</p>}
+      </div>
+      <div className="panel-foot">
+        {sure ? (
+          <>
+            <p className="help">Mail stays on the server. Unsent drafts here are deleted.</p>
+            <button type="button" className="text-button" onClick={() => setSure(false)}>
+              Keep it
+            </button>
+            <button
+              type="button"
+              className="text-button danger"
+              onClick={() => {
+                open(null)
+                void engine.removeAccount(account.id)
+              }}
+            >
+              Remove
+            </button>
+          </>
+        ) : (
+          <button type="button" className="text-button danger" onClick={() => setSure(true)}>
+            Remove account…
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
+
+const Pin = ({ box }: { box: Box }) => {
+  const settings = useApp((s) => s.settings)
+  if (settings?.layout === 'side') return null
+  const up = orderOf(settings).indexOf(box.key) < orderOf(settings).indexOf(DIVIDER)
+  return (
+    <IconButton
+      icon="tabs"
+      label={up ? 'Put into •••' : 'Show in the bar'}
+      aria-label={`${up ? 'Put into •••' : 'Show in the bar'}: ${box.label}`}
+      aria-pressed={up}
+      className="icon-button pin"
+      onClick={() => (up ? move(box.key, null, DIVIDER) : move(box.key, DIVIDER))}
+    />
+  )
+}
+
+const boxRow = (box: Box, on: boolean) => (
+  <div key={box.key} className="setting box-row" {...(on ? { 'data-key': box.key } : {})}>
+    <Icon name="grip" size={16} className="grip" />
+    <Icon name={box.icon} size={16} data-color={box.color || undefined} />
+    <span>{box.label}</span>
+    <span data-no-sort>
+      {on && <Pin box={box} />}
+      {(box.icon === 'tag' || box.view.kind === 'folder') && (
+        <IconButton
+          icon="pencil"
+          label="Edit"
+          aria-label={`Edit ${box.label}`}
+          onClick={() =>
+            open(box.view.kind === 'folder' ? `folder:${box.view.id}` : (box.key as Own))
+          }
+        />
+      )}
+      <IconButton
+        icon={on ? 'eye' : 'eye-off'}
+        label={on ? 'Hide' : 'Show'}
+        aria-label={`${on ? 'Hide' : 'Show'} ${box.label}`}
+        onClick={() => show(box.key, !on)}
+      />
+    </span>
+  </div>
+)
+
+function Folders() {
+  const every = useApp((s) => !s.accountId)
+  const { folders, gone } = useBoxes()
+  const sort = useSort('y', move)
+  return (
+    <>
+      <Head title="Folders" back="boxes">
+        <button
+          type="button"
+          className="text-button end"
+          hidden={every}
+          onClick={() => open('folder')}
+        >
+          <Icon name="plus" size={14} />
+          New folder
+        </button>
+      </Head>
+      {folders.length > 0 && (
+        <div className="panel-part box-list" onPointerDown={sort}>
+          {folders.map((box) => boxRow(box, true))}
+        </div>
+      )}
+      {gone.length > 0 && (
+        <div className="panel-part box-list" data-away>
+          {gone.map((box) => boxRow(box, false))}
+        </div>
+      )}
+      {!folders.length && !gone.length && (
+        <div className="panel-part padded">
+          <p className="help">
+            {every
+              ? 'Folders belong to one account. Choose an account at the top to see its folders.'
+              : 'Folders keep mail together, like receipts or a trip. They show up in your other mail apps too.'}
+          </p>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Boxes() {
+  const settings = useApp((s) => s.settings)
+  const { shown, away, folders, gone } = useBoxes()
+  const sort = useSort('y', move)
+  return (
+    <>
+      <Head title="Mailboxes" back="main">
+        <button type="button" className="text-button end" onClick={() => open('own')}>
+          <Icon name="plus" size={14} />
+          New category
+        </button>
+      </Head>
+      <div className="panel-part">
+        <Line label="Show them">
+          <Choice
+            label="Show them"
+            value={settings?.layout ?? 'top'}
+            options={[
+              ['top', 'On top'],
+              ['side', 'On the left'],
+            ]}
+            onChange={(layout) => void saveSettings({ layout })}
+          />
+        </Line>
+      </div>
+      <div className="panel-part box-list" onPointerDown={sort}>
+        {shown.map((box) =>
+          box ? (
+            boxRow(box, true)
+          ) : (
+            <div key="|" className="setting box-row box-line" data-key="|">
+              <Icon name="grip" size={16} className="grip" />
+              <i />
+              {settings?.layout !== 'side' && <small>In the ••• menu</small>}
+            </div>
+          ),
+        )}
+      </div>
+      {away.length > 0 && (
+        <div className="panel-part box-list" data-away>
+          {away.map((box) => boxRow(box, false))}
+        </div>
+      )}
+      <div className="panel-part">
+        <button type="button" className="setting link-row" onClick={() => open('folders')}>
+          <Icon name="folder" size={16} />
+          <span>Folders</span>
+          <small>{folders.length + gone.length || ''}</small>
+          <Icon name="chevron-right" size={14} />
+        </button>
+      </div>
+      {settings?.boxes.length || settings?.hidden.length ? (
+        <div className="panel-foot">
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => void saveSettings({ boxes: [], hidden: [] })}
+          >
+            Put everything back
+          </button>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+function GroupPane({ group }: { group: Group | undefined }) {
+  const accountId = useApp((s) => s.accountId || (s.accounts[0]?.id ?? 0))
+  const [name, setName] = useState(group?.name ?? '')
+  const [senders, setSenders] = useState<Address[]>(group?.senders ?? [])
+  const [rest, setRest] = useState('')
+  const kept = useApp((s) => (group && s.settings?.icons[keyOf(group)]) || 'tag')
+  const [fresh, setFresh] = useState('tag')
+  const icon = group ? kept : fresh
+  const draw = (next: string) => (group ? setIcon(keyOf(group), next) : setFresh(next))
+  const latest = useRef(name)
+  latest.current = name
+  useLayoutEffect(
+    () => () => {
+      const now = latest.current.trim()
+      if (group && now && now !== group.name) void engine.renameGroup(group.id, now)
+    },
+    [group?.id],
+  )
+  const change = (next: Address[]) => {
+    setSenders(next)
+    if (!group) return
+    const has = (list: Address[], who: Address) => list.some((one) => one.address === who.address)
+    for (const one of next)
+      if (!has(senders, one)) void engine.categorize(accountId, one.address, keyOf(group))
+    for (const one of senders)
+      if (!has(next, one)) void engine.categorize(accountId, one.address, null)
+  }
+  const first = senders[0] ? nameOf(senders[0]).slice(0, 40) : ''
+  const title = name.trim() || first
+  const create = () => {
+    if (group) return done('boxes')
+    if (rest && !ADDRESS.test(rest)) return toast(`“${rest}” isn’t an email address.`)
+    if (!title) return
+    const list = [...senders.map((one) => one.address), ...(rest ? [rest] : [])]
+    void engine.addGroup(accountId, title, list).then((id) => {
+      if (fresh !== 'tag') setIcon(`own:${id}`, fresh)
+      if (alone()) toast(`Created ${title}`)
+      done('boxes')
+    }, fail)
+  }
+  return (
+    <>
+      <Head title={group ? group.name : 'New category'} back="boxes" />
+      <form
+        className="panel-part padded"
+        onSubmit={(event) => {
+          event.preventDefault()
+          create()
+        }}
+      >
+        <Field label="Name">
+          <input
+            autoFocus={!group}
+            maxLength={40}
+            value={name}
+            placeholder={first || 'Receipts'}
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              create()
+            }}
+          />
+        </Field>
+        <div className="field wide">
+          <span>Mail from</span>
+          <People
+            label="Mail from"
+            senders
+            value={senders}
+            accountId={accountId}
+            onText={setRest}
+            onChange={change}
+          />
+        </div>
+        <IconPick first="tag" value={icon} onPick={draw} />
+      </form>
+      <div className="panel-foot">
+        {group ? (
+          <button
+            type="button"
+            className="text-button danger"
+            data-tip="The mail stays and goes back to where it was"
+            onClick={() => {
+              done('boxes')
+              void dropGroup(group.id)
+            }}
+          >
+            Delete category
+          </button>
+        ) : (
+          <button type="button" className="primary end" disabled={!title} onClick={create}>
+            Create
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
+
+function IconPane({ box }: { box: string }) {
+  const settings = useApp((s) => s.settings)
+  const { shown, away } = useBoxes()
+  const it = [...shown, ...away].find((one) => one?.key === box)
+  if (!it) return null
+  return (
+    <>
+      <Head title={`Icon for ${it.label}`} back="boxes" />
+      <div className="panel-part padded">
+        <IconPick value={it.icon} onPick={(icon) => setIcon(box, icon)} />
+      </div>
+      <div className="panel-part">
+        <Tabs />
+      </div>
+      {settings?.icons[box] && (
+        <div className="panel-foot">
+          <button type="button" className="text-button" onClick={() => setIcon(box, 'tag')}>
+            Use the first one again
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Tabs() {
+  const settings = useApp((s) => s.settings)
+  if (settings?.layout === 'side') return null
+  return (
+    <Line label="Tabs show">
+      <Choice
+        label="Tabs show"
+        value={settings?.tabs ?? 'names'}
+        options={[
+          ['names', 'Names'],
+          ['both', 'Both'],
+          ['icons', 'Icons'],
+        ]}
+        onChange={(tabs) => void saveSettings({ tabs })}
+      />
+    </Line>
+  )
+}
+
+function FolderPane({ folder }: { folder: Folder | undefined }) {
+  const accountId = useApp((s) => s.accountId || (s.accounts[0]?.id ?? 0))
+  const [name, setName] = useState(folder?.name ?? '')
+  const [color, setColor] = useState<Color>(folder?.color ?? '')
+  const [icon, setIcon] = useState(folder?.icon ?? 'folder')
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const clean = cleanFolder(name)
+  const run = (work: Promise<unknown>) => {
+    setBusy(true)
+    work.then(
+      () => {
+        if (alone() && !folder) {
+          toast(`Created ${clean}`)
+          void saveSettings({ foldersOpen: true })
+        }
+        done('folders')
+      },
+      (error) => {
+        setBusy(false)
+        fail(error)
+      },
+    )
+  }
+  const save = () => {
+    if (!clean || busy) return
+    if (!folder) return run(engine.addFolder(accountId, clean, color, icon))
+    if (clean === folder.name) return done('folders')
+    run(engine.changeFolder(folder.id, { name: clean }))
+  }
+  const draw = (next: string) => {
+    setIcon(next)
+    if (folder) void engine.changeFolder(folder.id, { icon: next }).catch(fail)
+  }
+  const paint = (next: Color) => {
+    setColor(next)
+    if (folder) void engine.changeFolder(folder.id, { color: next }).catch(fail)
+  }
+  return (
+    <>
+      <Head title={folder ? folder.name : 'New folder'} back="folders" />
+      <form
+        className="panel-part padded"
+        onSubmit={(event) => {
+          event.preventDefault()
+          save()
+        }}
+      >
+        <Field label="Name">
+          <input
+            autoFocus={!folder}
+            spellCheck={false}
+            maxLength={200}
+            value={name}
+            placeholder="Receipts"
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        <div className="field colors">
+          <span>Color</span>
+          <span className="swatches" role="radiogroup" aria-label="Color">
+            {(['', ...COLORS] as Color[]).map((one) => (
+              <button
+                key={one || 'none'}
+                type="button"
+                role="radio"
+                aria-checked={one === color}
+                aria-label={one || 'No color'}
+                data-color={one || undefined}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => paint(one)}
+              />
+            ))}
+          </span>
+        </div>
+        <IconPick value={icon} color={color} onPick={draw} />
+      </form>
+      <div className="panel-foot">
+        {folder && sure ? (
+          <>
+            <span className="help">Its mail moves to Archive.</span>
+            <button
+              type="button"
+              className="text-button danger end"
+              disabled={busy}
+              onClick={() => run(engine.removeFolder(folder.id))}
+            >
+              Delete it
+            </button>
+          </>
+        ) : (
+          <>
+            {folder && (
+              <button type="button" className="text-button danger" onClick={() => setSure(true)}>
+                Delete folder…
+              </button>
+            )}
+            <button
+              type="button"
+              className="primary end"
+              disabled={!clean || busy || clean === folder?.name}
+              onClick={save}
+            >
+              {folder ? 'Rename' : 'Create'}
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+const MAC = bridge.platform === 'darwin'
+const KEYS: [string, string[]][] = [
+  ['Move and open', ['J', 'K', '↵']],
+  ['Back, or clear the selection', ['Esc']],
+  ['Archive', ['E']],
+  ['Move to Trash', ['#']],
+  ['Move to Spam', ['!']],
+  ['Move to a folder', ['V']],
+  ['Snooze', ['H']],
+  ['Star', ['S']],
+  ['Read or unread', ['U']],
+  ['Select, or drag down the list', ['X']],
+  ['Undo', ['Z']],
+  ['Reply, to all, forward', ['R', 'A', 'F']],
+  ['New message', ['C']],
+  ['Send', [MAC ? '⌘↵' : 'Ctrl ↵']],
+  ['Search', ['/']],
+  ['Go to a mailbox', ['1', '–', '9']],
+  ['Go to an account', MAC ? ['⌘1', '–', '⌘9'] : ['Ctrl 1', '–', 'Ctrl 9']],
+  ['All accounts at once', [MAC ? '⌘0' : 'Ctrl 0']],
+]
+
+function Keys() {
+  return (
+    <>
+      <Head title="Keyboard shortcuts" back="main" />
+      <dl className="panel-part keys">
+        {KEYS.map(([label, list]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              {list.map((one) =>
+                one === '–' ? <i key={one}>{one}</i> : <kbd key={one}>{one}</kbd>,
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  )
+}
+
+function Ids() {
+  return (
+    <>
+      <Head title="Sign-in IDs" back="main" />
+      <div className="panel-part padded">
+        <p className="help">
+          Outlook and Google Workspace only let apps in that have their own ID. The README shows how
+          to get one.
+        </p>
+        <h3>Microsoft</h3>
+        <ClientId provider="outlook" />
+        <h3>Google</h3>
+        <ClientId provider="gmail" />
+      </div>
+    </>
+  )
+}
+
+const depthOf = (panel: Panel) =>
+  panel === 'main'
+    ? 0
+    : /^folder(:|$)/.test(String(panel))
+      ? 3
+      : /^(ai-|own|folders|icon:)/.test(String(panel))
+        ? 2
+        : 1
+
+export function SettingsMenu({ panel }: { panel: Panel }) {
+  const account = useApp((s) => s.accounts.find((one) => one.id === panel))
+  const group = useApp((s) =>
+    s.accounts.flatMap((one) => one.groups).find((one) => keyOf(one) === panel),
+  )
+  const folder = useApp((s) =>
+    s.accounts.flatMap((one) => one.folders).find((one) => `folder:${one.id}` === panel),
+  )
+  const spot = useApp((s) => s.spot)
+  const [gear] = useState(
+    () => document.querySelector<HTMLElement>('[data-settings]') ?? { x: innerWidth - 22, y: 56 },
+  )
+
+  return (
+    <Popover
+      anchor={spot?.at ?? gear}
+      align={spot ? 'start' : 'edge'}
+      stay
+      onClose={() => open(null)}
+    >
+      <div className="panel">
+        <Slides page={String(panel)} depth={depthOf(panel)}>
+          {panel === 'ids' ? (
+            <Ids />
+          ) : panel === 'license' ? (
+            <LicensePane />
+          ) : panel === 'list' ? (
+            <ListPane />
+          ) : panel === 'mail' ? (
+            <MailPane />
+          ) : panel === 'news' ? (
+            <NewsPane />
+          ) : String(panel).startsWith('icon:') ? (
+            <IconPane box={String(panel).slice(5)} />
+          ) : panel === 'ai' ? (
+            <AiPane />
+          ) : panel === 'ai-apps' ? (
+            <AiApps />
+          ) : panel === 'ai-accounts' ? (
+            <AiAccounts />
+          ) : panel === 'keys' ? (
+            <Keys />
+          ) : panel === 'own' || group ? (
+            <GroupPane group={group} />
+          ) : panel === 'folder' || folder ? (
+            <FolderPane folder={folder} />
+          ) : panel === 'folders' || String(panel).startsWith('folder:') ? (
+            <Folders />
+          ) : panel === 'boxes' || String(panel).startsWith('own:') ? (
+            <Boxes />
+          ) : account ? (
+            <AccountPane account={account} />
+          ) : (
+            <Main />
+          )}
+        </Slides>
+      </div>
+    </Popover>
+  )
+}
