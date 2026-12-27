@@ -1,0 +1,1887 @@
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
+import type {
+  Action,
+  Address,
+  Attachment,
+  Category,
+  Color,
+  Counts,
+  Draft,
+  Folder,
+  Group,
+  Message,
+  ProviderId,
+  Role,
+  Server,
+  Settings,
+  Sort,
+  Sorted,
+  Thread,
+  ThreadPage,
+  ThreadRow,
+  Undo,
+  Verdict,
+  View,
+} from '../shared/types.ts'
+import { FREE, hostOf, siteOf } from '../shared/domain.ts'
+import { honest } from '../shared/files.ts'
+import { folderKey, isIcon } from '../shared/folders.ts'
+import type { Structure } from './parse.ts'
+import { borrows, isBrand, verified, type Case, type Count, type Head } from './spam.ts'
+import { preview } from './text.ts'
+
+const SCHEMA = `
+PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, provider TEXT NOT NULL,
+  auth TEXT NOT NULL, username TEXT NOT NULL, secret TEXT NOT NULL, imap TEXT NOT NULL,
+  smtp TEXT NOT NULL, signature TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS folders (
+  id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  path TEXT NOT NULL, name TEXT NOT NULL, role TEXT, uidvalidity TEXT, modseq TEXT,
+  low_uid INTEGER, complete INTEGER NOT NULL DEFAULT 0, UNIQUE (account_id, path)
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  folder_id INTEGER REFERENCES folders(id) ON DELETE CASCADE,
+  srv_folder_id INTEGER REFERENCES folders(id) ON DELETE CASCADE, srv_uid INTEGER,
+  message_id TEXT NOT NULL, thread_id TEXT NOT NULL, subject TEXT NOT NULL,
+  from_name TEXT NOT NULL, from_addr TEXT NOT NULL, to_json TEXT NOT NULL, cc_json TEXT NOT NULL,
+  reply_json TEXT NOT NULL, refs TEXT NOT NULL, date INTEGER NOT NULL,
+  seen INTEGER NOT NULL, srv_seen INTEGER NOT NULL,
+  starred INTEGER NOT NULL, srv_starred INTEGER NOT NULL,
+  answered INTEGER NOT NULL DEFAULT 0, srv_answered INTEGER NOT NULL DEFAULT 0,
+  draft INTEGER NOT NULL DEFAULT 0, files INTEGER NOT NULL DEFAULT 0,
+  snippet TEXT NOT NULL DEFAULT '', category TEXT NOT NULL, mine INTEGER NOT NULL DEFAULT 0,
+  unsubscribe TEXT NOT NULL DEFAULT '', loaded INTEGER NOT NULL DEFAULT 0, structure TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS messages_server ON messages (srv_folder_id, srv_uid);
+CREATE INDEX IF NOT EXISTS messages_from ON messages(account_id, from_addr);
+DROP INDEX IF EXISTS messages_folder;
+CREATE INDEX IF NOT EXISTS messages_list ON messages
+  (folder_id, thread_id, date DESC, id DESC, seen, starred, files, category);
+CREATE INDEX IF NOT EXISTS messages_unread ON messages (folder_id, thread_id, category) WHERE seen = 0;
+CREATE INDEX IF NOT EXISTS messages_starred ON messages (account_id, folder_id) WHERE starred = 1;
+CREATE INDEX IF NOT EXISTS messages_thread ON messages (thread_id);
+CREATE INDEX IF NOT EXISTS messages_mid ON messages (account_id, message_id);
+CREATE TABLE IF NOT EXISTS bodies (
+  message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+  html TEXT NOT NULL, text TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS attachments (
+  id INTEGER PRIMARY KEY, message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  part TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL,
+  cid TEXT NOT NULL, inline INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS attachments_message ON attachments (message_id);
+CREATE TABLE IF NOT EXISTS thread_refs (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  ref TEXT NOT NULL, thread_id TEXT NOT NULL, PRIMARY KEY (account_id, ref)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS thread_refs_thread ON thread_refs (thread_id);
+CREATE TABLE IF NOT EXISTS contacts (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  address TEXT NOT NULL, name TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0,
+  received INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (account_id, address)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS senders (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  address TEXT NOT NULL, category TEXT, images INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (account_id, address)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS drafts (
+  id TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  data TEXT NOT NULL, state TEXT NOT NULL, send_at INTEGER NOT NULL, updated INTEGER NOT NULL,
+  error TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS snoozes (
+  thread_id TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  until INTEGER NOT NULL, since INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tokens (
+  token TEXT PRIMARY KEY, spam INTEGER NOT NULL, ham INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS logos (
+  site TEXT PRIMARY KEY, data TEXT NOT NULL, until INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS gates (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  site TEXT NOT NULL, server TEXT NOT NULL, PRIMARY KEY (account_id, site)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS own (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS remote (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  key TEXT NOT NULL, parent TEXT NOT NULL DEFAULT '', sig TEXT NOT NULL DEFAULT '',
+  UNIQUE (account_id, key)
+);
+CREATE TABLE IF NOT EXISTS spent (kind TEXT PRIMARY KEY, id INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS messages_spent AFTER DELETE ON messages BEGIN
+  INSERT INTO spent VALUES ('messages', OLD.id)
+  ON CONFLICT (kind) DO UPDATE SET id = MAX(id, excluded.id);
+END;
+CREATE TRIGGER IF NOT EXISTS attachments_spent AFTER DELETE ON attachments BEGIN
+  INSERT INTO spent VALUES ('attachments', OLD.id)
+  ON CONFLICT (kind) DO UPDATE SET id = MAX(id, excluded.id);
+END;
+CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5 (
+  subject, sender, recipients, body, tokenize = 'unicode61 remove_diacritics 2'
+);
+`
+
+const COLUMNS = [
+  ['messages', 'head', `TEXT NOT NULL DEFAULT ''`],
+  ['messages', 'verdict', `TEXT NOT NULL DEFAULT ''`],
+  ['messages', 'score', 'REAL NOT NULL DEFAULT 0'],
+  ['messages', 'why', `TEXT NOT NULL DEFAULT '[]'`],
+  ['messages', 'learned', 'INTEGER NOT NULL DEFAULT 0'],
+  ['messages', 'tries', 'INTEGER NOT NULL DEFAULT 0'],
+  ['messages', 'sorted', `TEXT NOT NULL DEFAULT ''`],
+  ['senders', 'trust', 'INTEGER NOT NULL DEFAULT 0'],
+  ['folders', 'color', `TEXT NOT NULL DEFAULT ''`],
+  ['folders', 'icon', `TEXT NOT NULL DEFAULT ''`],
+] as const
+
+const NOW = `CAST(unixepoch('subsec') * 1000 AS INTEGER)`
+
+const NAME = `(SELECT CASE WHEN o.mine THEN COALESCE(NULLIF(json_extract(o.to_json, '$[0].name'), ''),
+    json_extract(o.to_json, '$[0].address'), '') ELSE COALESCE(NULLIF(o.from_name, ''), o.from_addr) END
+  FROM messages o WHERE o.id = t.id) COLLATE NOCASE`
+
+const ORDERS: Record<Sort, string> = {
+  newest: 'sort DESC, t.id DESC',
+  oldest: 'sort, t.id',
+  unread: 't.seen, sort DESC, t.id DESC',
+  starred: 't.starred > 0 DESC, sort DESC, t.id DESC',
+  files: 't.files > 0 DESC, sort DESC, t.id DESC',
+  sender: `${NAME}, sort DESC, t.id DESC`,
+  subject: `(SELECT o.subject FROM messages o WHERE o.id = t.id) COLLATE NOCASE, sort DESC, t.id DESC`,
+}
+
+export type AccountRow = {
+  id: number
+  email: string
+  name: string
+  provider: ProviderId
+  auth: 'password' | 'oauth'
+  username: string
+  secret: string
+  imap: Server
+  smtp: Server
+  signature: string
+}
+
+export type FolderRow = {
+  id: number
+  account_id: number
+  path: string
+  name: string
+  role: Role | null
+  uidvalidity: string | null
+  modseq: string | null
+  low_uid: number | null
+  complete: number
+  color: Color
+  icon: string
+}
+
+export type Incoming = {
+  uid: number
+  messageId: string
+  refs: string[]
+  threadKey: string
+  subject: string
+  from: Address
+  to: Address[]
+  cc: Address[]
+  replyTo: Address[]
+  date: number
+  seen: boolean
+  starred: boolean
+  answered: boolean
+  draft: boolean
+  category: Category
+  sorted: Sorted
+  mine: boolean
+  sent: boolean
+  unsubscribe: string
+  structure: Structure
+  head: Head
+}
+
+export type Dirty = {
+  id: number
+  folder_id: number | null
+  srv_folder_id: number
+  srv_uid: number
+  seen: number
+  srv_seen: number
+  starred: number
+  srv_starred: number
+  answered: number
+  srv_answered: number
+}
+
+const DEFAULTS: Settings = {
+  theme: 'light',
+  images: 'ask',
+  notify: 'important',
+  spam: 'move',
+  logos: true,
+  layout: 'top',
+  foldersOpen: false,
+  account: -1,
+  sort: 'newest',
+  preview: 'short',
+  headings: true,
+  numbers: 'few',
+  tabs: 'names',
+  icons: {},
+  banners: 'system',
+  cards: true,
+  sound: true,
+  boxes: [],
+  hidden: [],
+  senders: 'name',
+  undoSeconds: 6,
+  googleClientId: '',
+  googleClientSecret: '',
+  microsoftClientId: '',
+  ai: false,
+  aiMay: {
+    read: 'on',
+    sort: 'on',
+    write: 'on',
+    send: 'ask',
+    delete: 'ask',
+    files: 'ask',
+    setup: 'ask',
+  },
+  aiHidden: [],
+}
+
+type Row = Record<string, string | number | null>
+
+export class Store {
+  #db: DatabaseSync
+  #cache = new Map<string, StatementSync>()
+
+  constructor(path: string) {
+    this.#db = new DatabaseSync(path)
+    this.#db.exec(SCHEMA)
+    for (const [table, column, type] of COLUMNS) {
+      const there = this.#db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
+      if (!there.some((one) => one.name === column))
+        this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    }
+  }
+
+  close() {
+    this.#cache.clear()
+    this.#db.exec('PRAGMA analysis_limit = 400; PRAGMA optimize')
+    this.#db.close()
+  }
+
+  #sql(text: string) {
+    let found = this.#cache.get(text)
+    if (!found) {
+      found = this.#db.prepare(text)
+      this.#cache.set(text, found)
+    }
+    return found
+  }
+
+  #all<T = Row>(text: string, ...args: SQLInputValue[]) {
+    return this.#sql(text).all(...args) as T[]
+  }
+
+  #get<T = Row>(text: string, ...args: SQLInputValue[]) {
+    return this.#sql(text).get(...args) as T | undefined
+  }
+
+  #run(text: string, ...args: SQLInputValue[]) {
+    return this.#sql(text).run(...args)
+  }
+
+  transaction<T>(work: () => T): T {
+    this.#db.exec('BEGIN')
+    try {
+      const out = work()
+      this.#db.exec('COMMIT')
+      return out
+    } catch (error) {
+      this.#db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  settings(): Settings {
+    const out: Record<string, unknown> = { ...DEFAULTS }
+    for (const row of this.#all<{ key: string; value: string }>('SELECT * FROM settings'))
+      if (row.key in DEFAULTS) out[row.key] = JSON.parse(row.value)
+    const found = out as Settings
+    return { ...found, aiMay: { ...DEFAULTS.aiMay, ...found.aiMay } }
+  }
+
+  note(key: string) {
+    return (
+      this.#get<{ value: string }>('SELECT value FROM settings WHERE key = ?', key)?.value ?? ''
+    )
+  }
+
+  setNote(key: string, value: string) {
+    this.#run('INSERT OR REPLACE INTO settings VALUES (?, ?)', key, value)
+  }
+
+  sealClientSecret(value: string) {
+    this.#db.exec('PRAGMA secure_delete = ON')
+    this.setSettings({ googleClientSecret: value })
+    this.#db.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA secure_delete = OFF')
+  }
+
+  setSettings(patch: Partial<Settings>) {
+    for (const [key, value] of Object.entries(patch))
+      if (key in DEFAULTS)
+        this.#run('INSERT OR REPLACE INTO settings VALUES (?, ?)', key, JSON.stringify(value))
+    return this.settings()
+  }
+
+  accounts(): AccountRow[] {
+    return this.#all('SELECT * FROM accounts ORDER BY position, id').map((row) => ({
+      ...(row as unknown as AccountRow),
+      imap: JSON.parse(row.imap as string) as Server,
+      smtp: JSON.parse(row.smtp as string) as Server,
+    }))
+  }
+
+  account(id: number) {
+    return this.accounts().find((one) => one.id === id)
+  }
+
+  addAccount(input: Omit<AccountRow, 'id' | 'signature'>) {
+    const next = this.#get<{ n: number }>(
+      'SELECT COALESCE(MAX(position), 0) + 1 AS n FROM accounts',
+    )
+    const done = this.#run(
+      `INSERT INTO accounts (email, name, provider, auth, username, secret, imap, smtp, position)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      input.email,
+      input.name,
+      input.provider,
+      input.auth,
+      input.username,
+      input.secret,
+      JSON.stringify(input.imap),
+      JSON.stringify(input.smtp),
+      next?.n ?? 1,
+    )
+    return Number(done.lastInsertRowid)
+  }
+
+  updateAccount(id: number, patch: { name?: string; signature?: string; secret?: string }) {
+    for (const key of ['name', 'signature', 'secret'] as const) {
+      const value = patch[key]
+      if (value !== undefined) this.#run(`UPDATE accounts SET ${key} = ? WHERE id = ?`, value, id)
+    }
+  }
+
+  moveAccount(id: number, to: number) {
+    const ids = this.accounts().map((one) => one.id)
+    const from = ids.indexOf(id)
+    if (from < 0) return
+    ids.splice(from, 1)
+    ids.splice(Math.max(0, Math.min(to, ids.length)), 0, id)
+    this.transaction(() =>
+      ids.forEach((one, index) =>
+        this.#run('UPDATE accounts SET position = ? WHERE id = ?', index, one),
+      ),
+    )
+  }
+
+  removeAccount(id: number) {
+    this.transaction(() => {
+      this.#run(
+        'DELETE FROM search WHERE rowid IN (SELECT id FROM messages WHERE account_id = ?)',
+        id,
+      )
+      this.#run('DELETE FROM accounts WHERE id = ?', id)
+    })
+  }
+
+  folders(accountId: number) {
+    return this.#all<FolderRow>(
+      'SELECT * FROM folders WHERE account_id = ? ORDER BY name COLLATE NOCASE, path',
+      accountId,
+    )
+  }
+
+  folder(id: number) {
+    return this.#get<FolderRow>('SELECT * FROM folders WHERE id = ?', id)
+  }
+
+  role(accountId: number, role: Role) {
+    return this.#get<FolderRow>(
+      'SELECT * FROM folders WHERE account_id = ? AND role = ?',
+      accountId,
+      role,
+    )
+  }
+
+  publicFolders(accountId: number): Folder[] {
+    return this.folders(accountId).map(({ id, name, path, role, color, icon }) => ({
+      id,
+      name,
+      path,
+      role,
+      color,
+      icon: isIcon(icon) ? icon : 'folder',
+    }))
+  }
+
+  setFolders(accountId: number, list: { path: string; name: string; role: Role | null }[]) {
+    this.transaction(() => {
+      const keep = new Set(list.map((one) => one.path))
+      for (const old of this.folders(accountId)) if (!keep.has(old.path)) this.#dropFolder(old.id)
+      for (const one of list)
+        this.#run(
+          `INSERT INTO folders (account_id, path, name, role) VALUES (?, ?, ?, ?)
+           ON CONFLICT (account_id, path) DO UPDATE SET name = excluded.name, role = excluded.role`,
+          accountId,
+          one.path,
+          one.name,
+          one.role,
+        )
+    })
+  }
+
+  #dropFolder(id: number) {
+    this.resetFolder(id)
+    this.#run('DELETE FROM folders WHERE id = ?', id)
+  }
+
+  dropFolder(id: number) {
+    this.transaction(() => this.#dropFolder(id))
+  }
+
+  colorFolder(id: number, color: Color) {
+    this.#run('UPDATE folders SET color = ? WHERE id = ?', color, id)
+  }
+
+  iconFolder(id: number, icon: string) {
+    this.#run('UPDATE folders SET icon = ? WHERE id = ?', icon, id)
+  }
+
+  movePaths(accountId: number, moved: { from: string; to: string }[]) {
+    this.transaction(() => {
+      for (const { from, to } of moved)
+        this.#run(
+          'UPDATE OR IGNORE folders SET path = ? WHERE account_id = ? AND path = ?',
+          to,
+          accountId,
+          from,
+        )
+    })
+  }
+
+  resetFolder(id: number) {
+    for (const row of this.#all<{ id: number }>(
+      'SELECT id FROM messages WHERE srv_folder_id = ? OR folder_id = ?',
+      id,
+      id,
+    ))
+      this.#dropMessage(row.id)
+    this.#run('UPDATE folders SET low_uid = NULL, modseq = NULL, complete = 0 WHERE id = ?', id)
+  }
+
+  saveFolder(
+    id: number,
+    patch: { uidvalidity?: string; modseq?: string | null; low_uid?: number; complete?: number },
+  ) {
+    for (const key of ['uidvalidity', 'modseq', 'low_uid', 'complete'] as const) {
+      const value = patch[key]
+      if (value !== undefined) this.#run(`UPDATE folders SET ${key} = ? WHERE id = ?`, value, id)
+    }
+  }
+
+  #dropMessage(id: number) {
+    this.#run('DELETE FROM search WHERE rowid = ?', id)
+    this.#run('DELETE FROM messages WHERE id = ?', id)
+  }
+
+  uids(folderId: number) {
+    return this.#all<{ srv_uid: number }>(
+      'SELECT srv_uid FROM messages WHERE srv_folder_id = ? AND srv_uid IS NOT NULL ORDER BY srv_uid',
+      folderId,
+    ).map((row) => row.srv_uid)
+  }
+
+  vanish(folderId: number, uids: number[]) {
+    this.transaction(() => {
+      for (const uid of uids) {
+        const row = this.#get<{ id: number }>(
+          'SELECT id FROM messages WHERE srv_folder_id = ? AND srv_uid = ?',
+          folderId,
+          uid,
+        )
+        if (row) this.#dropMessage(row.id)
+      }
+    })
+  }
+
+  dropUnplaced(folderId: number) {
+    for (const row of this.#all<{ id: number }>(
+      'SELECT id FROM messages WHERE srv_folder_id = ? AND srv_uid IS NULL',
+      folderId,
+    ))
+      this.#dropMessage(row.id)
+  }
+
+  setServerFlags(folderId: number, uid: number, seen: number, starred: number) {
+    const row = this.#get<{ id: number; srv_seen: number; srv_starred: number }>(
+      'SELECT id, srv_seen, srv_starred FROM messages WHERE srv_folder_id = ? AND srv_uid = ?',
+      folderId,
+      uid,
+    )
+    if (!row || (row.srv_seen === seen && row.srv_starred === starred)) return false
+    this.#run(
+      `UPDATE messages SET
+        seen = CASE WHEN seen = srv_seen THEN ? ELSE seen END, srv_seen = ?,
+        starred = CASE WHEN starred = srv_starred THEN ? ELSE starred END, srv_starred = ?
+       WHERE id = ?`,
+      seen,
+      seen,
+      starred,
+      starred,
+      row.id,
+    )
+    return true
+  }
+
+  #nextId(kind: 'messages' | 'attachments') {
+    const row = this.#get<{ top: number }>(
+      `SELECT MAX(COALESCE((SELECT MAX(id) FROM ${kind}), 0),
+         COALESCE((SELECT id FROM spent WHERE kind = ?), 0)) AS top`,
+      kind,
+    )
+    return Number(row?.top ?? 0) + 1
+  }
+
+  sawGate(accountId: number, server: string, site: string) {
+    this.#run('INSERT OR REPLACE INTO gates VALUES (?, ?, ?)', accountId, site, server)
+  }
+
+  gate(accountId: number) {
+    const row = this.#get<{ server: string; n: number; total: number }>(
+      `SELECT server, COUNT(*) AS n, SUM(COUNT(*)) OVER () AS total FROM gates
+       WHERE account_id = ? GROUP BY server ORDER BY n DESC LIMIT 1`,
+      accountId,
+    )
+    return row?.server && row.n >= 5 && row.n / row.total >= 0.6 ? row.server : null
+  }
+
+  trying(ids: number[]) {
+    this.transaction(() => {
+      for (const id of ids) this.#run('UPDATE messages SET tries = tries + 1 WHERE id = ?', id)
+    })
+  }
+
+  settled(ids: number[]) {
+    this.transaction(() => {
+      for (const id of ids) this.#run('UPDATE messages SET tries = 0 WHERE id = ?', id)
+    })
+  }
+
+  forgetHeads() {
+    this.#run(
+      `UPDATE messages SET head = '' WHERE srv_uid IS NOT NULL
+       AND srv_folder_id IN (SELECT id FROM folders WHERE role IN ('inbox', 'archive', 'junk'))`,
+    )
+  }
+
+  forgetMissingLogos() {
+    this.#run(`DELETE FROM logos WHERE data = ''`)
+  }
+
+  #threadFor(accountId: number, keys: string[]) {
+    const found = new Set<string>()
+    for (const key of keys) {
+      const row = this.#get<{ thread_id: string }>(
+        'SELECT thread_id FROM thread_refs WHERE account_id = ? AND ref = ?',
+        accountId,
+        key,
+      )
+      if (row) found.add(row.thread_id)
+    }
+    const [first = randomUUID(), ...rest] = found
+    for (const other of rest) {
+      this.#run('UPDATE messages SET thread_id = ? WHERE thread_id = ?', first, other)
+      this.#run('UPDATE thread_refs SET thread_id = ? WHERE thread_id = ?', first, other)
+      this.#run('UPDATE OR REPLACE snoozes SET thread_id = ? WHERE thread_id = ?', first, other)
+    }
+    for (const key of keys)
+      this.#run('INSERT OR IGNORE INTO thread_refs VALUES (?, ?, ?)', accountId, key, first)
+    return first
+  }
+
+  insert(accountId: number, folderId: number, input: Incoming) {
+    const seen = +input.seen
+    const starred = +input.starred
+    const answered = +input.answered
+    const there = this.#get<{ id: number }>(
+      'SELECT id FROM messages WHERE srv_folder_id = ? AND srv_uid = ?',
+      folderId,
+      input.uid,
+    )
+    if (there) {
+      this.setServerFlags(folderId, input.uid, seen, starred)
+      return { id: there.id, fresh: false, threadId: '' }
+    }
+    const waiting = input.messageId
+      ? this.#get<{ id: number }>(
+          `SELECT id FROM messages WHERE srv_folder_id = ? AND srv_uid IS NULL AND message_id = ?`,
+          folderId,
+          input.messageId,
+        )
+      : undefined
+    if (waiting) {
+      this.#run('UPDATE messages SET srv_uid = ? WHERE id = ?', input.uid, waiting.id)
+      this.setServerFlags(folderId, input.uid, seen, starred)
+      return { id: waiting.id, fresh: false, threadId: '' }
+    }
+    const keys = [input.messageId, input.threadKey, ...input.refs].filter(Boolean)
+    const threadId = this.#threadFor(accountId, [...new Set(keys)])
+    const files = input.structure.files.filter((one) => !one.inline)
+    const done = this.#run(
+      `INSERT INTO messages (id, account_id, folder_id, srv_folder_id, srv_uid, message_id, thread_id,
+        subject, from_name, from_addr, to_json, cc_json, reply_json, refs, date, seen, srv_seen,
+        starred, srv_starred, answered, srv_answered, draft, files, category, sorted, mine,
+        unsubscribe, structure, head)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      this.#nextId('messages'),
+      accountId,
+      folderId,
+      folderId,
+      input.uid,
+      input.messageId,
+      threadId,
+      input.subject,
+      input.from.name,
+      input.from.address,
+      JSON.stringify(input.to),
+      JSON.stringify(input.cc),
+      JSON.stringify(input.replyTo),
+      input.refs.join(' '),
+      input.date,
+      seen,
+      seen,
+      starred,
+      starred,
+      answered,
+      answered,
+      +input.draft,
+      files.length,
+      input.category,
+      input.sorted,
+      +input.mine,
+      input.unsubscribe,
+      JSON.stringify(input.structure),
+      JSON.stringify(input.head),
+    )
+    const id = Number(done.lastInsertRowid)
+    for (const file of input.structure.files)
+      this.#run(
+        `INSERT INTO attachments (id, message_id, part, name, type, size, cid, inline)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        this.#nextId('attachments'),
+        id,
+        file.part,
+        file.name,
+        file.type,
+        file.size,
+        file.cid,
+        +file.inline,
+      )
+    this.#run(
+      'INSERT INTO search (rowid, subject, sender, recipients, body) VALUES (?, ?, ?, ?, ?)',
+      id,
+      input.subject,
+      `${input.from.name} ${input.from.address}`,
+      [...input.to, ...input.cc].map((one) => `${one.name} ${one.address}`).join(' '),
+      '',
+    )
+    if (input.sent && input.mine)
+      for (const one of [...input.to, ...input.cc]) this.#meet(accountId, one, input.date, 1, 0)
+    else if (!input.mine) this.#meet(accountId, input.from, input.date, 0, 1)
+    return { id, fresh: true, threadId }
+  }
+
+  #meet(accountId: number, who: Address, date: number, sent: number, received: number) {
+    if (!who.address) return
+    this.#run(
+      `INSERT INTO contacts VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (account_id, address) DO UPDATE SET
+         name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE name END,
+         sent = sent + excluded.sent, received = received + excluded.received,
+         last = MAX(last, excluded.last)`,
+      accountId,
+      who.address,
+      who.name,
+      sent,
+      received,
+      date,
+    )
+  }
+
+  contacts(accountId: number, query: string, everyone = false): Address[] {
+    const like = `%${query.toLowerCase().replace(/[%_\\]/g, '\\$&')}%`
+    return this.#all<Address>(
+      `SELECT name, address FROM contacts
+       WHERE (? = 0 OR account_id = ?) AND (LOWER(name) LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\')
+         AND (sent > 0 OR ((? OR address NOT LIKE '%reply%') AND EXISTS (
+           SELECT 1 FROM messages m WHERE m.account_id = contacts.account_id
+             AND m.from_addr = contacts.address AND m.verdict IN ('', 'ok')
+             AND (? <> '%%' OR m.category IN ('important', 'other')))))
+       GROUP BY address ORDER BY MAX(sent) DESC, MAX(received) DESC, MAX(last) DESC LIMIT 6`,
+      accountId,
+      accountId,
+      like,
+      like,
+      everyone ? 1 : 0,
+      like,
+    )
+  }
+
+  knows(accountId: number, address: string) {
+    return !!this.#get(
+      'SELECT 1 FROM contacts WHERE account_id = ? AND address = ? AND sent > 0',
+      accountId,
+      address,
+    )
+  }
+
+  wroteAny(accountId: number, ids: string[]) {
+    return ids.some(
+      (id) =>
+        !!this.#get(
+          'SELECT 1 FROM messages WHERE account_id = ? AND message_id = ? AND mine = 1',
+          accountId,
+          id,
+        ),
+    )
+  }
+
+  senderCategory(accountId: number, address: string) {
+    return this.#get<{ category: Category | null }>(
+      'SELECT category FROM senders WHERE account_id = ? AND address = ?',
+      accountId,
+      address,
+    )?.category
+  }
+
+  categorize(accountId: number, address: string, category: Category | null) {
+    if (category?.startsWith('own:') && !this.ownIn(accountId, Number(category.slice(4)))) return
+    this.#run(
+      `UPDATE messages SET sorted = category
+       WHERE account_id = ? AND from_addr = ? AND sorted = '' AND category NOT LIKE 'own:%'`,
+      accountId,
+      address,
+    )
+    this.#run(
+      `INSERT INTO senders (account_id, address, category) VALUES (?, ?, ?)
+       ON CONFLICT (account_id, address) DO UPDATE SET category = excluded.category`,
+      accountId,
+      address,
+      category,
+    )
+    this.#run(
+      `UPDATE messages SET category = COALESCE(?, NULLIF(sorted, ''), 'other')
+       WHERE account_id = ? AND from_addr = ? AND mine = 0`,
+      category,
+      accountId,
+      address,
+    )
+    if (!category) this.promoteKnown(accountId)
+  }
+
+  ownIn(accountId: number, id: number) {
+    return !!this.#get('SELECT 1 FROM own WHERE id = ? AND account_id = ?', id, accountId)
+  }
+
+  groups(accountId: number): Group[] {
+    const senders = this.#all<{ category: string; name: string | null; address: string }>(
+      `SELECT s.category, s.address, c.name FROM senders s
+       LEFT JOIN contacts c ON c.account_id = s.account_id AND c.address = s.address
+       WHERE s.account_id = ? AND s.category LIKE 'own:%' ORDER BY s.address`,
+      accountId,
+    )
+    return this.#all<{ id: number; name: string }>(
+      'SELECT id, name FROM own WHERE account_id = ? ORDER BY id',
+      accountId,
+    ).map((one) => ({
+      id: one.id,
+      name: one.name,
+      senders: senders
+        .filter((who) => who.category === `own:${one.id}`)
+        .map(({ name, address }) => ({ name: name ?? '', address })),
+    }))
+  }
+
+  addGroup(accountId: number, name: string, addresses: string[]) {
+    return this.transaction(() => {
+      const done = this.#run('INSERT INTO own (account_id, name) VALUES (?, ?)', accountId, name)
+      const id = Number(done.lastInsertRowid)
+      for (const one of addresses) this.categorize(accountId, one.toLowerCase(), `own:${id}`)
+      return id
+    })
+  }
+
+  renameGroup(id: number, name: string) {
+    this.#run('UPDATE own SET name = ? WHERE id = ?', name, id)
+    return this.#groupOwner(id)
+  }
+
+  removeGroup(id: number) {
+    const accountId = this.#groupOwner(id)
+    if (accountId === undefined) return
+    this.transaction(() => {
+      const mine = this.groups(accountId).find((one) => one.id === id)
+      for (const one of mine?.senders ?? []) this.categorize(accountId, one.address, null)
+      this.#run('DELETE FROM own WHERE id = ?', id)
+    })
+    return accountId
+  }
+
+  #groupOwner(id: number) {
+    return this.#get<{ account_id: number }>('SELECT account_id FROM own WHERE id = ?', id)
+      ?.account_id
+  }
+
+  tries(id: number) {
+    return this.#get<{ tries: number }>('SELECT tries FROM messages WHERE id = ?', id)?.tries ?? 0
+  }
+
+  promoteKnown(accountId: number) {
+    this.#run(
+      `UPDATE messages SET category = 'important'
+       WHERE account_id = ? AND category <> 'important' AND from_addr IN
+         (SELECT address FROM contacts WHERE account_id = ? AND sent > 0)
+         AND from_addr NOT IN
+         (SELECT address FROM senders WHERE account_id = ? AND category IS NOT NULL)`,
+      accountId,
+      accountId,
+      accountId,
+    )
+  }
+
+  trustImages(accountId: number, address: string) {
+    this.#run(
+      `INSERT INTO senders (account_id, address, images) VALUES (?, ?, 1)
+       ON CONFLICT (account_id, address) DO UPDATE SET images = 1`,
+      accountId,
+      address,
+    )
+  }
+
+  missingBodies(folderId: number, limit: number) {
+    return this.#all<{ id: number; srv_uid: number; structure: string; tries: number }>(
+      `SELECT id, srv_uid, structure, tries FROM messages
+       WHERE srv_folder_id = ? AND srv_uid IS NOT NULL AND loaded = 0 ORDER BY date DESC LIMIT ?`,
+      folderId,
+      limit,
+    )
+  }
+
+  setBody(id: number, html: string, text: string) {
+    this.#run('INSERT OR REPLACE INTO bodies VALUES (?, ?, ?)', id, html, text)
+    this.#run('UPDATE messages SET loaded = 1, snippet = ? WHERE id = ?', preview(html, text), id)
+    this.#run('UPDATE search SET body = ? WHERE rowid = ?', text.slice(0, 200_000), id)
+  }
+
+  staleSnippets(after: number, limit: number) {
+    return this.#all<{ id: number; html: string; text: string; snippet: string }>(
+      `SELECT m.id, m.snippet, b.html, b.text FROM messages m JOIN bodies b ON b.message_id = m.id
+       WHERE m.id > ? ORDER BY m.id LIMIT ?`,
+      after,
+      limit,
+    )
+  }
+
+  renewSnippets(rows: { id: number; html: string; text: string; snippet: string }[]) {
+    this.transaction(() => {
+      for (const row of rows) {
+        const next = preview(row.html, row.text)
+        if (next !== row.snippet)
+          this.#run('UPDATE messages SET snippet = ? WHERE id = ?', next, row.id)
+      }
+    })
+  }
+
+  peek(threadId: string) {
+    const row = this.#get<Row>(
+      `SELECT m.snippet, m.from_addr, m.head, m.verdict, m.mine, m.from_name, c.sent AS known,
+        c.received
+       FROM messages m LEFT JOIN contacts c
+         ON c.account_id = m.account_id AND c.address = m.from_addr
+       WHERE m.thread_id = ? ORDER BY m.date DESC LIMIT 1`,
+      threadId,
+    )
+    return { snippet: String(row?.['snippet'] ?? ''), logo: row ? logoOf(row) : '' }
+  }
+
+  remote(accountId: number, key: string, parent = '') {
+    const found = this.#get<{ id: number; sig: string; parent: string }>(
+      'SELECT id, sig, parent FROM remote WHERE account_id = ? AND key = ?',
+      accountId,
+      key,
+    )
+    if (found) return found
+    const done = this.#run(
+      'INSERT INTO remote (account_id, key, parent) VALUES (?, ?, ?)',
+      accountId,
+      key,
+      parent,
+    )
+    return { id: Number(done.lastInsertRowid), sig: '', parent }
+  }
+
+  remoteById(id: number) {
+    return this.#get<{ key: string; parent: string }>(
+      'SELECT key, parent FROM remote WHERE id = ?',
+      id,
+    )
+  }
+
+  remoteSigned(id: number, sig: string) {
+    this.#run('UPDATE remote SET sig = ? WHERE id = ?', sig, id)
+  }
+
+  remoteThreads(accountId: number) {
+    return this.#all<{ id: number; key: string }>(
+      `SELECT id, key FROM remote WHERE account_id = ? AND parent = ''`,
+      accountId,
+    )
+  }
+
+  remoteIn(accountId: number, parent: string) {
+    return this.#all<{ id: number; key: string }>(
+      'SELECT id, key FROM remote WHERE account_id = ? AND parent = ?',
+      accountId,
+      parent,
+    )
+  }
+
+  dropRemote(id: number) {
+    this.#run('DELETE FROM remote WHERE id = ?', id)
+  }
+
+  byUid(accountId: number, uid: number) {
+    return this.#get<{
+      id: number
+      folder_id: number | null
+      srv_folder_id: number
+      seen: number
+      srv_seen: number
+    }>(
+      `SELECT id, folder_id, srv_folder_id, seen, srv_seen FROM messages
+       WHERE account_id = ? AND srv_uid = ?`,
+      accountId,
+      uid,
+    )
+  }
+
+  serverMoved(id: number, folderId: number) {
+    this.#run(
+      `UPDATE messages SET folder_id = CASE WHEN folder_id IS srv_folder_id THEN ? ELSE folder_id END,
+        srv_folder_id = ? WHERE id = ?`,
+      folderId,
+      folderId,
+      id,
+    )
+  }
+
+  uidOf(accountId: number, messageId: string) {
+    return this.#get<{ uid: number }>(
+      'SELECT srv_uid AS uid FROM messages WHERE account_id = ? AND message_id = ? AND srv_uid IS NOT NULL',
+      accountId,
+      messageId,
+    )?.uid
+  }
+
+  version(next?: number) {
+    if (next !== undefined) this.#db.exec(`PRAGMA user_version = ${Math.trunc(next)}`)
+    return Number(
+      (this.#db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version,
+    )
+  }
+
+  missingHeads(folderId: number, limit: number) {
+    return this.#all<{ id: number; srv_uid: number }>(
+      `SELECT id, srv_uid FROM messages
+       WHERE srv_folder_id = ? AND srv_uid IS NOT NULL AND head = '' ORDER BY date DESC LIMIT ?`,
+      folderId,
+      limit,
+    )
+  }
+
+  setHead(id: number, head: Head | null) {
+    this.#run('UPDATE messages SET head = ? WHERE id = ?', JSON.stringify(head), id)
+  }
+
+  evidence(id: number) {
+    const row = this.#get<Record<string, string | number | null>>(
+      `SELECT m.account_id, m.from_name, m.from_addr, m.reply_json, m.subject, m.refs, m.head, m.mine,
+        m.loaded, m.learned, m.structure, f.role, b.html, b.text, a.email, a.name AS own,
+        COALESCE(c.sent, 0) AS sent, COALESCE(c.received, 0) AS received,
+        COALESCE(s.trust, 0) AS trust
+       FROM messages m JOIN accounts a ON a.id = m.account_id
+       LEFT JOIN folders f ON f.id = m.folder_id
+       LEFT JOIN bodies b ON b.message_id = m.id
+       LEFT JOIN contacts c ON c.account_id = m.account_id AND c.address = m.from_addr
+       LEFT JOIN senders s ON s.account_id = m.account_id AND s.address = m.from_addr
+       WHERE m.id = ?`,
+      id,
+    )
+    if (!row) return null
+    const accountId = Number(row.account_id)
+    const from = { name: String(row.from_name), address: String(row.from_addr) }
+    const twin = from.name.includes(' ')
+      ? this.#get<{ address: string }>(
+          `SELECT address FROM contacts WHERE account_id = ? AND sent > 0 AND address <> ?
+           AND LOWER(name) = ? LIMIT 1`,
+          accountId,
+          from.address,
+          from.name.toLowerCase(),
+        )?.address
+      : ''
+    const it: Omit<Case, 'learned'> = {
+      me: String(row.email).toLowerCase(),
+      myName: String(row.own),
+      from,
+      replyTo: JSON.parse(String(row.reply_json)) as Address[],
+      subject: String(row.subject),
+      text: String(row.text ?? ''),
+      html: String(row.html ?? ''),
+      files: (JSON.parse(String(row.structure)) as Structure).files,
+      head: readStoredHead(row.head),
+      known: Number(row.sent) > 0,
+      answersMe: this.wroteAny(accountId, String(row.refs).split(' ').filter(Boolean)),
+      received: Number(row.received),
+      trust: Number(row.trust),
+      twin: twin ?? '',
+    }
+    return {
+      ...it,
+      accountId,
+      role: row.role as Role | null,
+      mine: !!row.mine,
+      loaded: !!row.loaded,
+      learned: Number(row.learned) as -1 | 0 | 1,
+    }
+  }
+
+  recentIncoming(accountId: number, limit: number) {
+    return this.#all<{ id: number }>(
+      `SELECT m.id FROM messages m LEFT JOIN folders f ON f.id = m.folder_id
+       WHERE m.account_id = ? AND m.mine = 0 AND m.loaded = 1 AND m.tries = 0
+       AND COALESCE(f.role, '') NOT IN ('junk', 'trash')
+       ORDER BY m.date DESC LIMIT ?`,
+      accountId,
+      limit,
+    ).map((row) => row.id)
+  }
+
+  setVerdict(id: number, verdict: Verdict, score: number, why: string[]) {
+    this.#run(
+      'UPDATE messages SET verdict = ?, score = ?, why = ? WHERE id = ?',
+      verdict,
+      score,
+      JSON.stringify(why),
+      id,
+    )
+  }
+
+  verdict(id: number) {
+    return this.#get<{ verdict: Verdict | '' }>('SELECT verdict FROM messages WHERE id = ?', id)
+      ?.verdict
+  }
+
+  setLearned(id: number, kind: -1 | 0 | 1) {
+    this.#run('UPDATE messages SET learned = ? WHERE id = ?', kind, id)
+  }
+
+  trust(accountId: number, address: string, trust: -1 | 0 | 1) {
+    this.#run(
+      `INSERT INTO senders (account_id, address, trust) VALUES (?, ?, ?)
+       ON CONFLICT (account_id, address) DO UPDATE SET trust = excluded.trust`,
+      accountId,
+      address,
+      trust,
+    )
+  }
+
+  count(tokens: string[], kind: -1 | 1, by: 1 | -1) {
+    const spam = kind < 0 ? by : 0
+    const ham = kind > 0 ? by : 0
+    for (const token of ['', ...tokens])
+      this.#run(
+        `INSERT INTO tokens VALUES (?, MAX(0, ?), MAX(0, ?)) ON CONFLICT (token) DO UPDATE SET
+          spam = MAX(0, spam + ?), ham = MAX(0, ham + ?)`,
+        token,
+        spam,
+        ham,
+        spam,
+        ham,
+      )
+  }
+
+  seenTokens(tokens: string[]) {
+    const out = new Map<string, Count>()
+    for (const token of tokens) {
+      const row = this.#get<Count>('SELECT spam, ham FROM tokens WHERE token = ?', token)
+      if (row) out.set(token, row)
+    }
+    return out
+  }
+
+  taught(): Count {
+    return this.#get<Count>(`SELECT spam, ham FROM tokens WHERE token = ''`) ?? { spam: 0, ham: 0 }
+  }
+
+  place(ids: number[], role: Role) {
+    const threads = new Set<string>()
+    for (const id of ids) {
+      const row = this.#get<{ account_id: number; thread_id: string }>(
+        'SELECT account_id, thread_id FROM messages WHERE id = ?',
+        id,
+      )
+      const to = row && this.role(row.account_id, role)
+      if (!row || !to) continue
+      this.#run('UPDATE messages SET folder_id = ? WHERE id = ?', to.id, id)
+      threads.add(row.thread_id)
+    }
+    return threads.size
+  }
+
+  placeOf(id: number) {
+    return (
+      this.#get<{ folder_id: number | null }>('SELECT folder_id FROM messages WHERE id = ?', id)
+        ?.folder_id ?? null
+    )
+  }
+
+  incomingIn(threadId: string) {
+    return this.#all<{ id: number }>(
+      'SELECT id FROM messages WHERE thread_id = ? AND mine = 0',
+      threadId,
+    ).map((row) => row.id)
+  }
+
+  logo(site: string) {
+    return this.#get<{ data: string; until: number }>(
+      'SELECT data, until FROM logos WHERE site = ?',
+      site,
+    )
+  }
+
+  keepLogo(site: string, data: string, until: number) {
+    this.#run('INSERT OR REPLACE INTO logos VALUES (?, ?, ?)', site, data, until)
+  }
+
+  dirty(accountId: number) {
+    return this.#all<Dirty>(
+      `SELECT id, folder_id, srv_folder_id, srv_uid, seen, srv_seen, starred, srv_starred,
+        answered, srv_answered
+       FROM messages WHERE account_id = ? AND srv_uid IS NOT NULL AND
+        (folder_id IS NOT srv_folder_id OR seen <> srv_seen OR starred <> srv_starred
+         OR answered <> srv_answered)`,
+      accountId,
+    )
+  }
+
+  pushedFlags(ids: number[], column: 'seen' | 'starred' | 'answered', value: number) {
+    for (const id of ids) this.#run(`UPDATE messages SET srv_${column} = ? WHERE id = ?`, value, id)
+  }
+
+  pushedMove(id: number, folderId: number, uid: number | null) {
+    if (uid !== null) {
+      const taken = this.#get<{ id: number }>(
+        'SELECT id FROM messages WHERE srv_folder_id = ? AND srv_uid = ?',
+        folderId,
+        uid,
+      )
+      if (taken && taken.id !== id) this.#dropMessage(taken.id)
+    }
+    this.#run('UPDATE messages SET srv_folder_id = ?, srv_uid = ? WHERE id = ?', folderId, uid, id)
+  }
+
+  pushedDelete(ids: number[]) {
+    this.transaction(() => ids.forEach((id) => this.#dropMessage(id)))
+  }
+
+  #places(accountId: number, role: Role) {
+    return this.#all<{ id: number }>(
+      'SELECT id FROM folders WHERE role = ? AND (? = 0 OR account_id = ?)',
+      role,
+      accountId,
+      accountId,
+    ).map((one) => one.id)
+  }
+
+  #scope(accountId: number, view: View): { where: string; args: SQLInputValue[] } | null {
+    const awake = `m.thread_id NOT IN (SELECT thread_id FROM snoozes WHERE until > ${NOW})`
+    const mine = accountId ? 'm.account_id = ?' : '? = 0'
+    const inside = (role: Role) => {
+      const args = this.#places(accountId, role)
+      return args.length
+        ? { where: `m.folder_id IN (${args.map(() => '?').join(', ')})`, args }
+        : null
+    }
+    switch (view.kind) {
+      case 'category': {
+        const at = inside('inbox')
+        return at && { ...at, where: `${at.where} AND ${awake}` }
+      }
+      case 'role': {
+        const at = inside(view.role)
+        return at && (view.role === 'inbox' ? { ...at, where: `${at.where} AND ${awake}` } : at)
+      }
+      case 'folder':
+        return { where: 'm.folder_id = ?', args: [view.id] }
+      case 'starred':
+        return {
+          where: `${mine} AND m.starred = 1 AND m.folder_id IS NOT NULL AND m.folder_id NOT IN
+            (SELECT id FROM folders WHERE role IN ('trash', 'junk'))`,
+          args: [accountId],
+        }
+      case 'snoozed':
+        return {
+          where: `${mine} AND m.thread_id IN (SELECT thread_id FROM snoozes WHERE until > ${NOW})
+            AND m.folder_id IN (SELECT id FROM folders WHERE role = 'inbox')`,
+          args: [accountId],
+        }
+      case 'search':
+        return this.#searchScope(accountId, view.query)
+    }
+  }
+
+  #searchScope(accountId: number, query: string) {
+    const where = [
+      accountId ? 'm.account_id = ?' : '? = 0',
+      `m.folder_id IS NOT NULL AND m.folder_id NOT IN (SELECT id FROM folders WHERE role IN ('trash', 'junk'))`,
+    ]
+    const args: SQLInputValue[] = [accountId]
+    const terms: string[] = []
+    const quote = (word: string) => `"${word.replace(/"/g, '""')}"*`
+    for (const token of query.match(/\w+:"[^"]*"|\w+:\S+|"[^"]*"|\S+/g) ?? []) {
+      const [, key = '', raw = ''] = /^(\w+):(.*)$/.exec(token) ?? []
+      const value = raw.replace(/"/g, '').trim()
+      if (key === 'from' && value) terms.push(`sender : ${quote(value)}`)
+      else if (key === 'to' && value) terms.push(`recipients : ${quote(value)}`)
+      else if (key === 'subject' && value) terms.push(`subject : ${quote(value)}`)
+      else if (key === 'has' && value.startsWith('att')) where.push('m.files > 0')
+      else if (key === 'is' && value === 'unread') where.push('m.seen = 0')
+      else if (key === 'is' && value === 'starred') where.push('m.starred = 1')
+      else {
+        const word = token.replace(/"/g, '').trim()
+        if (/[\p{L}\p{N}]/u.test(word)) terms.push(quote(word))
+      }
+    }
+    if (terms.length) {
+      where.push('m.id IN (SELECT rowid FROM search WHERE search MATCH ?)')
+      args.push(terms.join(' AND '))
+    } else if (where.length === 2) return null
+    return { where: where.join(' AND '), args }
+  }
+
+  threads(accountId: number, view: View, limit: number, sort: Sort = 'newest'): ThreadPage {
+    const checked = new Map<string, boolean>()
+    const seen = (site: string) => {
+      if (!site) return ''
+      if (!checked.has(site)) {
+        const kept = this.logo(site)
+        checked.set(site, !kept || kept.until < Date.now() || !!kept.data)
+      }
+      return checked.get(site) ? site : ''
+    }
+    const scope = this.#scope(accountId, view)
+    if (!scope) return { rows: [], total: 0, more: false }
+    const category = view.kind === 'category' ? view.category : ''
+    const rows = this.#all<Record<string, string | number>>(
+      `WITH t AS (
+        SELECT m.thread_id, MAX(m.date) AS date, m.id, m.category,
+          SUM(m.seen) = COUNT(*) AS seen, SUM(m.starred) AS starred, SUM(m.files) AS files
+        FROM messages m WHERE ${scope.where} GROUP BY m.thread_id
+      ), p AS (
+        SELECT t.*, COALESCE(z.until, 0) AS until,
+          CASE WHEN z.until <= ${NOW} THEN MAX(z.until, t.date) ELSE t.date END AS sort,
+          COUNT(*) OVER () AS total
+        FROM t LEFT JOIN snoozes z ON z.thread_id = t.thread_id
+        WHERE ? = '' OR category = ?
+        ORDER BY ${ORDERS[sort] ?? ORDERS.newest} LIMIT ?
+      )
+      SELECT p.thread_id, m.account_id, p.seen, p.starred, p.files, p.category, p.until, p.sort, p.total,
+        COALESCE((SELECT f.id FROM messages x JOIN folders f ON f.id = x.folder_id
+         WHERE x.thread_id = p.thread_id AND f.role IS NULL LIMIT 1), 0) AS folder,
+        m.from_name, m.from_addr, m.to_json, m.subject, m.snippet, m.mine, m.head, m.verdict,
+        c.sent AS known, c.received,
+        (SELECT COUNT(DISTINCT CASE WHEN x.message_id = '' THEN x.id ELSE x.message_id END)
+         FROM messages x LEFT JOIN folders f ON f.id = x.folder_id
+         WHERE x.thread_id = p.thread_id AND x.folder_id IS NOT NULL
+           AND COALESCE(f.role, '') NOT IN ('trash', 'junk', 'drafts')) AS count
+      FROM p JOIN messages m ON m.id = p.id
+        LEFT JOIN contacts c ON c.account_id = m.account_id AND c.address = m.from_addr
+      ORDER BY ${(ORDERS[sort] ?? ORDERS.newest).replace(/\bt\./g, 'p.')}`,
+      ...scope.args,
+      category,
+      category,
+      limit,
+    )
+    const total = Number(rows[0]?.total ?? 0)
+    const now = Date.now()
+    return {
+      total,
+      more: total > rows.length,
+      rows: rows.map((row): ThreadRow => {
+        const to = row.mine ? (JSON.parse(String(row.to_json)) as Address[]) : []
+        const names = to.map((one) => one.name || one.address).join(', ')
+        return {
+          id: String(row.thread_id),
+          accountId: Number(row.account_id),
+          sender: row.mine ? `To ${names || 'nobody'}` : String(row.from_name || row.from_addr),
+          address: String(row.from_addr),
+          subject: String(row.subject) || 'No subject',
+          snippet: String(row.snippet),
+          date: Number(row.sort),
+          unread: !row.seen,
+          starred: !!row.starred,
+          attachments: Number(row.files) > 0,
+          count: Number(row.count),
+          category: row.category as Category,
+          folder: Number(row.folder),
+          snoozed: Number(row.until) > now ? Number(row.until) : 0,
+          logo: seen(logoOf(row)),
+          verdict: (row.verdict || 'ok') as Verdict,
+          mine: !!row.mine,
+        }
+      }),
+    }
+  }
+
+  counts(accountId: number): Counts {
+    if (!accountId) {
+      const all = this.accounts().map((one) => this.counts(one.id))
+      const add = (pick: (one: Counts) => number | undefined) =>
+        all.reduce((sum, one) => sum + (pick(one) ?? 0), 0)
+      const keys = new Set(all.flatMap((one) => Object.keys(one.unread)))
+      return {
+        important: add((one) => one.important),
+        news: add((one) => one.news),
+        notifications: add((one) => one.notifications),
+        other: add((one) => one.other),
+        inbox: add((one) => one.inbox),
+        spam: add((one) => one.spam),
+        unread: Object.fromEntries([...keys].map((key) => [key, add((one) => one.unread[key])])),
+      }
+    }
+    const out: Counts = {
+      important: 0,
+      news: 0,
+      notifications: 0,
+      other: 0,
+      inbox: 0,
+      spam: 0,
+      unread: {},
+    }
+    const number = (text: string, ...args: SQLInputValue[]) =>
+      this.#get<{ n: number }>(text, ...args)?.n ?? 0
+    const [junk = 0] = this.#places(accountId, 'junk')
+    out.spam = number(
+      'SELECT COUNT(DISTINCT thread_id) AS n FROM messages WHERE folder_id = ? AND seen = 0',
+      junk,
+    )
+    out.unread['junk'] = out.spam
+    out.unread['starred'] = number(
+      `SELECT COUNT(DISTINCT thread_id) AS n FROM messages WHERE account_id = ? AND starred = 1
+         AND folder_id NOT IN (SELECT id FROM folders WHERE role IN ('trash', 'junk'))`,
+      accountId,
+    )
+    out.unread['snoozed'] = number(
+      'SELECT COUNT(*) AS n FROM snoozes WHERE account_id = ? AND until > ?',
+      accountId,
+      Date.now(),
+    )
+    for (const row of this.#all<{ path: string; n: number }>(
+      `SELECT f.path, COUNT(DISTINCT m.thread_id) AS n FROM folders f
+       JOIN messages m ON m.folder_id = f.id AND m.seen = 0
+       WHERE f.account_id = ? AND f.role IS NULL GROUP BY f.id`,
+      accountId,
+    ))
+      out.unread[folderKey(accountId, row.path)] = row.n
+    const inbox = this.role(accountId, 'inbox')
+    if (!inbox) return out
+    for (const row of this.#all<{ category: Category; n: number; fresh: number }>(
+      `SELECT category, COUNT(*) AS n, SUM(fresh) AS fresh FROM (
+        SELECT category, MAX(date), SUM(seen) < COUNT(*) AS fresh FROM messages WHERE folder_id = ?
+          AND thread_id NOT IN (SELECT thread_id FROM snoozes WHERE until > ?)
+        GROUP BY thread_id
+      ) GROUP BY category`,
+      inbox.id,
+      Date.now(),
+    )) {
+      out[row.category] = row.n
+      out.inbox += row.n
+      out.unread[row.category] = row.fresh
+      out.unread['inbox'] = (out.unread['inbox'] ?? 0) + row.fresh
+    }
+    return out
+  }
+
+  unread(accountId: number, category = '') {
+    const inbox = this.role(accountId, 'inbox')
+    if (!inbox) return 0
+    return (
+      this.#get<{ n: number }>(
+        `SELECT COUNT(DISTINCT thread_id) AS n FROM messages
+         WHERE folder_id = ? AND seen = 0 AND (? = '' OR category = ?)
+           AND thread_id NOT IN (SELECT thread_id FROM snoozes WHERE until > ?)`,
+        inbox.id,
+        category,
+        category,
+        Date.now(),
+      )?.n ?? 0
+    )
+  }
+
+  unloaded(threadId: string) {
+    return this.#all<{
+      id: number
+      srv_uid: number
+      srv_folder_id: number
+      structure: string
+      tries: number
+    }>(
+      `SELECT id, srv_uid, srv_folder_id, structure, tries FROM messages
+       WHERE thread_id = ? AND loaded = 0 AND srv_uid IS NOT NULL`,
+      threadId,
+    )
+  }
+
+  thread(from: number, threadId: string): Thread | null {
+    const accountId = from || (this.threadAccount(threadId) ?? 0)
+    const rows = this.#all<Record<string, string | number | null>>(
+      `SELECT m.*, f.role, b.html, b.text, COALESCE(s.images, 0) AS images, c.sent AS known,
+        c.received
+       FROM messages m JOIN folders f ON f.id = m.folder_id
+       LEFT JOIN bodies b ON b.message_id = m.id
+       LEFT JOIN senders s ON s.account_id = m.account_id AND s.address = m.from_addr
+       LEFT JOIN contacts c ON c.account_id = m.account_id AND c.address = m.from_addr
+       WHERE m.account_id = ? AND m.thread_id = ? ORDER BY m.date, m.id`,
+      accountId,
+      threadId,
+    )
+    const gone = (role: unknown) => role === 'trash' || role === 'junk'
+    const live = rows.some((row) => !gone(row.role)) ? rows.filter((row) => !gone(row.role)) : rows
+    const picked = new Map<string, (typeof rows)[number]>()
+    for (const row of live) {
+      const key = String(row.message_id) || `#${row.id}`
+      const before = picked.get(key)
+      if (!before || row.role === 'inbox') picked.set(key, row)
+    }
+    const list = [...picked.values()]
+    const last = list.at(-1)
+    if (!last) return null
+    const inbox = list.filter((row) => row.role === 'inbox')
+    const files = this.#all<Record<string, string | number>>(
+      `SELECT a.* FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.thread_id = ?`,
+      threadId,
+    )
+    const until = this.#get<{ until: number }>(
+      'SELECT until FROM snoozes WHERE thread_id = ? AND until > ?',
+      threadId,
+      Date.now(),
+    )
+    return {
+      id: threadId,
+      accountId,
+      subject: String(last.subject) || 'No subject',
+      starred: list.some((row) => !!row.starred),
+      role: (inbox.length ? 'inbox' : (last.role as Role | null)) ?? null,
+      folder: Number(live.findLast((row) => !row.role)?.folder_id ?? 0),
+      snoozed: until?.until ?? 0,
+      category: (inbox.at(-1) ?? last).category as Category,
+      messages: list.map((row): Message => ({
+        id: Number(row.id),
+        messageId: String(row.message_id),
+        references: String(row.refs),
+        subject: String(row.subject),
+        from: { name: String(row.from_name), address: String(row.from_addr) },
+        to: JSON.parse(String(row.to_json)) as Address[],
+        cc: JSON.parse(String(row.cc_json)) as Address[],
+        replyTo: JSON.parse(String(row.reply_json)) as Address[],
+        date: Number(row.date),
+        mine: !!row.mine,
+        known: !!row.mine || this.knows(accountId, String(row.from_addr)),
+        unread: !row.seen,
+        starred: !!row.starred,
+        loaded: !!row.loaded,
+        html: String(row.html ?? ''),
+        text: String(row.text ?? ''),
+        snippet: String(row.snippet),
+        unsubscribe: String(row.unsubscribe),
+        images: !!row.images,
+        draft: !!row.draft,
+        logo: logoOf(row),
+        verdict: (row.verdict || 'ok') as Verdict,
+        why: JSON.parse(String(row.why)) as string[],
+        sensitive: readStoredHead(row.head)?.sensitive ?? '',
+        attachments: files
+          .filter((file) => file.message_id === row.id)
+          .map((file): Attachment => ({
+            id: Number(file.id),
+            name: honest(String(file.name)),
+            type: String(file.type),
+            size: Number(file.size),
+            cid: String(file.cid),
+            inline: !!file.inline,
+          })),
+      })),
+    }
+  }
+
+  attachment(id: number) {
+    return this.#get<{
+      id: number
+      message_id: number
+      part: string
+      size: number
+      header: string
+      date: number
+      name: string
+      type: string
+      account_id: number
+      srv_folder_id: number
+      srv_uid: number | null
+    }>(
+      `SELECT a.id, a.message_id, a.part, a.name, a.type, a.size, m.message_id AS header, m.date,
+         m.account_id, m.srv_folder_id, m.srv_uid
+       FROM attachments a JOIN messages m ON m.id = a.message_id WHERE a.id = ?`,
+      id,
+    )
+  }
+
+  inlineFiles(messageId: number) {
+    return this.#all<{ id: number; cid: string; type: string; size: number }>(
+      `SELECT id, cid, type, size FROM attachments WHERE message_id = ? AND cid <> '' AND type LIKE 'image/%'`,
+      messageId,
+    )
+  }
+
+  act(threadIds: string[], action: Action): { undo: Undo; accounts: Set<number> } {
+    const undo: Undo = []
+    const accounts = new Set<number>()
+    this.transaction(() => {
+      for (const threadId of threadIds) {
+        const rows = this.#all<{
+          id: number
+          account_id: number
+          folder_id: number | null
+          seen: number
+          starred: number
+          mine: number
+          message_id: string
+          role: Role | null
+        }>(
+          `SELECT m.id, m.account_id, m.folder_id, m.seen, m.starred, m.mine, m.message_id, f.role
+           FROM messages m LEFT JOIN folders f ON f.id = m.folder_id
+           WHERE m.thread_id = ? AND m.folder_id IS NOT NULL ORDER BY m.date DESC, m.id DESC`,
+          threadId,
+        )
+        const accountId = rows[0]?.account_id
+        if (accountId === undefined) continue
+        accounts.add(accountId)
+        const remember = (row: (typeof rows)[number]) =>
+          undo.push({ id: row.id, folder: row.folder_id, seen: row.seen, starred: row.starred })
+        const move = (list: typeof rows, where: Role | number) => {
+          const to = typeof where === 'number' ? this.folder(where) : this.role(accountId, where)
+          if (!to || to.account_id !== accountId)
+            throw new Error(
+              typeof where === 'number'
+                ? 'This folder is gone.'
+                : `This account has no ${where} folder`,
+            )
+          for (const row of list) {
+            if (row.folder_id === to.id) continue
+            remember(row)
+            this.#run('UPDATE messages SET folder_id = ? WHERE id = ?', to.id, row.id)
+          }
+        }
+        if (action.startsWith('folder:')) {
+          const live = rows.filter((row) => row.role !== 'trash' && row.role !== 'junk')
+          const pool = (live.length ? live : rows).filter((row) => row.role !== 'drafts')
+          const got = pool.filter((row) => row.role !== 'sent')
+          const kept = new Set(
+            got.filter((row) => row.role !== 'archive').map((row) => row.message_id),
+          )
+          move(
+            got.length
+              ? got.filter(
+                  (row) => row.role !== 'archive' || !row.message_id || !kept.has(row.message_id),
+                )
+              : pool,
+            Number(action.slice(7)),
+          )
+          this.#run('DELETE FROM snoozes WHERE thread_id = ?', threadId)
+          continue
+        }
+        switch (action) {
+          case 'archive':
+            move(
+              rows.filter(
+                (row) => row.role === (rows.some((one) => one.role === 'inbox') ? 'inbox' : null),
+              ),
+              'archive',
+            )
+            this.#run('DELETE FROM snoozes WHERE thread_id = ?', threadId)
+            break
+          case 'junk':
+            move(
+              rows.filter((row) => !row.mine && row.role !== 'junk'),
+              'junk',
+            )
+            break
+          case 'trash':
+            move(
+              rows.filter((row) => row.role !== 'sent' || rows.every((one) => one.role === 'sent')),
+              'trash',
+            )
+            break
+          case 'inbox':
+            move(
+              rows.filter((row) => !row.mine && row.role !== 'sent'),
+              'inbox',
+            )
+            break
+          case 'read':
+            for (const row of rows.filter((one) => !one.seen)) {
+              remember(row)
+              this.#run('UPDATE messages SET seen = 1 WHERE id = ?', row.id)
+            }
+            break
+          case 'unread': {
+            const row = rows.find((one) => !one.mine && one.role === 'inbox') ?? rows[0]
+            if (row) {
+              remember(row)
+              this.#run('UPDATE messages SET seen = 0 WHERE id = ?', row.id)
+            }
+            break
+          }
+          case 'star': {
+            const row = rows.find((one) => !one.mine) ?? rows[0]
+            if (row) {
+              remember(row)
+              this.#run('UPDATE messages SET starred = 1 WHERE id = ?', row.id)
+            }
+            break
+          }
+          case 'unstar':
+            for (const row of rows.filter((one) => one.starred)) {
+              remember(row)
+              this.#run('UPDATE messages SET starred = 0 WHERE id = ?', row.id)
+            }
+            break
+          case 'delete':
+            for (const row of rows.filter((one) => one.role === 'trash' || one.role === 'junk'))
+              this.#run('UPDATE messages SET folder_id = NULL WHERE id = ?', row.id)
+            break
+        }
+      }
+    })
+    return { undo, accounts }
+  }
+
+  undo(token: Undo) {
+    const accounts = new Set<number>()
+    this.transaction(() => {
+      for (const one of token) {
+        const row = this.#get<{ account_id: number }>(
+          'SELECT account_id FROM messages WHERE id = ?',
+          one.id,
+        )
+        if (!row) continue
+        accounts.add(row.account_id)
+        this.#run(
+          'UPDATE messages SET folder_id = ?, seen = ?, starred = ? WHERE id = ?',
+          one.folder,
+          one.seen,
+          one.starred,
+          one.id,
+        )
+      }
+    })
+    return accounts
+  }
+
+  trashMessage(id: number) {
+    const row = this.#get<{ account_id: number }>(
+      'SELECT account_id FROM messages WHERE id = ?',
+      id,
+    )
+    const trash = row && this.role(row.account_id, 'trash')
+    if (trash) this.#run('UPDATE messages SET folder_id = ? WHERE id = ?', trash.id, id)
+  }
+
+  answered(accountId: number, messageId: string) {
+    this.#run(
+      'UPDATE messages SET answered = 1 WHERE account_id = ? AND message_id = ?',
+      accountId,
+      messageId,
+    )
+  }
+
+  threadAccount(threadId: string) {
+    return this.#get<{ account_id: number }>(
+      'SELECT account_id FROM messages WHERE thread_id = ? LIMIT 1',
+      threadId,
+    )?.account_id
+  }
+
+  snooze(threadId: string, until: number) {
+    const accountId = this.threadAccount(threadId)
+    if (accountId === undefined) return undefined
+    if (until <= 0) this.#run('DELETE FROM snoozes WHERE thread_id = ?', threadId)
+    else
+      this.#run(
+        'INSERT OR REPLACE INTO snoozes VALUES (?, ?, ?, ?)',
+        threadId,
+        accountId,
+        until,
+        Date.now(),
+      )
+    return accountId
+  }
+
+  wake(threadId: string) {
+    this.#run(
+      'UPDATE snoozes SET until = ? WHERE thread_id = ? AND until > ?',
+      Date.now(),
+      threadId,
+      Date.now(),
+    )
+  }
+
+  dueSnoozes(since: number) {
+    return this.#all<{ thread_id: string; account_id: number }>(
+      'SELECT thread_id, account_id FROM snoozes WHERE until <= ? AND until > ? AND since < until',
+      Date.now(),
+      since,
+    )
+  }
+
+  nextSnooze() {
+    return (
+      this.#get<{ at: number | null }>(
+        'SELECT MIN(until) AS at FROM snoozes WHERE until > ?',
+        Date.now(),
+      )?.at ?? 0
+    )
+  }
+
+  drafts(accountId: number): Draft[] {
+    return this.#all<Record<string, string | number>>(
+      'SELECT * FROM drafts WHERE ? = 0 OR account_id = ? ORDER BY updated DESC',
+      accountId,
+      accountId,
+    ).map(readDraft)
+  }
+
+  draft(id: string) {
+    const row = this.#get<Record<string, string | number>>('SELECT * FROM drafts WHERE id = ?', id)
+    return row ? readDraft(row) : null
+  }
+
+  saveDraft(draft: Draft) {
+    this.#run(
+      `INSERT OR REPLACE INTO drafts (id, account_id, data, state, send_at, updated, error)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      draft.id,
+      draft.accountId,
+      JSON.stringify(draft),
+      draft.state,
+      draft.sendAt,
+      Date.now(),
+      draft.error,
+    )
+  }
+
+  setDraftState(id: string, state: Draft['state'], sendAt: number, error = '') {
+    this.#run(
+      'UPDATE drafts SET state = ?, send_at = ?, error = ? WHERE id = ?',
+      state,
+      sendAt,
+      error,
+      id,
+    )
+  }
+
+  deleteDraft(id: string) {
+    this.#run('DELETE FROM drafts WHERE id = ?', id)
+  }
+
+  dueDrafts(now: number) {
+    return this.#all<Record<string, string | number>>(
+      `SELECT * FROM drafts WHERE state = 'scheduled' AND send_at <= ?`,
+      now,
+    ).map(readDraft)
+  }
+
+  nextDraft() {
+    return (
+      this.#get<{ at: number | null }>(
+        `SELECT MIN(send_at) AS at FROM drafts WHERE state = 'scheduled'`,
+      )?.at ?? 0
+    )
+  }
+
+  recoverDrafts() {
+    this.#run(
+      `UPDATE drafts SET state = 'failed', error = 'Mono Mail closed while this was being sent. Check Sent before you send it again.'
+       WHERE state = 'sending'`,
+    )
+  }
+}
+
+function readStoredHead(text: string | number | null | undefined) {
+  return text ? (JSON.parse(String(text)) as Head | null) : null
+}
+
+function logoOf(row: Record<string, string | number | null>) {
+  const from = String(row.from_addr)
+  const host = hostOf(from)
+  if (row.mine || !host.includes('.') || FREE.has(host)) return ''
+  if (row.verdict && row.verdict !== 'ok') return ''
+  const head = readStoredHead(row.head)
+  const site = siteOf(host)
+  if (borrows(String(row.from_name), site)) return ''
+  if (verified(head, from)) return site
+  if (head?.dmarc === 'fail' || (head?.spf === 'fail' && head.dkim !== 'pass')) return ''
+  return !isBrand(site) || Number(row.received) >= 3 ? site : ''
+}
+
+function readDraft(row: Record<string, string | number>): Draft {
+  return {
+    ...(JSON.parse(String(row.data)) as Draft),
+    state: row.state as Draft['state'],
+    sendAt: Number(row.send_at),
+    updated: Number(row.updated),
+    error: String(row.error),
+  }
+}
