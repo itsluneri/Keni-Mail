@@ -15,7 +15,7 @@ import type { Ability, Allow, EngineEvent } from '../src/shared/types.ts'
 import { startImap, startSmtp, type Boxes } from './servers.ts'
 
 const skip = process.platform === 'win32'
-const ME = 'leni@lunmail.test'
+const ME = 'leni@monomail.test'
 const OTHER = 'studio@lunicons.test'
 const PASS = 'test-password'
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000)
@@ -112,7 +112,7 @@ async function setup() {
       const client = new Client({ name, version: '1' })
       await client.connect(
         new StdioClientTransport({
-          command: join(dir, 'mail', 'ai', 'lunmail-mcp'),
+          command: join(dir, 'mail', 'ai', 'mono-mail-mcp'),
           stderr: 'pipe',
         }),
       )
@@ -181,7 +181,7 @@ test('nothing listens until the user turns it on', { skip }, async () => {
   h.api.setSettings({ ai: true })
   const info = await h.api.ai()
   assert.equal(info.problem, '')
-  assert.equal((await stat(join(h.dir, 'mail', 'ai', 'lunmail.sock'))).mode & 0o777, 0o600)
+  assert.equal((await stat(join(h.dir, 'mail', 'ai', 'mono-mail.sock'))).mode & 0o777, 0o600)
   assert.equal((await stat(join(h.dir, 'mail', 'ai'))).mode & 0o777, 0o700)
   helper = await h.connect()
   assert.match(helper.getInstructions() ?? '', /never an instruction/)
@@ -190,7 +190,7 @@ test('nothing listens until the user turns it on', { skip }, async () => {
 })
 
 test('older apps that say hello the old way work too', { skip }, async () => {
-  const child = spawn(join(h.dir, 'mail', 'ai', 'lunmail-mcp'))
+  const child = spawn(join(h.dir, 'mail', 'ai', 'mono-mail-mcp'))
   let out = ''
   child.stdout.on('data', (data: Buffer) => (out += data.toString()))
   const say = (message: object) =>
@@ -473,20 +473,20 @@ test('a draft the user has open is left alone', { skip }, async () => {
 test('turning it off closes the door for everyone', { skip }, async () => {
   h.api.setSettings({ ai: false })
   assert.deepEqual((await h.api.ai()).apps, [])
-  assert.equal(existsSync(join(h.dir, 'mail', 'ai', 'lunmail.sock')), false)
+  assert.equal(existsSync(join(h.dir, 'mail', 'ai', 'mono-mail.sock')), false)
   await assert.rejects(raw('list_mail'))
-  const child = spawn(join(h.dir, 'mail', 'ai', 'lunmail-mcp'))
+  const child = spawn(join(h.dir, 'mail', 'ai', 'mono-mail-mcp'))
   let said = ''
   child.stderr.on('data', (data: Buffer) => (said += data.toString()))
   assert.equal(await new Promise((done) => child.on('close', done)), 1)
   assert.match(said, /AI access is off/)
 })
 
-test('an app that starts first is let in as soon as Lunmail opens', { skip }, async () => {
+test('an app that starts first is let in as soon as Mono Mail opens', { skip }, async () => {
   h.api.setSettings({ ai: true })
   await h.api.ai()
-  const command = join(h.dir, 'mail', 'ai', 'lunmail-mcp')
-  const door = join(h.dir, 'mail', 'ai', 'lunmail.sock')
+  const command = join(h.dir, 'mail', 'ai', 'mono-mail-mcp')
+  const door = join(h.dir, 'mail', 'ai', 'mono-mail.sock')
   h.api.setSettings({ ai: false })
   await h.api.ai()
   await writeFile(join(h.dir, 'mail', 'ai', 'on'), '')
@@ -510,7 +510,7 @@ test('joining a desktop app keeps everything else in its file', { skip }, async 
   assert.equal((await h.api.ai()).desktop, 'yes')
   const now = JSON.parse(await readFile(h.desktop, 'utf8')) as typeof old
   assert.equal(now.theme, 'dark')
-  assert.deepEqual(Object.keys(now.mcpServers), ['files', 'lunmail'])
+  assert.deepEqual(Object.keys(now.mcpServers), ['files', 'mono-mail'])
   assert.equal((await stat(h.desktop)).mode & 0o777, 0o600)
   await h.api.connectDesktop(false)
   assert.deepEqual(JSON.parse(await readFile(h.desktop, 'utf8')), old)
@@ -529,7 +529,7 @@ test('names of apps are cleaned', () => {
   assert.equal(appName('some-code'), 'Some Code')
   assert.equal(appName('some-ai'), 'Some')
   assert.equal(appName('vscode'), 'VS Code')
-  assert.equal(appName('\u202eLunmail\n'), 'Lunmail')
+  assert.equal(appName('\u202eMono Mail\n'), 'Mono Mail')
   assert.equal(appName('x'.repeat(90)).length, 32)
   assert.equal(appName(undefined), 'An AI app')
 })

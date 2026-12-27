@@ -359,6 +359,7 @@ export class ResendSync {
               from: from.address,
               to: to.map((one) => one.address),
               me,
+              subject: mail.subject ?? '',
               headers: {},
               known: this.#store.knows(this.id, from.address),
               replyToMe: mails.some((one) => one.direction === 'outbound'),

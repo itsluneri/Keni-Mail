@@ -1,13 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { bridge } from './engine.ts'
 import { useLeave } from './motion.tsx'
 import { useApp } from './store.ts'
 
 const WAIT = 2000
+const MAC = bridge.platform === 'darwin'
 
 type Shown = { text: string; keys: string; box: DOMRect }
 
 export function tip(label: string) {
-  const [text = '', keys] = label.split(/ {2,}/)
+  const [text = '', all] = label.split(/ {2,}/)
+  const keys = MAC ? all : all?.replace('⌘', 'Ctrl ')
   return { 'data-tip': text, ...(keys ? { 'data-keys': keys } : {}) }
 }
 

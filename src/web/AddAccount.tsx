@@ -3,7 +3,7 @@ import type { Discovery, Preferred, Security, Server } from '../shared/types.ts'
 import { Avatar } from './Avatar.tsx'
 import { bridge, engine } from './engine.ts'
 import { Icon } from './icons.tsx'
-import { Grow } from './motion.tsx'
+import { Fold, Grow, Swap } from './motion.tsx'
 import { NewAddress } from './NewAddress.tsx'
 import { goAccount, goList, saveSettings, useApp } from './store.ts'
 import { Choice, IconButton } from './ui.tsx'
@@ -66,12 +66,12 @@ const HOWTO = {
   outlook: {
     name: 'Microsoft',
     url: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
-    text: 'Microsoft only lets mail apps in through its own sign-in, and each app needs a free client ID. Register an app for personal and work accounts, add the redirect http://localhost under Mobile and desktop, then paste its Application ID here. You do this once.',
+    text: 'Microsoft asks every mail app for a client ID. It’s free and you only do this once. Register an app for personal and work accounts, add http://localhost as a redirect under Mobile and desktop, then paste the Application ID here.',
   },
   gmail: {
     name: 'Google',
     url: 'https://console.cloud.google.com/apis/credentials',
-    text: 'Create an OAuth client of the type Desktop app in Google Cloud, turn on the Gmail API and add yourself as a test user. Paste its ID and secret here. You do this once.',
+    text: 'You only do this once. In Google Cloud, create an OAuth client of the type Desktop app, turn on the Gmail API and add yourself as a test user. Then paste the ID and secret here.',
   },
 }
 
@@ -128,58 +128,58 @@ export const KINDS: Kind[] = [
     name: 'Gmail',
     site: 'google.com',
     hint: 'you@gmail.com',
-    need: 'You need an app password. Google makes one in a minute once 2-Step Verification is on.',
+    need: 'Use an app password, not your normal one. You need 2-Step Verification for that.',
   },
   {
     name: 'Outlook',
     site: 'microsoft.com',
     hint: 'you@outlook.com',
-    need: 'You sign in with Microsoft. It takes a free client ID that you set up once.',
+    need: 'Sign in with Microsoft. You need a free client ID first.',
   },
   {
     name: 'IONOS',
     site: 'ionos.com',
     hint: 'you@your-domain.com',
-    need: 'You need the password of the mailbox, not the one for your IONOS customer login.',
+    need: 'Use the mailbox password, not your IONOS login.',
   },
   {
     name: 'iCloud',
     site: 'apple.com',
     hint: 'you@icloud.com',
-    need: 'You need an app-specific password from your Apple account page.',
+    need: 'Use an app-specific password from your Apple account.',
   },
   {
     name: 'GMX, WEB.DE',
     site: 'gmx.net',
     hint: 'you@gmx.net',
-    need: 'You need your password, and IMAP turned on in the settings of your mailbox.',
+    need: 'Use your normal password. Turn on IMAP in your mailbox settings first.',
   },
   {
     name: 'Proton',
     site: 'proton.me',
     hint: 'you@proton.me',
-    need: 'You need Proton’s Bridge app open on this computer. It comes with their paid plans.',
+    need: 'Needs a paid plan and Proton Bridge open on this computer.',
     as: 'proton',
   },
   {
     name: 'Spacemail',
     site: 'spaceship.com',
     hint: 'you@your-domain.com',
-    need: 'You need the password of the mailbox, not the one for your Spaceship account.',
+    need: 'Use the mailbox password, not your Spaceship login.',
     as: 'spacemail',
   },
   {
     name: 'Resend',
     site: 'resend.com',
     hint: 'you@your-domain.com',
-    need: 'You need an inbox at Resend and an API key with full access.',
+    need: 'You need a Resend inbox and an API key with full access.',
     as: 'resend',
   },
   {
-    name: 'Everything else',
+    name: 'Other',
     site: '',
     hint: 'you@your-domain.com',
-    need: 'You need the mailbox password. Yahoo, Zoho, Fastmail and many more are found by themselves.',
+    need: 'Use your mailbox password. The servers are usually found for you.',
   },
 ]
 
@@ -271,6 +271,17 @@ export function AddAccount({
 
   const provider = found?.provider === 'gmail' ? 'gmail' : 'outlook'
   const howto = HOWTO[provider]
+  const resend = kind?.as === 'resend' || found?.provider === 'resend'
+  const intro = !found
+    ? 'Pick your provider, or just type your address.'
+    : oauth
+      ? `Sign in with ${howto.name} to finish.`
+      : found.provider === 'resend'
+        ? 'Paste your API key to finish.'
+        : found.source === 'none'
+          ? 'Enter your password and mail servers.'
+          : 'Enter your password to finish.'
+  const servers = found && !oauth && !manual && found.provider !== 'resend'
 
   return (
     <section className={first ? 'welcome-form' : 'pane'}>
@@ -278,219 +289,225 @@ export function AddAccount({
         <IconButton icon="arrow-left" label="Back  Esc" onClick={back} />
       </div>
       <div className="page">
-        {making ? (
-          <NewAddress
-            onDone={(domain, as) => {
-              setMaking(false)
-              setFound(null)
-              setEmail('')
-              setWish(`hello@${domain}`)
-              setKind(KINDS.find((one) => one.as && one.as === as) ?? null)
-            }}
-          />
-        ) : (
-          <form className="column form" noValidate onSubmit={submit}>
-            <h1>{first ? 'Add your account' : 'Add an account'}</h1>
-            <p className="intro">
-              Mail goes straight between this computer and your provider. Nothing in between.
-            </p>
-            <div className="kinds" role="group" aria-label="Provider">
-              {KINDS.map((one) => (
-                <button
-                  key={one.name}
-                  type="button"
-                  aria-pressed={kind === one}
-                  onClick={() => {
-                    setKind(kind === one ? null : one)
-                    setFound(null)
-                    setError('')
-                    setWish('')
-                    address.current?.focus()
-                  }}
-                >
-                  {one.site ? (
-                    <Avatar site={one.site} size={24}>
-                      <Icon name="mail" size={20} />
-                    </Avatar>
-                  ) : (
-                    <Icon name="globe" size={20} />
-                  )}
-                  <span>{one.name}</span>
-                </button>
-              ))}
-            </div>
-            <div className="tray">
-              <div className="paper fields">
-                <Grow>
-                  <Field label="Email">
-                    <input
-                      ref={address}
-                      type="email"
-                      required
-                      data-need="Enter your full email address."
-                      autoFocus
-                      spellCheck={false}
-                      value={email}
-                      placeholder={wish || (kind?.hint ?? 'you@your-domain.com')}
-                      onChange={(event) => {
-                        setEmail(event.target.value)
+        <Swap page={making ? 'new' : 'add'}>
+          {making ? (
+            <NewAddress
+              onDone={(domain, as) => {
+                setMaking(false)
+                setFound(null)
+                setEmail('')
+                setWish(`hello@${domain}`)
+                setKind(KINDS.find((one) => one.as && one.as === as) ?? null)
+              }}
+            />
+          ) : (
+            <form className="column form" noValidate onSubmit={submit}>
+              <h1>{first ? 'Add your account' : 'Add an account'}</h1>
+              <p className="intro">{intro}</p>
+              <Fold open={!found}>
+                <div className="kinds" role="group" aria-label="Provider">
+                  {KINDS.map((one) => (
+                    <button
+                      key={one.name}
+                      type="button"
+                      aria-pressed={kind === one}
+                      onClick={() => {
+                        setKind(kind === one ? null : one)
                         setFound(null)
                         setError('')
+                        setWish('')
+                        address.current?.focus()
                       }}
-                    />
-                  </Field>
-                  <Field label="Your name">
-                    {kind?.as === 'resend' || found?.provider === 'resend' ? (
-                      <span className="from-there">Comes from your Resend inbox</span>
-                    ) : (
+                    >
+                      {one.site ? (
+                        <Avatar site={one.site} size={24}>
+                          <Icon name="mail" size={20} />
+                        </Avatar>
+                      ) : (
+                        <Icon name="globe" size={20} />
+                      )}
+                      <span>{one.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </Fold>
+              <div className="tray">
+                <div className="paper fields">
+                  <Grow>
+                    <Field label="Email">
                       <input
-                        value={name}
-                        placeholder="Optional, people see it when you write"
+                        ref={address}
+                        type="email"
+                        required
+                        data-need="Enter your full email address."
+                        autoFocus
+                        spellCheck={false}
+                        value={email}
+                        placeholder={wish || (kind?.hint ?? 'you@your-domain.com')}
                         onChange={(event) => {
-                          setName(event.target.value)
+                          setEmail(event.target.value)
+                          setFound(null)
                           setError('')
                         }}
                       />
-                    )}
-                  </Field>
-                  {found && !oauth && (
-                    <div className="appear">
-                      <Field label={found.provider === 'resend' ? 'API key' : 'Password'}>
+                    </Field>
+                    {!resend && (
+                      <Field label="Your name">
                         <input
-                          type="password"
-                          required
-                          data-need={
-                            found.provider === 'resend'
-                              ? 'Paste the API key.'
-                              : 'Enter the password.'
-                          }
-                          autoFocus
-                          value={password}
-                          onChange={(event) => setPassword(event.target.value)}
+                          value={name}
+                          placeholder="Optional, shown on mail you send"
+                          onChange={(event) => {
+                            setName(event.target.value)
+                            setError('')
+                          }}
                         />
                       </Field>
-                      {found.help && (
-                        <p className="help">
-                          {found.help}{' '}
-                          {found.helpUrl && (
-                            <button
-                              type="button"
-                              className="link"
-                              onClick={() => bridge.openExternal(found.helpUrl)}
-                            >
-                              {['gmail', 'resend'].includes(found.provider)
-                                ? 'Create one'
-                                : 'Open the page'}
-                            </button>
-                          )}
-                        </p>
-                      )}
-                      {found.source === 'none' && (
-                        <p className="help">
-                          No mail server turned up for this domain. Your provider’s help page lists
-                          its IMAP and SMTP servers.
-                        </p>
-                      )}
-                      {found.provider === 'resend' ? null : manual ? (
-                        <div className="appear">
-                          <Field label="Username">
-                            <input
-                              required
-                              data-need="Enter the username. It’s usually your email address."
-                              spellCheck={false}
-                              value={found.username}
-                              onChange={(event) =>
-                                setFound({ ...found, username: event.target.value })
-                              }
-                            />
-                          </Field>
-                          <ServerFields
-                            label="Incoming"
-                            value={found.imap}
-                            onChange={(imap) => setFound({ ...found, imap })}
+                    )}
+                    {found && !oauth && (
+                      <div className="appear">
+                        <Field label={found.provider === 'resend' ? 'API key' : 'Password'}>
+                          <input
+                            type="password"
+                            required
+                            data-need={
+                              found.provider === 'resend'
+                                ? 'Paste the API key.'
+                                : 'Enter the password.'
+                            }
+                            autoFocus
+                            value={password}
+                            onChange={(event) => setPassword(event.target.value)}
                           />
-                          <ServerFields
-                            label="Outgoing"
-                            value={found.smtp}
-                            onChange={(smtp) => setFound({ ...found, smtp })}
-                          />
-                        </div>
-                      ) : (
-                        <p className="help">
-                          {found.label ? `${found.label}, ` : ''}
-                          {found.imap.host} and {found.smtp.host}.{' '}
-                          <button type="button" className="link" onClick={() => setManual(true)}>
-                            Change servers
-                          </button>
-                        </p>
-                      )}
-                      {found.provider === 'gmail' && (
-                        <p className="help">
-                          Google Workspace accounts need Google sign-in.{' '}
-                          <button
-                            type="button"
-                            className="link"
-                            onClick={() => withOAuth(true, 'gmail')}
-                          >
-                            Use Google sign-in
-                          </button>
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  {found && oauth && (ask || found.provider === 'gmail') && (
-                    <div className="appear">
-                      {ask && (
-                        <>
+                        </Field>
+                        {found.help && (
                           <p className="help">
-                            {howto.text}{' '}
+                            {found.help}{' '}
+                            {found.helpUrl && (
+                              <button
+                                type="button"
+                                className="link"
+                                onClick={() => bridge.openExternal(found.helpUrl)}
+                              >
+                                {found.provider === 'gmail'
+                                  ? 'Get an app password'
+                                  : found.provider === 'resend'
+                                    ? 'Get an API key'
+                                    : 'Open the page'}
+                              </button>
+                            )}
+                          </p>
+                        )}
+                        {found.source === 'none' && (
+                          <p className="help">
+                            We couldn’t find the mail servers for this domain. Your provider’s help
+                            page should list them under IMAP and SMTP.
+                          </p>
+                        )}
+                        {found.provider !== 'resend' && manual && (
+                          <div className="appear">
+                            <Field label="Username">
+                              <input
+                                required
+                                data-need="Enter the username. It’s usually your email address."
+                                spellCheck={false}
+                                value={found.username}
+                                onChange={(event) =>
+                                  setFound({ ...found, username: event.target.value })
+                                }
+                              />
+                            </Field>
+                            <ServerFields
+                              label="Incoming"
+                              value={found.imap}
+                              onChange={(imap) => setFound({ ...found, imap })}
+                            />
+                            <ServerFields
+                              label="Outgoing"
+                              value={found.smtp}
+                              onChange={(smtp) => setFound({ ...found, smtp })}
+                            />
+                          </div>
+                        )}
+                        {found.provider === 'gmail' && (
+                          <p className="help">
+                            Using Google Workspace?{' '}
                             <button
                               type="button"
                               className="link"
-                              onClick={() => bridge.openExternal(howto.url)}
+                              onClick={() => withOAuth(true, 'gmail')}
                             >
-                              Open the page
+                              Use Google sign-in
                             </button>
                           </p>
-                          <ClientId provider={provider} />
-                        </>
-                      )}
-                      {found.provider === 'gmail' && (
-                        <p className="help">
-                          <button
-                            type="button"
-                            className="link"
-                            onClick={() => withOAuth(false, 'gmail')}
-                          >
-                            Use an app password
-                          </button>
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </Grow>
+                        )}
+                      </div>
+                    )}
+                    {found && oauth && (ask || found.provider === 'gmail') && (
+                      <div className="appear">
+                        {ask && (
+                          <>
+                            <p className="help">
+                              {howto.text}{' '}
+                              <button
+                                type="button"
+                                className="link"
+                                onClick={() => bridge.openExternal(howto.url)}
+                              >
+                                Open the page
+                              </button>
+                            </p>
+                            <ClientId provider={provider} />
+                          </>
+                        )}
+                        {found.provider === 'gmail' && (
+                          <p className="help">
+                            <button
+                              type="button"
+                              className="link"
+                              onClick={() => withOAuth(false, 'gmail')}
+                            >
+                              Use an app password
+                            </button>
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </Grow>
+                </div>
+                <div className="tray-foot form-foot">
+                  <Grow>
+                    <span
+                      key={busy || error || (found ? 'found' : kind?.name)}
+                      role="status"
+                      className={busy ? 'sheen' : error ? 'problem' : undefined}
+                    >
+                      {busy ||
+                        error ||
+                        (!found && (kind?.need ?? 'Works with any mailbox that has IMAP.')) ||
+                        (servers && (
+                          <>
+                            {found.imap.host} and {found.smtp.host}{' '}
+                            <button type="button" className="link" onClick={() => setManual(true)}>
+                              Change
+                            </button>
+                          </>
+                        ))}
+                    </span>
+                  </Grow>
+                  <button type="submit" className="primary" disabled={!!busy}>
+                    {!found ? 'Continue' : oauth ? `Sign in with ${howto.name}` : 'Add account'}
+                  </button>
+                </div>
               </div>
-              <div className="tray-foot form-foot">
-                <span
-                  key={busy || error || kind?.name}
-                  role="status"
-                  className={busy ? 'sheen' : error ? 'problem' : undefined}
-                >
-                  {busy || error || (!found && kind?.need)}
-                </span>
-                <button type="submit" className="primary" disabled={!!busy}>
-                  {!found ? 'Continue' : oauth ? `Sign in with ${howto.name}` : 'Add account'}
+              {!found && (
+                <button type="button" className="text-button make" onClick={() => setMaking(true)}>
+                  Set up a new address on your own domain
+                  <Icon name="chevron-right" size={14} />
                 </button>
-              </div>
-            </div>
-            {!found && (
-              <button type="button" className="text-button make" onClick={() => setMaking(true)}>
-                No address on your domain yet? Make one
-                <Icon name="chevron-right" size={14} />
-              </button>
-            )}
-          </form>
-        )}
+              )}
+            </form>
+          )}
+        </Swap>
       </div>
     </section>
   )

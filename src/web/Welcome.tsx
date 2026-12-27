@@ -36,7 +36,7 @@ function Hello({ onNext }: { onNext(): void }) {
     <section className="hello">
       <img src={icon} alt="" width={104} height={104} draggable={false} />
       <h1>Welcome to Mono Mail</h1>
-      <p>Add your mail account and you’re ready. It takes about a minute.</p>
+      <p>All your email accounts in one app.</p>
       <button type="button" className="primary" onClick={onNext}>
         Get started
       </button>
@@ -55,8 +55,8 @@ function Ready({ id }: { id: number }) {
   return (
     <section className="page">
       <div className="column form">
-        <h1>Make it yours</h1>
-        <p className="intro">You can change all of this later in Settings.</p>
+        <h1>A few settings</h1>
+        <p className="intro">You can change these later.</p>
         <div className="tray">
           <div className="paper looks">
             <Line label="Appearance">
@@ -102,7 +102,7 @@ function Ready({ id }: { id: number }) {
               <span className="sheen">{found || 'Getting your mail'}</span>
             )}
             <button type="button" className="primary" onClick={open}>
-              Open my inbox
+              Open inbox
             </button>
           </div>
         </div>

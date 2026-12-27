@@ -19,7 +19,7 @@ import { splitQuote } from '../src/shared/quote.ts'
 import type { EngineEvent, Message } from '../src/shared/types.ts'
 import { startImap, startSmtp, type Boxes } from './servers.ts'
 
-const ME = 'leni@lunmail.test'
+const ME = 'leni@monomail.test'
 const PASS = 'test-password'
 
 async function until(check: () => unknown, what: string, wait = 8000) {
@@ -33,7 +33,7 @@ async function until(check: () => unknown, what: string, wait = 8000) {
 async function setup(boxes: Boxes = { INBOX: [], Sent: [] }) {
   const imap = await startImap(ME, PASS, boxes)
   const smtp = await startSmtp(ME, PASS)
-  const dir = await mkdtemp(join(tmpdir(), 'lunmail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
   const events: EngineEvent[] = []
   const opened: string[] = []
   const engine = await createEngine({
@@ -66,6 +66,7 @@ async function setup(boxes: Boxes = { INBOX: [], Sent: [] }) {
 
 const mail = (patch: Partial<Message>): Message => ({
   id: 1,
+  left: 0,
   messageId: '',
   references: '',
   subject: 'Hello',
@@ -317,7 +318,7 @@ test('files stay with their mail and carry the download mark', async () => {
     assert.ok(!existsSync(one.opened[0]!))
     assert.deepEqual(await readdir(join(one.dir, 'files')), [])
 
-    const second = await one.add('second@lunmail.test')
+    const second = await one.add('second@monomail.test')
     await one.ready()
     assert.ok(fileIn(second).id > old.id)
 
@@ -442,7 +443,7 @@ test('a server that hides its encryption never gets the password', async () => {
 })
 
 test('the client secret is encrypted, also one saved by an older version', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'lunmail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
   await chmod(dir, 0o755)
   const old = new Store(join(dir, 'mail.db'))
   old.setSettings({ googleClientSecret: 'old-and-readable', googleClientId: 'some-id' })

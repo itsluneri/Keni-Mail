@@ -141,7 +141,7 @@ test('only a clear answer from the shop ends a license', async () => {
 
 test('the license survives a restart and its key is not readable on disk', async () => {
   const polar = await shop(() => [200, { id: 'activation-1', license_key: granted }])
-  const dir = await mkdtemp(join(tmpdir(), 'lunmail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
   const start = () =>
     createEngine({
       dir,
@@ -168,7 +168,7 @@ test('the license survives a restart and its key is not readable on disk', async
 })
 
 test('without a license nothing opens, with one everything does', async () => {
-  const me = 'leni@lunmail.test'
+  const me = 'leni@monomail.test'
   const imap = await startImap(me, 'pass', {
     INBOX: [{ from: ['Nora', 'nora@example.com'], subject: 'Hi', text: 'Hello', at: new Date() }],
     Sent: [],
@@ -181,7 +181,7 @@ test('without a license nothing opens, with one everything does', async () => {
     if (path === 'devices') return [200, { used: 2, limit: 3 }]
     return alive ? [200, granted] : missing
   })
-  const dir = await mkdtemp(join(tmpdir(), 'lunmail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
   const start = (organization: string) =>
     createEngine({
       dir,

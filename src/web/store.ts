@@ -18,6 +18,7 @@ import type {
 } from '../shared/types.ts'
 import type { TextMenu } from '../main/preload.ts'
 import type { ReplyNote } from '../shared/notes.ts'
+import { NO_UPDATE, type Update } from '../shared/update.ts'
 import { openDraft, openServerDraft } from './compose.ts'
 import { boxViews, home } from './boxes.ts'
 import { bridge, engine, onEngine } from './engine.ts'
@@ -44,6 +45,7 @@ export type Panel =
   | 'list'
   | 'news'
   | 'mail'
+  | 'about'
   | `icon:${string}`
   | 'keys'
   | 'boxes'
@@ -78,6 +80,8 @@ export type Moving = {
 export type State = {
   ready: boolean
   fullscreen: boolean
+  maximized: boolean
+  update: Update
   accounts: Account[]
   accountId: number
   view: View
@@ -93,7 +97,7 @@ export type State = {
   thread: Thread | null
   settings: Settings | null
   panel: Panel | null
-  spot: { at: Spot; first: Panel } | null
+  spot: { at: Spot; first: Panel; back?: (() => void) | undefined } | null
   license: License
   welcome: boolean
   textMenu: TextMenu | null
@@ -123,6 +127,8 @@ const HOME: View = { kind: 'category', category: 'important' }
 let state: State = {
   ready: false,
   fullscreen: false,
+  maximized: false,
+  update: NO_UPDATE,
   accounts: [],
   accountId: 0,
   view: HOME,
@@ -511,8 +517,8 @@ export const accountFor = (id = targets()[0] ?? '') =>
   state.accountId ||
   (state.accounts[0]?.id ?? 0)
 
-export const openPanel = (panel: Panel, at?: Spot | null) =>
-  set({ panel, spot: at ? { at, first: panel } : null })
+export const openPanel = (panel: Panel, at?: Spot | null, back?: () => void) =>
+  set({ panel, spot: at ? { at, first: panel, back } : null })
 
 export const moveTo = (ids: string[], folder: { id: number; name: string }) =>
   act(`folder:${folder.id}`, ids, (n) =>
@@ -695,6 +701,8 @@ bridge.onOpenThread((accountId, threadId) =>
   threadId ? void openThread(threadId, accountId) : void goAccount(accountId),
 )
 bridge.onFullscreen((fullscreen) => set({ fullscreen }))
+bridge.onMaximized((maximized) => set({ maximized }))
+bridge.onUpdate((update) => set({ update }))
 
 async function loadLicense() {
   const was = isLocked(state)

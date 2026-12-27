@@ -116,7 +116,7 @@ To give a sender a category of their own, click their name in a message, or righ
 
 ## Notifications
 
-New mail shows up as a notification of your system, and as a small card in the corner while you use Mono Mail. **Settings, Notifications** decides which mail, and has a button for a test. If nothing pops up, press **No** after the test. Mono Mail then shows its own cards at the top right of the screen, also while your computer is set to quiet. They are left out of screen recordings and shared screens where the system allows it.
+New mail shows up as a notification of your system, and as a small card in the corner while you use Mono Mail. **Settings, Notifications** decides which mail, with a switch for each category, and has a button for a test. If nothing pops up, press **No** after the test. Mono Mail then shows its own cards at the top right of the screen, also while your computer is set to quiet. They are left out of screen recordings and shared screens where the system allows it.
 
 ## Use it with AI apps
 
@@ -179,6 +179,16 @@ To connect the shop:
 As long as the organization is empty, nothing is locked and no key can be checked.
 
 Polar tells an app how many devices a key allows, but not how many use it. For “2 of 3 used”, put the address of a small page on your own server into `devices` in the same file. The app sends it `{ "key", "activation_id" }` and expects `{ "used": 2, "limit": 3 }`. That page asks Polar with the secret access token, checks that the activation belongs to the key, and answers with the number of activations. Without it the License page shows only the limit.
+
+## Releasing an update
+
+The app looks for a new version when it starts and every four hours. On Windows it downloads it quietly and shows an **Update** button at the top. On a Mac the button opens the download page, because macOS only updates apps signed with an Apple developer ID.
+
+1. Raise the version in `package.json` and write what is new in `assets/release-notes.md`.
+2. Push that to GitHub.
+3. On GitHub, open **Actions, Release** and press **Run workflow**.
+
+GitHub then builds the installers and puts them in the public repo `Mono-Mail-Downloads`, where the app finds them. The code stays private. The job needs a secret called `DOWNLOADS_TOKEN` that may write to that repo.
 
 ## Credits
 

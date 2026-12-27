@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
   BrowserWindow,
@@ -9,6 +9,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  nativeImage,
   nativeTheme,
   net,
   protocol,
@@ -22,17 +23,20 @@ import {
 import { NOTHING, type MenuState } from '../shared/menu.ts'
 import { isNearby } from '../shared/private.ts'
 import type { EngineEvent } from '../shared/types.ts'
+import icon from '../web/icon.png'
 import { closeDesk, listenToDesk, showCard } from './desk.ts'
 import { buildMenu } from './menu.ts'
+import { startUpdates } from './update.ts'
 
-const DEV = app.isPackaged ? undefined : process.env.LUNMAIL_DEV_URL
-const PAGE = DEV ? `${DEV.replace(/\/$/, '')}/` : 'app://lunmail/'
-const DEMO = !app.isPackaged && process.env.LUNMAIL_DEMO
+const DEV = app.isPackaged ? undefined : process.env.MONOMAIL_DEV_URL
+const PAGE = DEV ? `${DEV.replace(/\/$/, '')}/` : 'app://monomail/'
+const DEMO = !app.isPackaged && process.env.MONOMAIL_DEMO
 const MAC = process.platform === 'darwin'
 
-if (process.env.LUNMAIL_HOME && !app.isPackaged) app.setPath('userData', process.env.LUNMAIL_HOME)
-app.setName('Lunmail')
+if (process.env.MONOMAIL_HOME && !app.isPackaged) app.setPath('userData', process.env.MONOMAIL_HOME)
+app.setName('Mono Mail')
 app.setAboutPanelOptions({ applicationName: 'Mono Mail' })
+if (process.platform === 'win32') app.setAppUserModelId('dev.monomail.app')
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -41,6 +45,8 @@ protocol.registerSchemesAsPrivileged([
 let engine: UtilityProcess | null = null
 let window: BrowserWindow | null = null
 let quitting = false
+let closing: Promise<void> | null = null
+let tellUpdate = () => {}
 let mailto = ''
 let quiet = MAC && process.argv.includes('--background')
 
@@ -89,16 +95,16 @@ function startEngine() {
     serviceName: 'Mono Mail engine',
     env: {
       ...process.env,
-      LUNMAIL_DEMO: DEMO || '',
-      LUNMAIL_LOGOS: DEMO ? (process.env.LUNMAIL_LOGOS ?? '') : '',
-      LUNMAIL_DATA: join(app.getPath('userData'), 'mail'),
-      LUNMAIL_APP: app.isPackaged && MAC ? process.execPath.split('/Contents/MacOS/')[0] : '',
-      LUNMAIL_AI_DESKTOP: join(
+      MONOMAIL_DEMO: DEMO || '',
+      MONOMAIL_LOGOS: DEMO ? (process.env.MONOMAIL_LOGOS ?? '') : '',
+      MONOMAIL_DATA: join(app.getPath('userData'), 'mail'),
+      MONOMAIL_APP: app.isPackaged && MAC ? process.execPath.split('/Contents/MacOS/')[0] : '',
+      MONOMAIL_AI_DESKTOP: join(
         app.getPath(app.isPackaged ? 'appData' : 'userData'),
         'Claude',
         'claude_desktop_config.json',
       ),
-      LUNMAIL_DOWNLOADS: app.getPath('downloads'),
+      MONOMAIL_DOWNLOADS: app.getPath('downloads'),
     },
   })
   engine = child
@@ -150,6 +156,38 @@ function onEvent(event: EngineEvent) {
   note.show()
 }
 
+// Windows shows notifications under the name and logo of the Start menu entry with our app ID.
+function addToStartMenu() {
+  const path = join(
+    app.getPath('appData'),
+    'Microsoft/Windows/Start Menu/Programs',
+    'Mono Mail.lnk',
+  )
+  const entry = {
+    target: process.execPath,
+    args: `"${app.getAppPath()}"`,
+    cwd: dirname(process.execPath),
+    description: 'Mono Mail',
+    icon: join(app.getAppPath(), 'assets', 'icon.ico'),
+    iconIndex: 0,
+    appUserModelId: 'dev.monomail.app',
+    toastActivatorClsid: app.toastActivatorCLSID,
+  }
+  try {
+    const now = shell.readShortcutLink(path)
+    if (
+      now.target === entry.target &&
+      now.args === entry.args &&
+      now.icon === entry.icon &&
+      now.appUserModelId === entry.appUserModelId
+    )
+      return
+  } catch {
+    // There is none yet.
+  }
+  shell.writeShortcutLink(path, 'create', entry)
+}
+
 function connectPage(page: BrowserWindow) {
   const { port1, port2 } = new MessageChannelMain()
   engine?.postMessage({ page: true }, [port1])
@@ -175,17 +213,26 @@ function createWindow() {
     titleBarStyle: 'hidden',
     ...(MAC
       ? { trafficLightPosition: { x: 19, y: 19 } }
-      : { titleBarOverlay: { color: '#00000000', symbolColor: '#808080', height: 52 } }),
+      : { icon: nativeImage.createFromDataURL(icon) }),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       spellcheck: true,
-      additionalArguments: [`--lunmail-clock=${clock()}`],
+      additionalArguments: [`--mono-mail-clock=${clock()}`],
     },
   })
   window = page
+  // Unpackaged, a Start menu shortcut with our app ID would decide the taskbar icon, so the window has its own.
+  if (process.platform === 'win32' && !app.isPackaged)
+    page.setAppDetails({
+      appId: 'dev.monomail.app.window',
+      appIconPath: join(app.getAppPath(), 'assets', 'icon.ico'),
+      appIconIndex: 0,
+      relaunchCommand: `"${process.execPath}" "${app.getAppPath()}"`,
+      relaunchDisplayName: 'Mono Mail',
+    })
   page.once('ready-to-show', () => (DEMO ? page.showInactive() : page.show()))
   page.on('closed', () => {
     if (!MAC) closeDesk()
@@ -195,6 +242,8 @@ function createWindow() {
   })
   page.on('enter-full-screen', () => page.webContents.send('fullscreen', true))
   page.on('leave-full-screen', () => page.webContents.send('fullscreen', false))
+  page.on('maximize', () => page.webContents.send('maximized', true))
+  page.on('unmaximize', () => page.webContents.send('maximized', false))
   page.webContents.setWindowOpenHandler(({ url }) => {
     if (/^mailto:/i.test(url)) page.webContents.send('mailto', url)
     else openWeb(url)
@@ -238,6 +287,23 @@ function createWindow() {
   void page.loadURL(`${PAGE}index.html`)
 }
 
+function closeEngine() {
+  quitting = true
+  window?.hide()
+  const child = engine
+  closing ??= !child
+    ? Promise.resolve()
+    : new Promise((resolve) => {
+        const limit = setTimeout(resolve, 10_000)
+        child.once('exit', () => {
+          clearTimeout(limit)
+          resolve()
+        })
+        child.postMessage({ close: true })
+      })
+  return closing
+}
+
 let state: MenuState | null = null
 let waiting = ''
 
@@ -274,22 +340,16 @@ else {
   app.on('before-quit', (event) => {
     if (!engine || quitting) return
     event.preventDefault()
-    quitting = true
-    const limit = setTimeout(() => app.exit(0), 10_000)
-    engine.once('exit', () => {
-      clearTimeout(limit)
-      app.exit(0)
-    })
-    window?.hide()
-    engine.postMessage({ close: true })
+    void closeEngine().then(() => app.exit(0))
   })
 
   void app.whenReady().then(() => {
+    if (process.platform === 'win32' && !app.isPackaged && !DEMO && !DEV) addToStartMenu()
     protocol.handle('app', (request) => {
       const { host, pathname } = new URL(request.url)
       const root = join(__dirname, 'web')
       const path = join(root, decodeURIComponent(pathname))
-      if (host !== 'lunmail' || !path.startsWith(root)) return new Response('', { status: 404 })
+      if (host !== 'monomail' || !path.startsWith(root)) return new Response('', { status: 404 })
       return net.fetch(pathToFileURL(path).toString())
     })
     ipcMain.on('page-ready', (event) => {
@@ -297,8 +357,18 @@ else {
       if (!page || page !== window) return
       connectPage(page)
       page.webContents.send('fullscreen', page.isFullScreen())
+      page.webContents.send('maximized', page.isMaximized())
+      tellUpdate()
       if (mailto) page.webContents.send('mailto', mailto)
       mailto = ''
+    })
+    ipcMain.on('window', (event, what: string) => {
+      const page = BrowserWindow.fromWebContents(event.sender)
+      if (!page || page !== window) return
+      if (what === 'min') page.minimize()
+      if (what === 'max' && page.isMaximized()) page.unmaximize()
+      else if (what === 'max') page.maximize()
+      if (what === 'close') page.close()
     })
     ipcMain.on('theme', (_event, theme: 'system' | 'light' | 'dark') => {
       if (['system', 'light', 'dark'].includes(theme)) nativeTheme.themeSource = theme
@@ -336,7 +406,7 @@ else {
     )
     ipcMain.on('note-settings', () => {
       const page = MAC
-        ? 'x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=dev.lunmail.app'
+        ? 'x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=dev.monomail.app'
         : process.platform === 'win32'
           ? 'ms-settings:notifications'
           : ''
@@ -357,6 +427,11 @@ else {
     powerMonitor.on('resume', () => window?.webContents.send('command', 'resume'))
     setMenu(null)
     startEngine()
+    tellUpdate = startUpdates({
+      demo: !!DEMO,
+      tell: (update) => window?.webContents.send('update', update),
+      close: closeEngine,
+    })
     if (!quiet) return createWindow()
     setTimeout(() => (quiet = false), 3000)
   })

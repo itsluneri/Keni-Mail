@@ -10,13 +10,9 @@ const COLS = WIDE / GAP
 const ROWS = HIGH / GAP
 const MAP = 36
 const SHAPE = 27
-const MAIL = 17
-const TALL = 0.72
-const FLY = 1500
-const EVERY = 4600
+const FORM = 640
 const LEVELS = 8
 
-type Flight = { x: number; y: number; from: number; bend: number }
 type Hit = { x: number; y: number; at: number }
 
 const maps = new Map<string, Promise<Float32Array>>()
@@ -61,14 +57,6 @@ function sample(map: Float32Array, u: number, v: number) {
   )
 }
 
-function letter(u: number, v: number) {
-  const x = Math.abs(u - 0.5) * 2
-  const y = (v - 0.5) / TALL + 0.5
-  if (x > 1 || y < 0 || y > 1) return 0
-  if (x > 0.9 && (y < 0.07 || y > 0.93)) return 0.35
-  return clamp((Math.abs(y - (0.62 - x * 0.62)) - 0.075) * 16)
-}
-
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
 
@@ -97,15 +85,11 @@ export function Dots({ icon }: { icon: IconName }) {
     canvas.height = HIGH * scale
 
     const phase = Float32Array.from({ length: COLS * ROWS }, () => Math.random() * 6.283)
-    const glow = new Float32Array(COLS * ROWS)
     const shape = new Float32Array(COLS * ROWS)
     let from = new Float32Array(COLS * ROWS)
     let goal = new Float32Array(COLS * ROWS)
     let turned = 0
-    let flights: Flight[] = []
     let hits: Hit[] = []
-    let next = 0
-    let side = 1
     let last = 0
     let frame = 0
     let live = true
@@ -126,22 +110,7 @@ export function Dots({ icon }: { icon: IconName }) {
       const passed = Math.min(50, now - last)
       last = now
       mouse.on += (mouse.want - mouse.on) * Math.min(1, passed / 90)
-      const fade = 0.5 ** (passed / 90)
-      flights = flights.filter((one) => {
-        const u = (now - one.from) / FLY
-        if (u < 1) return true
-        hits.push({ x: WIDE / 2, y: HIGH / 2, at: now })
-        return false
-      })
       hits = hits.filter((one) => now - one.at < 1500)
-      const mails = flights.map((one) => {
-        const u = ease(clamp((now - one.from) / FLY))
-        return {
-          x: one.x + (WIDE / 2 - one.x) * u,
-          y: one.y + (HIGH / 2 - one.y) * u - Math.sin(Math.PI * u) * one.bend,
-          size: MAIL * GAP * (1 - 0.5 * u ** 4),
-        }
-      })
       const paths = new Map<string, Path2D>()
       const dot = (color: string, alpha: number, x: number, y: number, radius: number) => {
         const level = Math.round(clamp(alpha) * LEVELS)
@@ -158,17 +127,10 @@ export function Dots({ icon }: { icon: IconName }) {
           const x = (col + 0.5) * GAP
           const y = (row + 0.5) * GAP
           const away = Math.hypot(x - WIDE / 2, y - HIGH / 2)
-          const grown = calm ? 1 : ease(clamp((now - turned - away * 2.4) / 380))
+          const grown = calm ? 1 : ease(clamp((now - turned - away * 2.4) / FORM))
           const full = (from[index] ?? 0) + ((goal[index] ?? 0) - (from[index] ?? 0)) * grown
           shape[index] = full
-          let lit = (glow[index] ?? 0) * fade
-          for (const one of mails) {
-            const u = (x - one.x) / one.size + 0.5
-            const v = (y - one.y) / one.size + 0.5
-            if (Math.abs(u - 0.5) <= 0.5 && Math.abs(v - 0.5) <= TALL / 2) lit = letter(u, v)
-          }
-          glow[index] = lit
-          let ring = calm ? 0 : Math.sin(Math.PI * clamp((now - turned - away * 2.4) / 380)) * 0.5
+          let ring = calm ? 0 : Math.sin(Math.PI * clamp((now - turned - away * 2.4) / FORM)) * 0.5
           let px = x
           let py = y
           for (const one of hits) {
@@ -201,9 +163,8 @@ export function Dots({ icon }: { icon: IconName }) {
             const spark = calm ? 0 : Math.max(0, Math.sin(now * 0.0011 + (phase[index] ?? 0))) ** 14
             dot('dim', edge * (0.3 + spark * 0.6), px, py, 0.62 + spark * 0.4 + ring * 0.9)
           }
-          const blue = Math.max(lit, Math.min(1, ring * 1.2) * edge * (full > 0.04 ? 0.9 : 0.75))
-          if (blue > 0.08)
-            dot('blue', blue, px, py, 0.6 + Math.max(lit * 1.7, blue * 1.3 * (0.4 + full)))
+          const blue = Math.min(1, ring * 1.2) * edge * (full > 0.04 ? 0.9 : 0.75)
+          if (blue > 0.08) dot('blue', blue, px, py, 0.6 + blue * 1.3 * (0.4 + full))
         }
       pen.setTransform(scale, 0, 0, scale, 0, 0)
       pen.clearRect(0, 0, WIDE, HIGH)
@@ -218,18 +179,10 @@ export function Dots({ icon }: { icon: IconName }) {
       pen.globalAlpha = 1
     }
 
-    const send = (x: number, y: number, bend = 34) =>
-      flights.push({ x, y, bend, from: performance.now() })
-
     const tick = (now: number) => {
       if (!live) return
       frame = requestAnimationFrame(tick)
       if (document.hidden) return
-      if (now > next) {
-        if (next) send(side > 0 ? 34 : WIDE - 34, HIGH * (0.62 + Math.random() * 0.2))
-        side = -side
-        next = now + (next ? EVERY : 900)
-      }
       draw(now)
     }
 
@@ -247,7 +200,6 @@ export function Dots({ icon }: { icon: IconName }) {
       if (still()) return
       place(event)
       hits.push({ x: mouse.x, y: mouse.y, at: performance.now() })
-      send(mouse.x, mouse.y, 20)
     }
 
     change.current = (name) => {

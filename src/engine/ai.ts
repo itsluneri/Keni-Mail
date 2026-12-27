@@ -46,7 +46,7 @@ if [ ! -f "$here/on" ]; then
   echo "AI access is off. Turn it on in Mono Mail under Settings, AI access." >&2
   exit 1
 fi
-up() { nc -U "$here/lunmail.sock" </dev/null >/dev/null 2>&1; }
+up() { nc -U "$here/mono-mail.sock" </dev/null >/dev/null 2>&1; }
 if ! up; then
   if [ -d "$app" ] && [ "$(uname)" = Darwin ] && ! pgrep -qf "^$app/Contents/MacOS/"; then
     open -g -a "$app" --args --background
@@ -61,7 +61,7 @@ if ! up; then
     sleep 0.25
   done
 fi
-exec nc -U "$here/lunmail.sock"
+exec nc -U "$here/mono-mail.sock"
 `
 
 export async function joinDesktop(path: string, command: string, on: boolean) {
@@ -81,10 +81,10 @@ export async function joinDesktop(path: string, command: string, on: boolean) {
   const servers = config.mcpServers ?? {}
   if (!isObject(config) || !isObject(servers))
     throw new Error('The settings file of that app looks unusual, so Mono Mail left it alone.')
-  const { lunmail: _old, ...rest } = servers
-  config.mcpServers = on ? { ...rest, lunmail: { command, args: [] } } : rest
+  const { 'mono-mail': _old, ...rest } = servers
+  config.mcpServers = on ? { ...rest, 'mono-mail': { command, args: [] } } : rest
   const mode = (await stat(at).catch(() => null))?.mode ?? 0o600
-  const fresh = `${at}.lunmail`
+  const fresh = `${at}.mono-mail`
   await writeFile(fresh, `${JSON.stringify(config, null, 2)}\n`, { mode: mode & 0o777 })
   await rename(fresh, at)
 }
@@ -112,8 +112,8 @@ export function createAi({
   wait?: number | undefined
 } & Pick<Kit, 'whole' | 'file'>) {
   const home = join(dir, 'ai')
-  const pipe = join(home, 'lunmail.sock')
-  const command = join(home, 'lunmail-mcp')
+  const pipe = join(home, 'mono-mail.sock')
+  const command = join(home, 'mono-mail-mcp')
   const able = process.platform !== 'win32'
   const gate = createGate({
     settings: () => store.settings(),
@@ -178,7 +178,7 @@ export function createAi({
     const handle = serveStdio(
       () => {
         const server = new McpServer(
-          { name: 'lunmail', title: 'Mono Mail', version: '1.0.0' },
+          { name: 'mono-mail', title: 'Mono Mail', version: '1.0.0' },
           { capabilities: { tools: { listChanged: true } }, instructions: GUIDE },
         )
         servers.add(server)
@@ -261,7 +261,7 @@ export function createAi({
       try {
         const servers = (JSON.parse(text) as { mcpServers?: Record<string, { command?: string }> })
           .mcpServers
-        joined = servers?.lunmail?.command === command
+        joined = servers?.['mono-mail']?.command === command
       } catch {}
       return {
         apps: [

@@ -1,5 +1,12 @@
-appId: dev.lunmail.app
+appId: dev.monomail.app
 productName: Mono Mail
+# GitHub changes spaces in file names, and updates are found by their name.
+artifactName: Mono-Mail-${version}-${arch}.${ext}
+# The code stays private. Only the finished installers go to this public repo.
+publish:
+  provider: github
+  owner: itsluneri
+  repo: Mono-Mail-Downloads
 directories:
   output: release
   buildResources: assets
@@ -21,7 +28,7 @@ protocols:
 mac:
   category: public.app-category.productivity
   target: dmg
-  icon: assets/Lunmail.icon
+  icon: assets/MonoMail.icon
   identity: '-'
   hardenedRuntime: true
   entitlements: assets/entitlements.plist

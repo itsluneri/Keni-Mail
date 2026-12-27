@@ -160,7 +160,7 @@ const account = (patch: Partial<NewAccount> = {}): NewAccount => ({
 
 async function setup(threads: Thread[]) {
   const resend = await fake(threads)
-  const dir = await mkdtemp(join(tmpdir(), 'lunmail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
   const events: EngineEvent[] = []
   const opened: string[] = []
   const engine = await createEngine({

@@ -8,7 +8,8 @@ import icon from './icon.png'
 import { Icon } from './icons.tsx'
 
 const STAY = 8000
-const bridge = (window as unknown as { lunmail: Bridge }).lunmail
+const bridge = (window as unknown as { monomail: Bridge }).monomail
+document.documentElement.dataset['os'] = bridge.platform
 
 type Shown = DeskCard & { key: number; leaving?: boolean }
 

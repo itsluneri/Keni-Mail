@@ -282,7 +282,6 @@ export function ComposeView({
   useLeave(box, { pinned: true, when: () => sent.current })
 
   const change = (patch: Partial<Draft>) => {
-    setSaved(false)
     setDraft((old) => ({ ...old, ...patch }))
   }
   const typed = () => {
@@ -314,7 +313,10 @@ export function ComposeView({
     if (draft === first) return
     const timer = setTimeout(() => {
       if (!done.current && !isEmpty(draft))
-        void engine.saveDraft(draft).then(() => latest.current === draft && setSaved(true))
+        void engine.saveDraft(draft).then(
+          () => setSaved(true),
+          () => setSaved(false),
+        )
     }, 400)
     return () => clearTimeout(timer)
   }, [draft, first])
@@ -441,7 +443,8 @@ export function ComposeView({
         </div>
         <div className="bar-right">
           <span className="saved" data-on={saved || undefined}>
-            Saved
+            <Icon name="check" size={16} />
+            Draft saved
           </span>
         </div>
       </div>

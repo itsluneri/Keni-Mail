@@ -3,7 +3,7 @@ import type { EngineApi, EngineEvent, EngineMethod, Response } from '../shared/t
 
 declare global {
   interface Window {
-    lunmail: Bridge
+    monomail: Bridge
   }
 }
 
@@ -13,7 +13,7 @@ type Remote = {
   ) => Promise<Awaited<ReturnType<EngineApi[K]>>>
 }
 
-export const bridge = window.lunmail
+export const bridge = window.monomail
 
 const waiting = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>()
 const listeners = new Set<(event: EngineEvent) => void>()

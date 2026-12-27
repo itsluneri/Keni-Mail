@@ -27,29 +27,29 @@ function emit(event: EngineEvent) {
 }
 
 async function demoLogo(site: string) {
-  const known = JSON.parse(process.env.LUNMAIL_LOGOS ?? '{}') as Record<string, string>
+  const known = JSON.parse(process.env.MONOMAIL_LOGOS ?? '{}') as Record<string, string>
   return known[site] ?? ''
 }
 
 const ready = createEngine({
-  dir: process.env.LUNMAIL_DATA ?? '',
+  dir: process.env.MONOMAIL_DATA ?? '',
   encrypt: (text) => ask('encrypt', text),
   decrypt: (text) => ask('decrypt', text),
   openExternal: (url) => void ask('openExternal', url).catch(() => {}),
   openPath: async (path) => void (await ask('openPath', path)),
   emit,
   ai: {
-    app: process.env.LUNMAIL_APP ?? '',
-    desktop: process.env.LUNMAIL_AI_DESKTOP ?? '',
-    downloads: process.env.LUNMAIL_DOWNLOADS ?? '',
+    app: process.env.MONOMAIL_APP ?? '',
+    desktop: process.env.MONOMAIL_AI_DESKTOP ?? '',
+    downloads: process.env.MONOMAIL_DOWNLOADS ?? '',
   },
-  ...(process.env.LUNMAIL_LOGOS ? { findLogo: demoLogo } : {}),
+  ...(process.env.MONOMAIL_LOGOS ? { findLogo: demoLogo, leave: async () => true } : {}),
 })
 
-if (process.env.LUNMAIL_DEMO)
+if (process.env.MONOMAIL_DEMO)
   void ready.then(async ({ api }) => {
     if (api.accounts().length) return
-    for (const input of JSON.parse(process.env.LUNMAIL_DEMO ?? '[]') as NewAccount[])
+    for (const input of JSON.parse(process.env.MONOMAIL_DEMO ?? '[]') as NewAccount[])
       await api.addAccount(input)
   })
 

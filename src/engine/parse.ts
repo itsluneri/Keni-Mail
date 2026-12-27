@@ -115,6 +115,7 @@ export function messageDate(message: FetchMessageObject) {
 export const HEADERS = [
   'references',
   'list-unsubscribe',
+  'list-unsubscribe-post',
   'list-id',
   'precedence',
   'auto-submitted',
@@ -136,26 +137,72 @@ const NOTIFY_HOST =
 const TRANSACTION =
   /(^|[._+-])(notif(y|ications?)?|alerts?|security|account(s)?|billing|receipts?|invoices?|orders?|shipping|tracking|verify|verification)($|[._+-])/i
 
-export function classify(input: {
+const PROMO_LOCAL =
+  /(^|[._+-])(news|newsletters?|marketing|offers?|deals?|promo(tion)?s?|digest|weekly|daily|campaigns?|aktion(en)?|angebote?|recommendations?|inspiration|magazine?)($|[._+-])/i
+const PROMO_SUBJECT =
+  /\d ?(%|prozent)|\b(sale|deals?|rabatt\w*|gutschein\w*|coupons?|vouchers?|angebote?|black friday|cyber monday|newsletter|free shipping|gratis\w*|last chance|letzte chance|nur (noch )?heute|now live|jetzt (sichern|entdecken|shoppen))\b/i
+const DEED = [
+  String.raw`\border (#|no\b|number|confirm|received|update|status|has|is\b|was|shipped|delivered)`,
+  String.raw`\byour (order|parcel|package|shipment|delivery|booking|reservation|appointment|payment|refund|receipt|invoice|statement|ticket)\b`,
+  String.raw`\b(receipt|invoice) (for|from|#|no\b|\d)`,
+  String.raw`\bpayment (received|failed|confirm|due|declined)`,
+  String.raw`\b(verification|security|login|log-in|sign-in|confirmation|one-time|access|2fa) code\b`,
+  String.raw`\b(verify|confirm|activate) your\b`,
+  String.raw`\bpassword (reset|changed)|\b(reset|changed?) your password`,
+  String.raw`\bnew (sign-?in|log-?in|device)\b`,
+  String.raw`\b(ihre|ihrer|deine|deiner) (bestellung|lieferung|sendung|rechnung|buchung|reservierung|zahlung|quittung|paket|ticket|kontoauszug)`,
+  String.raw`\b(ihr|dein) (paket|termin|ticket|einkauf|beleg|kontoauszug|code)\b`,
+  String.raw`\b(bestell|versand|zahlungs|buchungs|termin|auftrags|liefer)(best(ä|ae)tigung|status|eingang|erinnerung|nummer)`,
+  String.raw`\brechnung (nr|vom|f(ü|ue)r|\d)|\brechnungs(nummer|nr)`,
+  String.raw`(best(ä|ae)tigungs|sicherheits|anmelde|verifizierungs|einmal|zugangs)code\b`,
+  String.raw`\bpasswort (zur(ü|ue)cksetzen|ge(ä|ae)ndert)|\bneue anmeldung\b`,
+  String.raw`\b(unterwegs zu (dir|ihnen)|zugestellt|wurde (versandt|versendet|geliefert))\b`,
+]
+const DEED_SUBJECT = new RegExp(DEED.join('|'), 'i')
+
+export type Facts = {
   from: string
   to: string[]
   me: string
-  headers: Record<string, string>
+  subject: string
+  bulk: boolean
+  auto: boolean
+  relayed: boolean
   known: boolean
   replyToMe: boolean
+}
+
+export function sortMail(it: Facts): Sorted {
+  if (it.known || it.replyToMe) return 'important'
+  const at = it.from.lastIndexOf('@')
+  const local = it.from.slice(0, at)
+  const host = it.from.slice(at + 1)
+  if (it.auto || TRANSACTION.test(local)) return 'notifications'
+  if (it.bulk && (PROMO_LOCAL.test(local) || PROMO_SUBJECT.test(it.subject))) return 'news'
+  if (NOTIFY_HOST.test(host)) return 'notifications'
+  if (DEED_SUBJECT.test(it.subject) && (it.bulk || it.relayed)) return 'notifications'
+  if (it.bulk || PROMO_LOCAL.test(local)) return 'news'
+  if (NOTIFY_LOCAL.test(local) || it.relayed) return 'notifications'
+  return it.to.includes(it.me) ? 'important' : 'other'
+}
+
+export function classify({
+  headers,
+  subject = '',
+  ...rest
+}: Pick<Facts, 'from' | 'to' | 'me' | 'known' | 'replyToMe'> & {
+  subject?: string
+  headers: Record<string, string>
 }): Sorted {
-  if (input.known || input.replyToMe) return 'important'
-  const at = input.from.lastIndexOf('@')
-  const local = input.from.slice(0, at)
-  const host = input.from.slice(at + 1)
-  const bulk =
-    !!input.headers['list-unsubscribe'] ||
-    !!input.headers['list-id'] ||
-    /^(bulk|list)$/i.test(input.headers.precedence ?? '')
-  const automatic = /^auto-/i.test(input.headers['auto-submitted'] ?? '')
-  if (NOTIFY_HOST.test(host) || input.headers['x-github-reason']) return 'notifications'
-  if (automatic || TRANSACTION.test(local)) return 'notifications'
-  if (bulk) return 'news'
-  if (NOTIFY_LOCAL.test(local) || input.headers['feedback-id']) return 'notifications'
-  return input.to.includes(input.me) ? 'important' : 'other'
+  if (!rest.known && !rest.replyToMe && headers['x-github-reason']) return 'notifications'
+  return sortMail({
+    ...rest,
+    subject,
+    bulk:
+      !!headers['list-unsubscribe'] ||
+      !!headers['list-id'] ||
+      /^(bulk|list)$/i.test(headers.precedence ?? ''),
+    auto: /^auto-/i.test(headers['auto-submitted'] ?? ''),
+    relayed: !!headers['feedback-id'],
+  })
 }

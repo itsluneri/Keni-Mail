@@ -11,6 +11,7 @@ export type Head = {
   flagged: number
   bulk: boolean
   auto: boolean
+  relayed?: boolean
   sensitive: string
 }
 
@@ -103,6 +104,7 @@ export function readHead(headers: Record<string, string>, gate: string | null): 
       !!headers['list-id'] ||
       /^(bulk|list)$/i.test(headers.precedence ?? ''),
     auto: /^auto-/i.test(headers['auto-submitted'] ?? ''),
+    relayed: !!headers['feedback-id'],
     sensitive: mood === 'personal' ? 'personal' : /private|confidential/.test(mood) ? mood : '',
   }
 }

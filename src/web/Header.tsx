@@ -1,5 +1,6 @@
 import type { Sort } from '../shared/types.ts'
 import { useEffect, useRef, useState } from 'react'
+import { UpdateTag } from './About.tsx'
 import { BoxTabs, BoxTitle } from './Boxes.tsx'
 import { compose } from './compose.ts'
 import { bridge, engine } from './engine.ts'
@@ -92,6 +93,7 @@ export function AccountTabs() {
           </button>
         )}
       </nav>
+      <UpdateTag />
       {menu && (
         <Menu
           anchor={menu}

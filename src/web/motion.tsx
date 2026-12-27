@@ -139,6 +139,66 @@ export function Slides({
   )
 }
 
+type Swapped = { copy: HTMLElement; card: DOMRect }
+
+function SwapPage({ left, children }: { left: RefObject<Swapped | null>; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const node = box.current
+    const card = node?.querySelector<HTMLElement>('.tray')
+    const was = left.current
+    left.current = null
+    if (node && card && was && !still()) {
+      node.dataset['swapped'] = ''
+      node.parentElement?.append(was.copy)
+      const leaving = was.copy.animate(
+        { opacity: [1, 0] },
+        { duration: 120, easing: 'ease-out', fill: 'both' },
+      )
+      leaving.onfinish = () => was.copy.remove()
+      const around = [...(card.parentElement?.children ?? [])].filter((one) => one !== card)
+      for (const one of [...around, ...card.querySelectorAll('.paper > *, .tray-foot > *')])
+        one.animate([{ opacity: 0 }, {}], {
+          duration: 220,
+          delay: 60,
+          easing: 'ease-out',
+          fill: 'backwards',
+        })
+      const now = card.getBoundingClientRect()
+      card.dataset['morph'] = ''
+      const morph = card.animate(
+        [
+          { translate: `0 ${was.card.top - now.top}px`, height: `${was.card.height}px` },
+          { translate: '0 0', height: `${now.height}px` },
+        ],
+        { duration: 340, easing: GLIDE },
+      )
+      morph.onfinish = morph.oncancel = () => delete card.dataset['morph']
+    }
+    return () => {
+      const old = node?.querySelector('.tray')
+      if (!node || !old || still()) return
+      const copy = picture(node)
+      copy.classList.add('swap-was')
+      left.current = { copy, card: old.getBoundingClientRect() }
+    }
+  }, [left])
+
+  return <div ref={box}>{children}</div>
+}
+
+export function Swap({ page, children }: { page: string; children: ReactNode }) {
+  const left = useRef<Swapped | null>(null)
+  return (
+    <div className="swap">
+      <SwapPage key={page} left={left}>
+        {children}
+      </SwapPage>
+    </div>
+  )
+}
+
 export function rowLeaves(row: HTMLElement) {
   const list = row.closest<HTMLElement>('.list')
   const rows = row.closest<HTMLElement>('.rows')
@@ -156,6 +216,8 @@ export function useTurned(value: unknown) {
   if (first.current !== value) turned.current = true
   return turned.current || undefined
 }
+
+const TRAILED = '.menu-item, .menu-line, .side-row, button.setting'
 
 export function Glide({ jump }: { jump?: boolean }) {
   const box = useRef<HTMLElement>(null)
@@ -194,6 +256,57 @@ export function Glide({ jump }: { jump?: boolean }) {
   return <i ref={box} className="glide" aria-hidden />
 }
 
+// One hover card for a whole menu, sliding from row to row.
+export function Trail() {
+  const box = useRef<HTMLElement>(null)
+  const over = useRef<Element | null>(null)
+
+  const place = () => {
+    const it = box.current
+    const menu = it?.parentElement
+    if (!it || !menu) return
+    let row = menu.querySelector<HTMLElement>(':scope > [data-current]')
+    if (!row) {
+      let at = over.current
+      while (at && at.parentElement !== menu) at = at.parentElement
+      row = at instanceof HTMLElement && at.matches(TRAILED) ? at : null
+    }
+    const inner = row?.matches('.menu-line') ? row.firstElementChild : row
+    if (!row || inner?.matches('[aria-current], :disabled')) {
+      it.style.opacity = '0'
+      return
+    }
+    it.toggleAttribute('data-instant', it.style.opacity !== '1')
+    it.style.opacity = '1'
+    it.style.translate = `${row.offsetLeft}px ${row.offsetTop}px`
+    it.style.width = `${row.offsetWidth}px`
+    it.style.height = `${row.offsetHeight}px`
+    if (inner) it.style.borderRadius = getComputedStyle(inner).borderRadius
+  }
+
+  useLayoutEffect(place)
+  useEffect(() => {
+    const menu = box.current?.parentElement
+    if (!menu) return
+    const enter = (event: PointerEvent) => {
+      over.current = event.target as Element
+      place()
+    }
+    const leave = () => {
+      over.current = null
+      place()
+    }
+    menu.addEventListener('pointerover', enter)
+    menu.addEventListener('pointerleave', leave)
+    return () => {
+      menu.removeEventListener('pointerover', enter)
+      menu.removeEventListener('pointerleave', leave)
+    }
+  }, [])
+
+  return <i ref={box} className="trail" aria-hidden />
+}
+
 export function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   return (
     <div className="fold" data-open={open || undefined} inert={!open}>
@@ -202,21 +315,30 @@ export function Fold({ open, children }: { open: boolean; children: ReactNode })
   )
 }
 
-export function Unfold({ children }: { children: ReactNode }) {
+export function Unfold({ open = true, children }: { open?: boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
+  const last = useRef(children)
+  const [there, setThere] = useState(open)
+  if (open) last.current = children
+  if (open && !there) setThere(true)
   useLayoutEffect(() => {
-    if (still()) return
-    box.current?.animate(
-      [
-        { height: '0px', opacity: 0, overflow: 'clip' },
-        { height: 'auto', opacity: 1, overflow: 'clip' },
-      ],
-      { duration: 280, easing: GLIDE },
-    )
-  }, [])
+    const it = box.current
+    if (!it) return
+    if (still()) return open ? undefined : setThere(false)
+    const small = { height: '0px', opacity: 0, overflow: 'clip' }
+    const full = { height: 'auto', opacity: 1, overflow: 'clip' }
+    const run = it.animate(open ? [small, full] : [full, small], {
+      duration: open ? 280 : 340,
+      easing: open ? GLIDE : 'cubic-bezier(0.4, 0, 0.2, 1)',
+      fill: open ? 'none' : 'forwards',
+    })
+    if (!open) run.onfinish = () => setThere(false)
+    return () => run.cancel()
+  }, [open])
+  if (!there) return null
   return (
-    <div ref={box} className="unfold">
-      {children}
+    <div ref={box} className="unfold" inert={!open}>
+      {last.current}
     </div>
   )
 }

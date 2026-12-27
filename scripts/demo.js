@@ -8,7 +8,7 @@ import { DEMO, demoBoxes, demoFolders } from '../test/demo-mail.ts'
 import { startImap, startSmtp } from '../test/servers.ts'
 
 const password = 'demo-password'
-const home = await mkdtemp(join(tmpdir(), 'lunmail-demo-'))
+const home = await mkdtemp(join(tmpdir(), 'mono-mail-demo-'))
 const accounts = []
 const servers = []
 for (const [index, one] of DEMO.entries()) {
@@ -32,9 +32,9 @@ const app = spawn(electron, ['.', ...process.argv.slice(2)], {
   stdio: 'inherit',
   env: {
     ...process.env,
-    LUNMAIL_HOME: home,
-    LUNMAIL_DEMO: JSON.stringify(accounts),
-    LUNMAIL_LOGOS: JSON.stringify(demoLogos),
+    MONOMAIL_HOME: home,
+    MONOMAIL_DEMO: JSON.stringify(accounts),
+    MONOMAIL_LOGOS: JSON.stringify(demoLogos),
   },
 })
 process.on('SIGTERM', () => app.kill())
