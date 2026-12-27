@@ -1,1 +1,185 @@
-# Lunmail
+# Mono Mail
+
+A quiet, fast mail app for every account you have. Gmail, Outlook, IONOS, iCloud, or any address on your own domain, side by side in one window.
+
+- **Real accounts.** Mono Mail talks IMAP and SMTP straight to your provider. There is no Mono Mail server.
+- **Sorted for you.** Mail from people lands in Important. Newsletters, alerts and the rest get their own tabs, and any sender can have a category of their own.
+- **Folders.** Make them, color them and press `V` to move mail. They are real folders at your provider (labels at Gmail), so your other mail apps show them too.
+- **Quick.** Mail is kept on your computer, so lists, threads and search open at once, also offline.
+- **Keyboard first.** The everyday actions each have a key.
+- **Spam and scams.** Fake senders, look-alike domains and known scams are caught on your computer, and Mono Mail learns from what you mark.
+
+## Run it
+
+You need Node 22.18 or newer and pnpm.
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm start
+```
+
+To look around without an account, start it with made-up mail on local servers:
+
+```bash
+pnpm demo
+```
+
+`pnpm dist` builds an installer into `release/`. On a Mac this needs Xcode 26 or newer, for the app icon.
+
+## Adding accounts
+
+Type your address and Mono Mail finds the servers.
+
+| Account                                                                            | What you need                                                                                                            |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Gmail                                                                              | An [app password](https://myaccount.google.com/apppasswords) (needs 2-Step Verification)                                 |
+| Google Workspace                                                                   | Google sign-in with a client ID                                                                                          |
+| Outlook, Hotmail, Microsoft 365                                                    | Microsoft sign-in with a client ID                                                                                       |
+| iCloud, Yahoo, Fastmail                                                            | An app password from their security page                                                                                 |
+| IONOS, STRATO, Spacemail, Titan, mailbox.org, Posteo, Gandi, Infomaniak and others | The mailbox password                                                                                                     |
+| Proton                                                                             | A paid plan and [Proton Mail Bridge](https://proton.me/mail/bridge) open on this computer. Use the password Bridge shows |
+| Resend Inboxes                                                                     | An inbox for the address and an [API key](https://resend.com/api-keys) with full access                                  |
+| Your own domain                                                                    | The mailbox password. The servers come from the domain’s mail records                                                    |
+
+More than 70 providers are known by name. Any other one with IMAP works too, with its servers typed in by hand. Tuta and HEY don’t let other mail apps in. Cloudflare only forwards mail, so add the account it forwards to.
+
+No address on your domain yet? **Make one** below the form looks up who manages the domain and shows the steps.
+
+Resend has no IMAP, so Mono Mail talks to its Inboxes directly. Reading, moving, spam, trash and replies all happen in your Resend inbox. New mail is checked every 30 seconds, stars stay on this computer, and Resend has no folders of your own.
+
+### A client ID for Microsoft
+
+Microsoft only accepts its own sign-in, and every mail app needs an ID for that. It is free and you do it once. A personal Microsoft account needs a directory first; signing up for [Azure](https://azure.microsoft.com/free) should create one.
+
+1. Open [App registrations](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) and choose **New registration**.
+2. Pick accounts in any organization **and personal Microsoft accounts**.
+3. Under **Redirect URI**, choose **Mobile and desktop applications** and enter `http://localhost`.
+4. Copy the **Application (client) ID** into Mono Mail when it asks.
+
+### A client ID for Google
+
+1. In [Google Cloud](https://console.cloud.google.com/apis/credentials), turn on the Gmail API and set up the consent screen with yourself as a test user.
+2. Create an OAuth client of the type **Desktop app**.
+3. Put its ID and secret into Mono Mail under Settings, Sign-in IDs.
+
+## Keys
+
+| Key                                       | Does                         |
+| ----------------------------------------- | ---------------------------- |
+| `J` `K` or arrows, `Enter`                | Move, open                   |
+| `E`                                       | Archive                      |
+| `#` or `Backspace`                        | Trash                        |
+| `V`                                       | Move to a folder             |
+| `H`                                       | Snooze                       |
+| `S` / `U` / `!`                           | Star / read or unread / spam |
+| `R` / `A` / `F`                           | Reply / reply all / forward  |
+| `C`, `⌘Enter`                             | New message, send            |
+| `/` or `⌘F`                               | Search                       |
+| `X`, `Shift`-click, or drag down the list | Select                       |
+| `Z`                                       | Undo                         |
+| `1` to `9`                                | Mailboxes, in your order     |
+| `⌘1` to `⌘9`                              | Accounts                     |
+| `⌘0`                                      | All accounts at once         |
+| `⌘,`                                      | Settings                     |
+| `?`                                       | This list, inside the app    |
+
+On a Mac, the menu bar does all of this too, with the shortcuts of Apple Mail: `⌘R` replies, `⇧⌘F` forwards, `⌃⌘A` archives, `⌘⌫` moves to Trash, `⇧⌘N` checks for mail, and `⌥⌘1` to `⌥⌘9` open your mailboxes.
+
+## Writing with Markdown
+
+Type Markdown and it turns into real formatting as you go. People get a normal, formatted mail, not the signs.
+
+| Type                             | Get                       |
+| -------------------------------- | ------------------------- |
+| `**bold**` `*italic*` `~~gone~~` | Bold, italic, crossed out |
+| `# ` `## ` `### `                | Headings                  |
+| `- ` or `1. `                    | Lists, `Tab` to indent    |
+| `> `                             | Quote                     |
+| `` `code` `` or ` ``` `          | Code, code block          |
+| `[text](address)`                | Link                      |
+| `---` and `Enter`                | Line                      |
+
+`Backspace` or `⌘Z` right after a change brings back what you typed. Pasted Markdown is formatted too, and `⌘Z` turns it back into plain text.
+
+## Mailboxes, folders and categories
+
+Categories and the inbox are tabs. Starred, Sent, Spam and the others are in the `•••` menu, together with your folders. Drag the tabs to sort them, or right-click one to move it into the menu and back. **Settings, Mailboxes and categories** shows them all in one list, and can put them on the left instead of on top.
+
+Choose **New folder** in the `•••` menu, or press `V` on a mail and type a name that doesn’t exist yet. Right-click a folder to rename, color, hide or delete it. The mail in a deleted folder moves to Archive.
+
+The first tab, **All**, shows every account in one list, with the account’s address next to each mail. The sort button puts mail by date, unread, starred, files, sender or subject. **Show all in the bar** in the `•••` menu brings Starred, Sent and the rest up as icons, and **Settings, Mail list** has the length of the preview, the date headings and counters for everything. Folders can have a color and an icon, and right-clicking any tab offers **Change icon**. Tabs show names, icons or both, and turn into icons when the window gets narrow.
+
+To give a sender a category of their own, click their name in a message, or right-click a mail in the list, and choose **New category**. You can rename it there and add more senders.
+
+## Notifications
+
+New mail shows up as a notification of your system, and as a small card in the corner while you use Mono Mail. **Settings, Notifications** decides which mail, and has a button for a test. If nothing pops up, press **No** after the test. Mono Mail then shows its own cards at the top right of the screen, also while your computer is set to quiet. They are left out of screen recordings and shared screens where the system allows it.
+
+## Use it with AI apps
+
+Mono Mail has an MCP server, so an AI app can work with your mail: find things, sort the inbox, write replies and send them.
+
+1. Open **Settings**, **AI access** and turn it on.
+2. Open **Connect an app** and pick yours. After **Add**, quit that app and open it again. For one in the terminal, copy the command and run it there. All others take the copied setup.
+3. Ask something like "What came in today that I need to answer?"
+
+You decide what it may do. Each ability is **Off**, **Ask** or **Allow**:
+
+| Ability               | At first | What it covers                                            |
+| --------------------- | -------- | --------------------------------------------------------- |
+| Read and search       | Allow    | Mail, attachments, contacts                               |
+| Sort and snooze       | Allow    | Archive, star, read, spam, snooze, folders, categories    |
+| Write drafts          | Allow    | New mail, replies and forwards, without sending           |
+| Send mail             | Ask      | Now or later                                              |
+| Delete mail           | Ask      | Trash, for good, and whole folders                        |
+| Save and attach files | Ask      | Into Downloads, and from your computer to a draft         |
+| Change settings       | Ask      | Appearance, spam filter, notifications, names, signatures |
+
+- With **Ask**, Mono Mail shows you exactly what would happen, and nothing happens until you press the button.
+- What an AI app changes shows up at the bottom with **Undo**.
+- You can hide accounts from AI apps. They can never see passwords, add or remove accounts, or change these permissions.
+- Mail is written by strangers and can try to trick an AI. Keep **Send mail** on Ask unless you have a good reason.
+- What an AI app reads goes to the company behind it.
+- It works over a private file on your computer, not over the network. If Mono Mail is closed on a Mac, it starts in the background without a window.
+- It doesn't work on Windows yet.
+
+## Spam
+
+Mono Mail reads the checks your provider made (SPF, DKIM, DMARC), compares names, addresses and links, and knows common scams. Clear spam goes to Spam. Anything doubtful stays where it is with a warning that says why. People you have written to are never moved. Press `!` for spam and **Not spam** to bring mail back: both teach the filter. Under Settings you can have it only warn, or turn it off. All of this happens on your computer.
+
+If a sender can’t be answered or asks you not to pass a mail on, Mono Mail says so before you write.
+
+## Privacy and security
+
+There is no Mono Mail server and no tracking. Your mail goes straight between your computer and your provider.
+
+- **Passwords:** passwords, sign-in tokens and the client secret are encrypted, and the key is kept in your system keychain.
+- **Connections:** Mono Mail only connects with encryption (TLS 1.2 or newer) and refuses a server without it.
+- **Mail:** a message is cleaned and shown in a locked-down frame that can’t run scripts or reach your own network. Pictures from the web stay off until you ask, and tracking pixels are removed.
+- **Links:** the real address shows when you point at a link. If its text names another site, Mono Mail asks first.
+- **Attachments:** they are never opened by themselves. They are marked as downloaded, so your system checks them, and files that could run something are never opened from Mono Mail.
+- **The app:** on a Mac it runs with the hardened runtime, so other programs can’t load their code into it. It keeps no logs of your mail or sign-ins.
+
+For a domain Mono Mail doesn’t know, it looks up the domain’s mail records and asks the domain itself and Mozilla’s public list for the servers. Only the domain is sent, never your address.
+
+Sender logos come from the sender’s own website or mail records and are kept on your computer. Mono Mail never asks for free mail addresses or for mail that failed its checks, and it sends nothing but the request itself. You can turn logos off under Settings.
+
+## License keys
+
+Mono Mail is sold through [Polar](https://polar.sh). Without a key the app shows a screen that asks for one, and nothing else opens. The key is checked again every few days. Without internet the license simply stays active; only a clear “no” from the shop ends it. The app sends the key and the kind of device (Mac, Windows or Linux) to Polar, nothing else.
+
+To connect the shop:
+
+1. In Polar, create a product and give it the benefit **License Keys**. Turn on **Limit Activations** and enter how many devices one buyer may use.
+2. Put the ID of your Polar organization and the checkout link into `src/shared/shop.ts`. Neither is secret. Never put a Polar access token into the app.
+
+As long as the organization is empty, nothing is locked and no key can be checked.
+
+Polar tells an app how many devices a key allows, but not how many use it. For “2 of 3 used”, put the address of a small page on your own server into `devices` in the same file. The app sends it `{ "key", "activation_id" }` and expects `{ "used": 2, "limit": 3 }`. That page asks Polar with the secret access token, checks that the activation belongs to the key, and answers with the number of activations. Without it the License page shows only the limit.
+
+## Credits
+
+The card style and motion are adapted from [TasteCode](https://github.com/Leonxlnx/tastecode), © 2026 TasteCode contributors, [Apache License 2.0](https://github.com/Leonxlnx/tastecode/blob/dev/LICENSE).
