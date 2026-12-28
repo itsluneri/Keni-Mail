@@ -17,22 +17,24 @@ import {
 } from './boxes.ts'
 import { count } from './format.ts'
 import { Icon } from './icons.tsx'
-import { Fold, Glide, Roll, Trail } from './motion.tsx'
+import { Fold, Glide, Roll, Trail, Unfold, useShift } from './motion.tsx'
 import { reach } from './Search.tsx'
 import { useSort } from './sort.ts'
 import {
   get,
   goView,
+  intoPanel,
   openPanel,
   sameView,
   saveSettings,
   set,
   useAccount,
   useApp,
+  type Panel,
   type Spot,
 } from './store.ts'
 import { tip } from './Tip.tsx'
-import { IconButton, Menu, type MenuItem } from './ui.tsx'
+import { IconButton, Menu, MenuPart, type MenuItem } from './ui.tsx'
 
 function useNumbers() {
   const counts = useApp((s) => s.counts)
@@ -46,9 +48,7 @@ const swap = () => {
   void saveSettings({ layout: side ? 'top' : 'side' })
 }
 
-type OnEdit = (at: Spot, key: string, from: HTMLElement | null, back: () => void) => void
-
-function useMore(out: Box[], button: HTMLElement | null, onEdit: OnEdit, back: () => void) {
+function useMore(out: Box[], onEdit: (at: Spot, key: string) => void) {
   const side = useApp((s) => s.settings?.layout === 'side')
   const view = useApp((s) => s.view)
   const totals = useNumbers()
@@ -56,7 +56,7 @@ function useMore(out: Box[], button: HTMLElement | null, onEdit: OnEdit, back: (
     label: box.label,
     icon: box.icon,
     ...(box.color ? { color: box.color } : {}),
-    edit: (at) => onEdit(at, box.key, button, back),
+    edit: (at) => onEdit(at, box.key),
     current: sameView(box.view, view),
     ...(totals[box.key] ? { hint: count(totals[box.key] ?? 0) } : {}),
     run: () => goView(box.view),
@@ -74,14 +74,16 @@ function useMore(out: Box[], button: HTMLElement | null, onEdit: OnEdit, back: (
       ? []
       : [
           {
-            label: 'New folder…',
+            label: 'New folder',
             icon: 'folder' as const,
-            run: () => openPanel('folder', button, back),
+            into: true,
+            run: () => intoPanel('folder'),
           },
           {
-            label: 'New category…',
+            label: 'New category',
             icon: 'tag' as const,
-            run: () => openPanel('own', button, back),
+            into: true,
+            run: () => intoPanel('own'),
           },
         ]),
     ...(side
@@ -93,19 +95,15 @@ function useMore(out: Box[], button: HTMLElement | null, onEdit: OnEdit, back: (
             run: () => raise(!up),
           },
         ]),
-    { label: 'Sort and hide…', icon: 'sort', run: () => openPanel('boxes', button, back) },
+    { label: 'Sort and hide', icon: 'sort', into: true, run: () => intoPanel('boxes') },
     { label: side ? 'Show on top' : 'Show on the left', icon: 'sidebar', run: swap },
   ]
-  return rest.length ? [...rest, 'line' as const, ...tools] : tools
+  return [rest, tools].filter((one) => one.length)
 }
 
-function useBoxMenu() {
-  const [menu, setMenu] = useState<{
-    at: Spot
-    key: string
-    from: HTMLElement | null
-    back?: () => void
-  } | null>(null)
+/** The menu of one mailbox. `inside` means it opens over the ••• menu. */
+function useBoxMenu(inside = false) {
+  const [menu, setMenu] = useState<{ at: Spot; key: string; from: HTMLElement | null } | null>(null)
   const side = useApp((s) => s.settings?.layout === 'side')
   const settings = useApp((s) => s.settings)
   const account = useAccount()
@@ -113,8 +111,9 @@ function useBoxMenu() {
     event.preventDefault()
     setMenu({ at: { x: event.clientX, y: event.clientY }, key, from: event.currentTarget })
   }
-  const openAt: OnEdit = (at, key, from, back) => setMenu({ at, key, from, back })
-  const back = menu ? (menu.back ?? (() => setMenu(menu))) : undefined
+  const openAt = (at: Spot, key: string) => setMenu({ at, key, from: null })
+  const go = (panel: Panel) =>
+    inside ? intoPanel(panel) : openPanel(panel, menu?.from, () => setMenu(menu))
   const folder =
     menu && account?.folders.find((one) => folderKey(account.id, one.path) === menu.key)
   const step = (key: string, by: -1 | 1) => {
@@ -139,7 +138,7 @@ function useBoxMenu() {
   const node = menu && (
     <Menu
       anchor={menu.at}
-      over={!!menu.back}
+      over={inside}
       onClose={() => setMenu(null)}
       items={[
         ...(side || inBar
@@ -179,7 +178,7 @@ function useBoxMenu() {
               {
                 label: 'Change icon…',
                 icon: 'palette' as const,
-                run: () => openPanel(`icon:${menu.key}`, menu.from, back),
+                run: () => go(`icon:${menu.key}`),
               },
             ]),
         ...(side || !inBar
@@ -203,7 +202,7 @@ function useBoxMenu() {
               {
                 label: 'Edit folder…',
                 icon: 'pencil' as const,
-                run: () => openPanel(`folder:${folder.id}`, menu.from, back),
+                run: () => go(`folder:${folder.id}`),
               },
             ]
           : []),
@@ -212,14 +211,14 @@ function useBoxMenu() {
               {
                 label: 'Edit category…',
                 icon: 'pencil' as const,
-                run: () => openPanel(menu.key as Own, menu.from, back),
+                run: () => go(menu.key as Own),
               },
             ]
           : []),
         {
           label: 'Sort and hide…',
           icon: 'sort',
-          run: () => openPanel(folder ? 'folders' : 'boxes', menu.from, back),
+          run: () => go(folder ? 'folders' : 'boxes'),
         },
       ]}
     />
@@ -227,24 +226,36 @@ function useBoxMenu() {
   return { open, openAt, node }
 }
 
-function More({ out, onEdit }: { out: Box[]; onEdit: OnEdit }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  const items = useMore(out, anchor, onEdit, () => setAnchor(anchor))
-  const busy = useApp((s) => s.panel !== null)
+let listed: Box[] = []
+
+function More({ out }: { out: Box[] }) {
+  listed = out
+  const open = useApp((s) => s.panel !== null && s.spot?.first === 'more')
   return (
-    <>
-      <IconButton
-        icon="more"
-        label="More mailboxes"
-        className="icon-button box-more"
-        aria-expanded={!!anchor}
-        onClick={(event) => {
-          if (get().panel !== null) set({ panel: null })
-          setAnchor(anchor ? null : event.currentTarget)
-        }}
-      />
-      {anchor && !busy && <Menu anchor={anchor} onClose={() => setAnchor(null)} items={items} />}
-    </>
+    <IconButton
+      icon="more"
+      label="More mailboxes"
+      className="icon-button box-more"
+      aria-expanded={open}
+      data-toggles
+      onClick={(event) =>
+        get().panel === null ? openPanel('more', event.currentTarget) : set({ panel: null })
+      }
+    />
+  )
+}
+
+/** The first page of the ••• menu. Its other pages are the ones from the settings. */
+export function MoreList() {
+  const menu = useBoxMenu(true)
+  const parts = useMore(listed, menu.openAt)
+  return (
+    <div className="more-list">
+      {parts.map((items, index) => (
+        <MenuPart key={index} items={items} onClose={() => set({ panel: null })} />
+      ))}
+      {menu.node}
+    </div>
   )
 }
 
@@ -282,7 +293,12 @@ function Tab({
   )
 }
 
-const ICONS = 28 * 5 + 4 * 4 + 12
+const SIDES = 16 + 12
+const ICON = 32
+
+/** The buttons on the right, one more with AI on. */
+const icons = (bar: Element) =>
+  bar.querySelectorAll('.bar-right > :not([data-leaving])').length || 5
 const SMALL = 32
 const LINE = 19
 const GAP = 4
@@ -329,11 +345,13 @@ export function BoxTabs() {
           icon: 'folder',
         })
   const extra = here >= keep ? (bar[here] ?? null) : other
+  useShift(nav, [...tabs.map((one) => one.key), extra ? '+' : ''].join())
 
   const clear = () => {
     const it = nav.current
     if (!it?.parentElement) return
-    const room = searching ? it.parentElement.clientWidth - 128 - reach() - 12 : Infinity
+    const bar = it.parentElement
+    const room = searching ? bar.clientWidth - SIDES - ICON * (icons(bar) - 1) - reach() : Infinity
     const out = (one: Element | null) =>
       one instanceof HTMLElement && one.offsetLeft + one.offsetWidth > room
     for (const one of it.children)
@@ -359,7 +377,7 @@ export function BoxTabs() {
         const extra = numbered[index] ?? 0
         return box && isBare(box, some) && index !== here ? 34 + (extra ? extra + 6 : 0) : one
       })
-    const room = box.clientWidth - 12 - ICONS - SMALL
+    const room = box.clientWidth - SIDES - ICON * icons(box) + GAP - SMALL
     const plan = (mine: number[]) => {
       const beside = (width: number) => fits(room - width - GAP - LINE, mine)
       const all = other ? beside(widths.at(-1) ?? 0) : fits(room, mine)
@@ -408,7 +426,7 @@ export function BoxTabs() {
             />
           </>
         )}
-        <More out={rest} onEdit={menu.openAt} />
+        <More out={rest} />
       </nav>
       <div ref={ruler} className="tabs ruler" aria-hidden inert>
         {[...bar, ...(other ? [other] : [])].map((box) => {
@@ -453,6 +471,10 @@ export function BoxSide() {
     )
     return () => clearTimeout(timer)
   }, [folders.map((box) => box.key).join()])
+  const boxes = useRef<HTMLDivElement>(null)
+  const own = useRef<HTMLDivElement>(null)
+  useShift(boxes, shown.map((one) => one?.key ?? '|').join())
+  useShift(own, folders.map((one) => one.key).join(), get().accountId)
   const here = folders.filter((box) => !away && sameView(box.view, view))
   const unread = folders.reduce(
     (sum, box) => sum + (here.includes(box) ? 0 : (totals[box.key] ?? 0)),
@@ -484,7 +506,7 @@ export function BoxSide() {
   return (
     <nav className="side" aria-label="Mailboxes">
       <div className="side-scroll" ref={list}>
-        <div className="side-list" onPointerDown={sort}>
+        <div ref={boxes} className="side-list" onPointerDown={sort}>
           <Glide jump />
           <Trail />
           {shown.map((box) =>
@@ -516,22 +538,22 @@ export function BoxSide() {
               />
             </header>
             <Fold open={open}>
-              <div className="side-list" onPointerDown={sort}>
+              <div ref={own} className="side-list" onPointerDown={sort}>
                 <Glide jump />
                 <Trail />
                 {folders.map(row)}
               </div>
             </Fold>
-            {!open && here.length > 0 && (
+            <Unfold open={!open && here.length > 0}>
               <div className="side-list">
                 <Glide jump />
                 {here.map(row)}
               </div>
-            )}
+            </Unfold>
           </>
         )}
       </div>
-      <More out={hidden} onEdit={menu.openAt} />
+      <More out={hidden} />
       {menu.node}
     </nav>
   )

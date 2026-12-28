@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const dark = matchMedia('(prefers-color-scheme: dark)')
@@ -54,6 +62,96 @@ export function useLeave(
       })
     }
   }, [box])
+}
+
+type Part = { node: HTMLElement; at: DOMRect }
+
+/** The parts of a list: everything named with data-shift, or else its children. */
+function partsOf(box: HTMLElement) {
+  const named = [...box.querySelectorAll<HTMLElement>('[data-shift]')]
+  const all = named.length ? named : ([...box.children] as HTMLElement[])
+  return new Map<unknown, Part>(
+    all
+      .filter((node) => node.dataset['leaving'] === undefined)
+      .map((node) => [node.dataset['shift'] ?? node, { node, at: node.getBoundingClientRect() }]),
+  )
+}
+
+/**
+ * When a part of a list goes, it fades out where it was and the others glide to their new place.
+ * `now` names the parts. A new `page` means another list, so nothing glides.
+ */
+export function useShift(box: RefObject<HTMLElement | null>, now: string, page: unknown = '') {
+  const last = useRef({ now, page })
+  const before = useRef<Map<unknown, Part> | null>(null)
+  if (last.current.now !== now) {
+    const it = box.current
+    const sorting = it?.matches('[data-sorting]') || it?.querySelector('[data-sorting]')
+    before.current = it && !sorting && last.current.page === page && !still() ? partsOf(it) : null
+  }
+  last.current = { now, page }
+
+  useLayoutEffect(() => {
+    const it = box.current
+    const was = before.current
+    before.current = null
+    if (!it || !was) return
+    for (const one of it.getAnimations({ subtree: true })) if (one.id === 'shift') one.cancel()
+    const parts = partsOf(it)
+    for (const [key, { node, at }] of parts) {
+      const from = was.get(key)?.at
+      if (!from) {
+        if (!node.getAnimations().length)
+          node.animate([{ opacity: 0 }, {}], { duration: 220, easing: 'ease-out' })
+        continue
+      }
+      const x = from.left - at.left
+      const y = from.top - at.top
+      if (!x && !y) continue
+      const glide = node.animate(
+        [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }],
+        { duration: 280, easing: GLIDE },
+      )
+      glide.id = 'shift'
+    }
+    const { left, top } = it.getBoundingClientRect()
+    for (const [key, { node, at }] of was) {
+      if (parts.has(key) || !at.width) continue
+      const copy = picture(node)
+      copy.dataset['leaving'] = ''
+      for (const one of [copy, ...copy.querySelectorAll<HTMLElement>('[data-key], [data-shift]')]) {
+        delete one.dataset['key']
+        delete one.dataset['shift']
+      }
+      Object.assign(copy.style, {
+        position: 'absolute',
+        left: `${at.left - left - it.clientLeft + it.scrollLeft}px`,
+        top: `${at.top - top - it.clientTop + it.scrollTop}px`,
+        width: `${at.width}px`,
+        height: `${at.height}px`,
+        margin: '0',
+        animation: 'none',
+      })
+      it.append(copy)
+      const leaving = copy.animate({ opacity: [1, 0] }, { duration: 160, easing: 'ease-out' })
+      leaving.onfinish = leaving.oncancel = () => copy.remove()
+    }
+  }, [now])
+}
+
+export function Shift({
+  as: Tag = 'div',
+  now,
+  page,
+  ...rest
+}: {
+  as?: 'div' | 'span' | 'header' | 'nav'
+  now: string
+  page?: unknown
+} & HTMLAttributes<HTMLElement>) {
+  const box = useRef<HTMLDivElement>(null)
+  useShift(box, now, page)
+  return <Tag ref={box} {...rest} />
 }
 
 type Left = { copy: HTMLElement; from: string; height: number; scrolled: number; depth: number }
@@ -217,7 +315,7 @@ export function useTurned(value: unknown) {
   return turned.current || undefined
 }
 
-const TRAILED = '.menu-item, .menu-line, .side-row, button.setting'
+const TRAILED = '.menu-item, .menu-line, .side-row, .beside-row, button.setting'
 
 export function Glide({ jump }: { jump?: boolean }) {
   const box = useRef<HTMLElement>(null)
@@ -315,29 +413,50 @@ export function Fold({ open, children }: { open: boolean; children: ReactNode })
   )
 }
 
-export function Unfold({ open = true, children }: { open?: boolean; children: ReactNode }) {
+/** Folds its content open and shut, down or to the side. What is there from the start just stands. */
+export function Unfold({
+  open,
+  side,
+  children,
+}: {
+  open: boolean
+  side?: boolean
+  children: ReactNode
+}) {
   const box = useRef<HTMLDivElement>(null)
   const last = useRef(children)
+  const was = useRef(open)
+  const half = useRef<Keyframe | null>(null)
   const [there, setThere] = useState(open)
   if (open) last.current = children
   if (open && !there) setThere(true)
   useLayoutEffect(() => {
     const it = box.current
-    if (!it) return
+    if (!it || was.current === open) return
+    was.current = open
+    const from = half.current
+    half.current = null
     if (still()) return open ? undefined : setThere(false)
-    const small = { height: '0px', opacity: 0, overflow: 'clip' }
-    const full = { height: 'auto', opacity: 1, overflow: 'clip' }
-    const run = it.animate(open ? [small, full] : [full, small], {
-      duration: open ? 280 : 340,
+    const size = side ? 'width' : 'height'
+    const small = { [size]: '0px', opacity: 0, overflow: 'clip' }
+    const full = { [size]: 'auto', opacity: 1, overflow: 'clip' }
+    const run = it.animate([from ?? (open ? small : full), open ? full : small], {
+      duration: 280,
       easing: open ? GLIDE : 'cubic-bezier(0.4, 0, 0.2, 1)',
       fill: open ? 'none' : 'forwards',
     })
+    run.id = 'unfold'
     if (!open) run.onfinish = () => setThere(false)
-    return () => run.cancel()
+    return () => {
+      const { width, height, opacity } = getComputedStyle(it)
+      if (run.playState === 'running')
+        half.current = { [size]: side ? width : height, opacity, overflow: 'clip' }
+      run.cancel()
+    }
   }, [open])
   if (!there) return null
   return (
-    <div ref={box} className="unfold" inert={!open}>
+    <div ref={box} className="unfold" data-side={side || undefined} inert={!open}>
       {last.current}
     </div>
   )
@@ -381,9 +500,26 @@ dark.addEventListener('change', () => {
   requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset['turn']))
 })
 
-export function Grow({ children }: { children: ReactNode }) {
+const FOLDING = /^(height|width)$/
+
+/** Something inside already animates its own height. */
+const folding = (node: HTMLElement) =>
+  node
+    .getAnimations({ subtree: true })
+    .some(
+      (one) =>
+        one.id === 'unfold' ||
+        (one instanceof CSSTransition &&
+          FOLDING.test(one.transitionProperty) &&
+          (one.effect as KeyframeEffect).target?.matches('.fold')),
+    )
+
+/** Follows the height of its content smoothly. With `when` off it only follows. */
+export function Grow({ when = true, children }: { when?: boolean; children: ReactNode }) {
   const outer = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
+  const on = useRef(when)
+  on.current = when
   useLayoutEffect(() => {
     const box = outer.current
     const node = inner.current
@@ -396,7 +532,7 @@ export function Grow({ children }: { children: ReactNode }) {
       const from = playing?.playState === 'running' ? box.offsetHeight : was
       was = now
       playing?.cancel()
-      if (still()) return
+      if (still() || !on.current || folding(node)) return
       playing = box.animate([{ height: `${from}px` }, { height: `${now}px` }], {
         duration: 260,
         easing: GLIDE,

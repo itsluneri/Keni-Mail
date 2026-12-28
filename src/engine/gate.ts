@@ -28,7 +28,7 @@ const MOST = 12
 
 const off = (ability: Ability) =>
   new Refused(
-    `The user has “${ABILITIES[ability]}” turned off for AI apps. Tell them. They can change it in Mono Mail under Settings, AI access.`,
+    `The user has “${ABILITIES[ability]}” turned off for AI. Tell them. They can change it in Mono Mail under Settings, AI.`,
   )
 
 export function createGate({

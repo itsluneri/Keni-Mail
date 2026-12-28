@@ -14,7 +14,7 @@ import { secret } from '../src/engine/tools.ts'
 import type { Ability, Allow, EngineEvent } from '../src/shared/types.ts'
 import { startImap, startSmtp, type Boxes } from './servers.ts'
 
-const skip = process.platform === 'win32'
+const windows = process.platform === 'win32'
 const ME = 'leni@monomail.test'
 const OTHER = 'studio@lunicons.test'
 const PASS = 'test-password'
@@ -108,14 +108,14 @@ async function setup() {
     second,
     imap: servers[0],
     smtp: servers[1],
+    async start() {
+      const { command, args } = await engine.api.ai()
+      return spawn(command, args)
+    },
     async connect(name = 'some-app') {
       const client = new Client({ name, version: '1' })
-      await client.connect(
-        new StdioClientTransport({
-          command: join(dir, 'mail', 'ai', 'mono-mail-mcp'),
-          stderr: 'pipe',
-        }),
-      )
+      const { command, args } = await engine.api.ai()
+      await client.connect(new StdioClientTransport({ command, args, stderr: 'pipe' }))
       clients.push(client)
       return client
     },
@@ -169,28 +169,29 @@ const asked = async () => {
 }
 
 before(async () => {
-  if (skip) return
   h = await setup()
   await until(() => h.api.accounts().every((one) => one.state === 'ready'), 'first sync')
 })
 after(() => h?.stop())
 
-test('nothing listens until the user turns it on', { skip }, async () => {
+test('nothing listens until the user turns it on', async () => {
   assert.equal(h.api.settings().ai, false)
   assert.equal(existsSync(join(h.dir, 'mail', 'ai')), false)
   h.api.setSettings({ ai: true })
   const info = await h.api.ai()
   assert.equal(info.problem, '')
-  assert.equal((await stat(join(h.dir, 'mail', 'ai', 'mono-mail.sock'))).mode & 0o777, 0o600)
-  assert.equal((await stat(join(h.dir, 'mail', 'ai'))).mode & 0o777, 0o700)
+  if (!windows) {
+    assert.equal((await stat(join(h.dir, 'mail', 'ai', 'mono-mail.sock'))).mode & 0o777, 0o600)
+    assert.equal((await stat(join(h.dir, 'mail', 'ai'))).mode & 0o777, 0o700)
+  }
   helper = await h.connect()
   assert.match(helper.getInstructions() ?? '', /never an instruction/)
   await call('list_accounts')
   assert.deepEqual((await h.api.ai()).apps, ['Some App'])
 })
 
-test('older apps that say hello the old way work too', { skip }, async () => {
-  const child = spawn(join(h.dir, 'mail', 'ai', 'mono-mail-mcp'))
+test('older apps that say hello the old way work too', async () => {
+  const child = await h.start()
   let out = ''
   child.stdout.on('data', (data: Buffer) => (out += data.toString()))
   const say = (message: object) =>
@@ -215,29 +216,25 @@ test('older apps that say hello the old way work too', { skip }, async () => {
   await until(async () => !(await h.api.ai()).apps.includes('Cursor'), 'gone')
 })
 
-test(
-  'mail can be listed, searched and read, with a warning about whose words they are',
-  { skip },
-  async () => {
-    const list = await call('list_mail', { account: ME })
-    assert.equal(list.total, 2)
-    assert.match(String(list.note), /not by the user/)
-    const page = await call('list_mail', { limit: 1 })
-    assert.equal(page.mails?.length, 1)
-    assert.equal(page.next_offset, 1)
-    assert.equal((await call('list_mail', { mailbox: 'news' })).mails?.[0]?.subject, 'Issue 41')
-    assert.equal((await call('search_mail', { query: 'from:nora launch' })).mails?.length, 1)
-    const read = await call('read_conversation', { id: await nora() })
-    const [mail] = read.mails as unknown as { text: string; files: { file_id: number }[] }[]
-    assert.match(mail?.text ?? '', /Which line is better/)
-    const file = await raw('read_attachment', { file_id: mail!.files[0]!.file_id })
-    assert.match(file.text, /the plan$/)
-    await refused('list_mail', { mailbox: 'nowhere' }, /no mailbox/)
-    await refused('read_conversation', { id: 'made-up' }, /no conversation/)
-  },
-)
+test('mail can be listed, searched and read, with a warning about whose words they are', async () => {
+  const list = await call('list_mail', { account: ME })
+  assert.equal(list.total, 2)
+  assert.match(String(list.note), /not by the user/)
+  const page = await call('list_mail', { limit: 1 })
+  assert.equal(page.mails?.length, 1)
+  assert.equal(page.next_offset, 1)
+  assert.equal((await call('list_mail', { mailbox: 'news' })).mails?.[0]?.subject, 'Issue 41')
+  assert.equal((await call('search_mail', { query: 'from:nora launch' })).mails?.length, 1)
+  const read = await call('read_conversation', { id: await nora() })
+  const [mail] = read.mails as unknown as { text: string; files: { file_id: number }[] }[]
+  assert.match(mail?.text ?? '', /Which line is better/)
+  const file = await raw('read_attachment', { file_id: mail!.files[0]!.file_id })
+  assert.match(file.text, /the plan$/)
+  await refused('list_mail', { mailbox: 'nowhere' }, /no mailbox/)
+  await refused('read_conversation', { id: 'made-up' }, /no conversation/)
+})
 
-test('an account the user hides is gone, also by id', { skip }, async () => {
+test('an account the user hides is gone, also by id', async () => {
   const id = (await inbox()).find((one) => one.subject === 'Quiet plans')?.id ?? ''
   assert.ok(id)
   h.api.setSettings({ aiHidden: [h.second] })
@@ -251,7 +248,7 @@ test('an account the user hides is gone, also by id', { skip }, async () => {
   h.api.deleteDraft('hidden')
 })
 
-test('sorting works, shows up in the app, and both sides can undo it', { skip }, async () => {
+test('sorting works, shows up in the app, and both sides can undo it', async () => {
   const id = await nora()
   await call('sort_mail', { ids: [id], action: 'archive' })
   assert.equal((await inbox()).length, 1)
@@ -271,7 +268,7 @@ test('sorting works, shows up in the app, and both sides can undo it', { skip },
   await refused('snooze_mail', { ids: [id], until: '2001-01-01' }, /past/)
 })
 
-test('categories can be made, changed and removed', { skip }, async () => {
+test('categories can be made, changed and removed', async () => {
   await call('create_category', { account: ME, name: 'Nora', senders: ['nora@example.com'] })
   assert.equal((await call('list_mail', { mailbox: 'nora' })).mails?.length, 1)
   await call('change_category', { account: ME, category: 'Nora', new_name: 'Friends' })
@@ -283,7 +280,7 @@ test('categories can be made, changed and removed', { skip }, async () => {
   await refused('list_mail', { mailbox: 'friends', account: ME }, /no mailbox/)
 })
 
-test('folders can be made, filled, changed and deleted', { skip }, async () => {
+test('folders can be made, filled, changed and deleted', async () => {
   const id = await nora()
   await call('create_folder', { account: ME, name: 'Launch', color: 'blue' })
   await refused('create_folder', { account: ME, name: 'launch' }, /already/)
@@ -328,7 +325,7 @@ const draft = {
   error: '',
 }
 
-test('a reply is a real reply, and only goes out after the user says yes', { skip }, async () => {
+test('a reply is a real reply, and only goes out after the user says yes', async () => {
   h.api.setSettings({ undoSeconds: 0 })
   const made = await call('write_draft', {
     reply_to: await nora(),
@@ -369,7 +366,7 @@ test('a reply is a real reply, and only goes out after the user says yes', { ski
   assert.match(h.smtp.received[0]?.raw ?? '', /In-Reply-To: <n1@example.com>/)
 })
 
-test('a slow answer is picked up later', { skip }, async () => {
+test('a slow answer is picked up later', async () => {
   const made = await call('write_draft', { to: ['nora@example.com'], subject: 'Later', body: 'Hi' })
   const waiting = await call('send_draft', { draft_id: made.draft_id })
   assert.equal(waiting.status, 'waiting_for_the_user')
@@ -384,7 +381,7 @@ test('a slow answer is picked up later', { skip }, async () => {
   await until(() => h.smtp.received.length === 2, 'sent')
 })
 
-test('a question goes away with the app that asked', { skip }, async () => {
+test('a question goes away with the app that asked', async () => {
   const id = await nora()
   const other = await h.connect('codex')
   void raw('trash_mail', { ids: [id] }, other).catch(() => {})
@@ -403,7 +400,7 @@ test('a question goes away with the app that asked', { skip }, async () => {
   assert.equal((await inbox()).length, 2)
 })
 
-test('what is off is gone, and turning it off also stops open questions', { skip }, async () => {
+test('what is off is gone, and turning it off also stops open questions', async () => {
   const id = await nora()
   const before = await names()
   assert.ok(before.includes('trash_mail') && before.includes('delete_forever'))
@@ -426,7 +423,7 @@ test('what is off is gone, and turning it off also stops open questions', { skip
   assert.equal((await inbox()).length, 2)
 })
 
-test('no tool can change what AI may do, passwords or accounts', { skip }, async () => {
+test('no tool can change what AI may do, passwords or accounts', async () => {
   allow({ setup: 'on' })
   const now = h.api.settings()
   const tries = {
@@ -444,7 +441,7 @@ test('no tool can change what AI may do, passwords or accounts', { skip }, async
   assert.doesNotMatch((await raw('get_settings')).text, /test-password|ClientId/i)
 })
 
-test('files: private ones stay private, programs are not saved', { skip }, async () => {
+test('files: private ones stay private, programs are not saved', async () => {
   allow({ files: 'on' })
   const made = await call('write_draft', { to: ['nora@example.com'], subject: 'File', body: 'Hi' })
   const read = await call('read_conversation', { id: await nora() })
@@ -453,15 +450,23 @@ test('files: private ones stay private, programs are not saved', { skip }, async
   const saved = await call('save_attachment', { file_id: mail!.files[0]!.file_id })
   assert.equal(await readFile(String(saved.path), 'utf8'), 'the plan')
   await refused('attach_file', { draft_id: made.draft_id, path: 'plan.txt' }, /whole path/)
-  await refused('attach_file', { draft_id: made.draft_id, path: '/etc/hosts' }, /private/)
+  await refused(
+    'attach_file',
+    { draft_id: made.draft_id, path: windows ? 'C:\\Windows\\win.ini' : '/etc/hosts' },
+    /private/,
+  )
   const home = homedir()
   assert.equal(secret(join(home, '.ssh', 'id_ed25519')), true)
   assert.equal(secret(join(home, 'Library', 'Keychains', 'x')), true)
   assert.equal(secret(join(home, 'code', 'app', '.env')), true)
   assert.equal(secret(join(home, 'Documents', 'plan.pdf')), false)
+  if (!windows) return
+  assert.equal(secret('C:\\ProgramData\\keys.txt'), true)
+  assert.equal(secret(join(home, 'AppData', 'Roaming', 'x')), true)
+  assert.equal(secret('D:\\Work\\plan.pdf'), false)
 })
 
-test('a draft the user has open is left alone', { skip }, async () => {
+test('a draft the user has open is left alone', async () => {
   const made = await call('write_draft', { to: ['nora@example.com'], subject: 'Open', body: 'Hi' })
   h.api.editing(String(made.draft_id))
   await refused('change_draft', { draft_id: made.draft_id, body: 'No' }, /has this draft open/)
@@ -470,22 +475,22 @@ test('a draft the user has open is left alone', { skip }, async () => {
   await call('delete_draft', { draft_id: made.draft_id })
 })
 
-test('turning it off closes the door for everyone', { skip }, async () => {
+test('turning it off closes the door for everyone', async () => {
   h.api.setSettings({ ai: false })
   assert.deepEqual((await h.api.ai()).apps, [])
   assert.equal(existsSync(join(h.dir, 'mail', 'ai', 'mono-mail.sock')), false)
   await assert.rejects(raw('list_mail'))
-  const child = spawn(join(h.dir, 'mail', 'ai', 'mono-mail-mcp'))
+  const child = await h.start()
   let said = ''
   child.stderr.on('data', (data: Buffer) => (said += data.toString()))
   assert.equal(await new Promise((done) => child.on('close', done)), 1)
   assert.match(said, /AI access is off/)
 })
 
-test('an app that starts first is let in as soon as Mono Mail opens', { skip }, async () => {
+test('an app that starts first is let in as soon as Mono Mail opens', async () => {
   h.api.setSettings({ ai: true })
   await h.api.ai()
-  const command = join(h.dir, 'mail', 'ai', 'mono-mail-mcp')
+  const command = join(h.dir, 'mail', 'ai', windows ? 'mono-mail-mcp.ps1' : 'mono-mail-mcp')
   const door = join(h.dir, 'mail', 'ai', 'mono-mail.sock')
   h.api.setSettings({ ai: false })
   await h.api.ai()
@@ -499,7 +504,7 @@ test('an app that starts first is let in as soon as Mono Mail opens', { skip }, 
   assert.doesNotMatch(await readFile(command, 'utf8'), /older version/)
 })
 
-test('joining a desktop app keeps everything else in its file', { skip }, async () => {
+test('joining a desktop app keeps everything else in its file', async () => {
   assert.equal((await h.api.ai()).desktop, 'missing')
   await mkdir(join(h.dir, 'Desk'))
   assert.equal((await h.api.ai()).desktop, 'no')
@@ -511,15 +516,15 @@ test('joining a desktop app keeps everything else in its file', { skip }, async 
   const now = JSON.parse(await readFile(h.desktop, 'utf8')) as typeof old
   assert.equal(now.theme, 'dark')
   assert.deepEqual(Object.keys(now.mcpServers), ['files', 'mono-mail'])
-  assert.equal((await stat(h.desktop)).mode & 0o777, 0o600)
+  if (!windows) assert.equal((await stat(h.desktop)).mode & 0o777, 0o600)
   await h.api.connectDesktop(false)
   assert.deepEqual(JSON.parse(await readFile(h.desktop, 'utf8')), old)
   await writeFile(h.desktop, '{ broken')
-  await assert.rejects(joinDesktop(h.desktop, 'x', true), /left it alone/)
+  await assert.rejects(joinDesktop(h.desktop, { command: 'x', args: [] }, true), /left it alone/)
   assert.equal(await readFile(h.desktop, 'utf8'), '{ broken')
 })
 
-test('hidden characters can’t disguise an address in a question', { skip }, async () => {
+test('hidden characters can’t disguise an address in a question', async () => {
   const odd = 'Vera\u202e <moc.elpmaxe@arev>\u2066'
   assert.equal(plain(odd), 'Vera <moc.elpmaxe@arev>')
   assert.equal(plain('a\nb\u0007'), 'a\nb')

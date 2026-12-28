@@ -45,7 +45,7 @@ export function Original({ draft, start }: { draft: Draft; start: boolean }) {
         {original && <time>{long(original.date)}</time>}
         <Icon name="chevron-down" size={14} />
       </button>
-      {open && (start ? body : <Unfold>{body}</Unfold>)}
+      <Unfold open={open}>{body}</Unfold>
     </section>
   )
 }

@@ -10,6 +10,7 @@ import type {
   Draft,
   Folder,
   Group,
+  Label,
   ListTarget,
   Message,
   ProviderId,
@@ -19,6 +20,7 @@ import type {
   Sort,
   Sorted,
   Subscription,
+  Task,
   Thread,
   ThreadPage,
   ThreadRow,
@@ -26,9 +28,10 @@ import type {
   Verdict,
   View,
 } from '../shared/types.ts'
-import { FREE, hostOf, siteOf } from '../shared/domain.ts'
+import { FREE, hostOf, isRole, isSilent, siteOf } from '../shared/domain.ts'
 import { honest } from '../shared/files.ts'
 import { folderKey, isIcon } from '../shared/folders.ts'
+import { answers, asked, kindOf, matches, nudge, wants, type Parcel } from '../shared/sense.ts'
 import { sortMail, type Structure } from './parse.ts'
 import { borrows, isBrand, verified, type Case, type Count, type Head } from './spam.ts'
 import { preview } from './text.ts'
@@ -130,6 +133,27 @@ CREATE TABLE IF NOT EXISTS remote (
   key TEXT NOT NULL, parent TEXT NOT NULL DEFAULT '', sig TEXT NOT NULL DEFAULT '',
   UNIQUE (account_id, key)
 );
+CREATE TABLE IF NOT EXISTS labels (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL DEFAULT '', name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT '', about TEXT NOT NULL DEFAULT '', used INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS learned (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  address TEXT NOT NULL, was INTEGER NOT NULL, label INTEGER NOT NULL,
+  PRIMARY KEY (account_id, address, was)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS todo (
+  thread_id TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  done INTEGER NOT NULL DEFAULT 0, wait INTEGER NOT NULL DEFAULT 0, wait_from INTEGER NOT NULL DEFAULT 0,
+  judged INTEGER NOT NULL DEFAULT 0, level INTEGER NOT NULL DEFAULT 0, why TEXT NOT NULL DEFAULT '',
+  nudged INTEGER NOT NULL DEFAULT 0, nudge TEXT NOT NULL DEFAULT ''
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS parcels (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  key TEXT NOT NULL, message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  state TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (account_id, key, message_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS messages_recent ON messages (account_id, date);
 CREATE TABLE IF NOT EXISTS spent (kind TEXT PRIMARY KEY, id INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TRIGGER IF NOT EXISTS messages_spent AFTER DELETE ON messages BEGIN
   INSERT INTO spent VALUES ('messages', OLD.id)
@@ -152,11 +176,32 @@ const COLUMNS = [
   ['messages', 'learned', 'INTEGER NOT NULL DEFAULT 0'],
   ['messages', 'tries', 'INTEGER NOT NULL DEFAULT 0'],
   ['messages', 'sorted', `TEXT NOT NULL DEFAULT ''`],
+  ['messages', 'asks', 'INTEGER NOT NULL DEFAULT 0'],
+  ['messages', 'label', 'INTEGER NOT NULL DEFAULT 0'],
+  ['messages', 'labeled', 'INTEGER NOT NULL DEFAULT 0'],
   ['senders', 'trust', 'INTEGER NOT NULL DEFAULT 0'],
   ['senders', 'left_at', 'INTEGER NOT NULL DEFAULT 0'],
   ['folders', 'color', `TEXT NOT NULL DEFAULT ''`],
   ['folders', 'icon', `TEXT NOT NULL DEFAULT ''`],
 ] as const
+
+const LABELS: [string, string, Color][] = [
+  ['delivery', 'Delivery', 'orange'],
+  ['order', 'Order', 'yellow'],
+  ['bill', 'Bill', 'green'],
+  ['travel', 'Travel', 'blue'],
+  ['meeting', 'Meeting', 'purple'],
+  ['sign-in', 'Sign-in', 'teal'],
+]
+
+const DAY = 86_400_000
+/** How far back open conversations are looked for. */
+const REACH = 30 * DAY
+const BY_RULE = 1
+const BY_HAND = 2
+const BY_AI = 3
+
+type Open = Task & { id: number; threadId: string; accountId: number }
 
 const NOW = `CAST(unixepoch('subsec') * 1000 AS INTEGER)`
 
@@ -247,6 +292,7 @@ const DEFAULTS: Settings = {
   logos: true,
   layout: 'top',
   foldersOpen: false,
+  beside: 'hover',
   account: -1,
   sort: 'newest',
   preview: 'short',
@@ -264,6 +310,8 @@ const DEFAULTS: Settings = {
   googleClientId: '',
   googleClientSecret: '',
   microsoftClientId: '',
+  followDays: 3,
+  parcels: true,
   ai: false,
   aiMay: {
     read: 'on',
@@ -275,6 +323,9 @@ const DEFAULTS: Settings = {
     setup: 'ask',
   },
   aiHidden: [],
+  aiModel: '',
+  aiAhead: true,
+  aiSide: true,
 }
 
 type Row = Record<string, string | number | null>
@@ -291,6 +342,16 @@ export class Store {
       if (!there.some((one) => one.name === column))
         this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
     }
+    this.#db.exec('CREATE INDEX IF NOT EXISTS messages_label ON messages (label) WHERE label > 0')
+    for (const [kind, name, color] of LABELS)
+      this.#run(
+        `INSERT INTO labels (kind, name, color) SELECT ?, ?, ?
+         WHERE NOT EXISTS (SELECT 1 FROM labels WHERE kind = ?)`,
+        kind,
+        name,
+        color,
+        kind,
+      )
   }
 
   close() {
@@ -634,6 +695,7 @@ export class Store {
       this.#run('UPDATE messages SET thread_id = ? WHERE thread_id = ?', first, other)
       this.#run('UPDATE thread_refs SET thread_id = ? WHERE thread_id = ?', first, other)
       this.#run('UPDATE OR REPLACE snoozes SET thread_id = ? WHERE thread_id = ?', first, other)
+      this.#run('UPDATE OR REPLACE todo SET thread_id = ? WHERE thread_id = ?', first, other)
     }
     for (const key of keys)
       this.#run('INSERT OR IGNORE INTO thread_refs VALUES (?, ?, ?)', accountId, key, first)
@@ -1402,6 +1464,18 @@ export class Store {
         }
       case 'lists':
         return null
+      case 'needs': {
+        const ids = this.open(accountId).flatMap((one) => (one.kind === 'wait' ? [] : [one.id]))
+        return ids.length
+          ? { where: 'm.id IN (SELECT value FROM json_each(?))', args: [JSON.stringify(ids)] }
+          : null
+      }
+      case 'label':
+        return {
+          where: `${mine} AND m.label = ? AND m.folder_id IS NOT NULL AND m.folder_id NOT IN
+            (SELECT id FROM folders WHERE role IN ('trash', 'junk'))`,
+          args: [accountId, view.id],
+        }
       case 'search':
         return this.#searchScope(accountId, view.query)
     }
@@ -1468,6 +1542,8 @@ export class Store {
         m.from_name, m.from_addr, m.to_json, m.subject, m.snippet, m.mine, m.head, m.verdict,
         m.unsubscribe <> '' AS list,
         c.sent AS known, c.received,
+        COALESCE((SELECT x.label FROM messages x WHERE x.thread_id = p.thread_id AND x.label > 0
+         ORDER BY x.date DESC LIMIT 1), 0) AS label,
         (SELECT COUNT(DISTINCT CASE WHEN x.message_id = '' THEN x.id ELSE x.message_id END)
          FROM messages x LEFT JOIN folders f ON f.id = x.folder_id
          WHERE x.thread_id = p.thread_id AND x.folder_id IS NOT NULL
@@ -1482,10 +1558,15 @@ export class Store {
     )
     const total = Number(rows[0]?.total ?? 0)
     const now = Date.now()
-    return {
+    const labels = new Set(this.labels().flatMap((one) => (one.on ? [one.id] : [])))
+    const tasks = new Map(
+      view.kind === 'needs' ? this.open(accountId).map((one) => [one.threadId, one]) : [],
+    )
+    const page = {
       total,
       more: total > rows.length,
       rows: rows.map((row): ThreadRow => {
+        const task = tasks.get(String(row.thread_id))
         const to = row.mine ? (JSON.parse(String(row.to_json)) as Address[]) : []
         const names = to.map((one) => one.name || one.address).join(', ')
         return {
@@ -1507,9 +1588,18 @@ export class Store {
           verdict: (row.verdict || 'ok') as Verdict,
           mine: !!row.mine,
           list: !!row.list && !row.mine,
+          label: labels.has(Number(row.label)) ? Number(row.label) : 0,
+          task: task ? this.#told(task) : null,
         }
       }),
     }
+    if (view.kind === 'needs')
+      page.rows.sort(
+        (a, b) =>
+          Number(b.task?.high) - Number(a.task?.high) ||
+          (b.task?.until || b.date) - (a.task?.until || a.date),
+      )
+    return page
   }
 
   counts(accountId: number): Counts {
@@ -1562,6 +1652,7 @@ export class Store {
       accountId,
     ))
       out.unread[folderKey(accountId, row.path)] = row.n
+    out.unread['needs'] = this.open(accountId).filter((one) => one.kind !== 'wait').length
     const inbox = this.role(accountId, 'inbox')
     if (!inbox) return out
     for (const row of this.#all<{ category: Category; n: number; fresh: number }>(
@@ -1654,6 +1745,8 @@ export class Store {
       folder: Number(live.findLast((row) => !row.role)?.folder_id ?? 0),
       snoozed: until?.until ?? 0,
       category: (inbox.at(-1) ?? last).category as Category,
+      label: this.#labelOf(list),
+      ...this.#taskIn(accountId, threadId, list),
       messages: list.map((row): Message => ({
         id: Number(row.id),
         messageId: String(row.message_id),
@@ -1849,12 +1942,16 @@ export class Store {
     const accounts = new Set<number>()
     this.transaction(() => {
       for (const one of token) {
-        const row = this.#get<{ account_id: number }>(
-          'SELECT account_id FROM messages WHERE id = ?',
+        const row = this.#get<{ account_id: number; thread_id: string }>(
+          'SELECT account_id, thread_id FROM messages WHERE id = ?',
           one.id,
         )
         if (!row) continue
         accounts.add(row.account_id)
+        if (one.done !== undefined) {
+          this.#run('UPDATE todo SET done = ? WHERE thread_id = ?', one.done, row.thread_id)
+          continue
+        }
         this.#run(
           'UPDATE messages SET folder_id = ?, seen = ?, starred = ? WHERE id = ?',
           one.folder,
@@ -1913,6 +2010,435 @@ export class Store {
       threadId,
       Date.now(),
     )
+  }
+
+  /** Finds what a mail wants and what it is about. */
+  sense(id: number, again = false) {
+    const row = this.#get<Record<string, string | number | null>>(
+      `SELECT m.account_id, m.subject, m.from_addr, m.from_name, m.mine, m.sorted, m.category,
+        m.unsubscribe, m.asks, m.label, m.labeled, m.loaded, b.text,
+        (SELECT json_group_array(a.name) FROM attachments a WHERE a.message_id = m.id) AS files
+       FROM messages m LEFT JOIN bodies b ON b.message_id = m.id WHERE m.id = ?`,
+      id,
+    )
+    if (!row?.loaded || (row.asks && !again)) return
+    const from = String(row.from_addr)
+    const sorted = String(row.sorted || row.category)
+    const machine =
+      !row.mine &&
+      (!!row.unsubscribe || sorted === 'news' || sorted === 'notifications' || isSilent(from))
+    const text = String(row.text ?? '')
+    const subject = String(row.subject)
+    const asks = machine ? 0 : wants(subject, text)
+    if (row.mine || row.labeled === BY_HAND || (row.labeled === BY_AI && again)) {
+      this.#run('UPDATE messages SET asks = ? WHERE id = ?', asks || -1, id)
+      return
+    }
+    const facts = {
+      subject,
+      text,
+      from: `${row.from_name} ${from}`,
+      files: JSON.parse(String(row.files)) as string[],
+      machine: machine || isRole(from),
+    }
+    const labels = this.labels()
+    const own = labels.find((one) => !one.kind && one.on && matches(one.about, facts))
+    const kind = own ? null : kindOf(facts)
+    const found = own ?? labels.find((one) => kind && one.kind === kind)
+    const was = found?.id ?? 0
+    const taught = this.#get<{ label: number }>(
+      'SELECT label FROM learned WHERE account_id = ? AND address = ? AND was = ?',
+      Number(row.account_id),
+      from,
+      was,
+    )
+    const label = taught ? taught.label : was
+    this.#run(
+      'UPDATE messages SET asks = ?, label = ?, labeled = ? WHERE id = ?',
+      asks || -1,
+      label,
+      label > 0 ? BY_RULE : 0,
+      id,
+    )
+  }
+
+  senseMore(after: number, limit: number, again: boolean) {
+    const ids = this.#all<{ id: number }>(
+      `SELECT id FROM messages WHERE id > ? AND loaded = 1 ${again ? '' : 'AND asks = 0'}
+       ORDER BY id LIMIT ?`,
+      after,
+      limit,
+    ).map((one) => one.id)
+    this.transaction(() => ids.forEach((id) => this.sense(id, again)))
+    return ids.at(-1) ?? 0
+  }
+
+  labels(): Label[] {
+    return this.#all<Record<string, string | number>>(
+      `SELECT * FROM labels ORDER BY kind = '', id`,
+    ).map((row) => ({
+      id: Number(row.id),
+      kind: String(row.kind),
+      name: String(row.name),
+      color: row.color as Color,
+      about: String(row.about),
+      on: !!row.used,
+    }))
+  }
+
+  saveLabel({ id = 0, name, color, about, on }: Omit<Label, 'id' | 'kind'> & { id?: number }) {
+    if (id) {
+      this.#run(
+        'UPDATE labels SET name = ?, color = ?, about = ?, used = ? WHERE id = ?',
+        name,
+        color,
+        about,
+        +on,
+        id,
+      )
+      return id
+    }
+    return Number(
+      this.#run('INSERT INTO labels (name, color, about) VALUES (?, ?, ?)', name, color, about)
+        .lastInsertRowid,
+    )
+  }
+
+  removeLabel(id: number) {
+    this.transaction(() => {
+      this.#run(`DELETE FROM labels WHERE id = ? AND kind = ''`, id)
+      this.#run('DELETE FROM learned WHERE was = ? OR label = ?', id, id)
+      this.#run('UPDATE messages SET label = 0, labeled = 0 WHERE label = ?', id)
+    })
+  }
+
+  /** Labels one conversation by hand and remembers it for that sender's similar mail. */
+  setLabel(threadId: string, label: number) {
+    const rows = this.#all<{
+      id: number
+      account_id: number
+      from_addr: string
+      label: number
+      sorted: string
+      unsubscribe: string
+    }>(
+      `SELECT id, account_id, from_addr, label, COALESCE(NULLIF(sorted, ''), category) AS sorted,
+        unsubscribe FROM messages WHERE thread_id = ? AND mine = 0 ORDER BY date DESC`,
+      threadId,
+    )
+    const [last] = rows
+    if (!last) return this.threadAccount(threadId)
+    const was = Math.max(0, last.label)
+    const next = label > 0 ? label : -1
+    const machine = !!last.unsubscribe || last.sorted === 'news' || last.sorted === 'notifications'
+    this.transaction(() => {
+      for (const row of rows)
+        this.#run('UPDATE messages SET label = ?, labeled = ? WHERE id = ?', next, BY_HAND, row.id)
+      if (was === next || !(machine || was)) return
+      const taught = this.#get<{ was: number }>(
+        'SELECT was FROM learned WHERE account_id = ? AND address = ? AND label = ?',
+        last.account_id,
+        last.from_addr,
+        was,
+      )
+      if (taught)
+        this.#run(
+          'DELETE FROM learned WHERE account_id = ? AND address = ? AND label = ?',
+          last.account_id,
+          last.from_addr,
+          was,
+        )
+      const from = taught?.was ?? was
+      if (from !== Math.max(0, next))
+        this.#run(
+          'INSERT OR REPLACE INTO learned VALUES (?, ?, ?, ?)',
+          last.account_id,
+          last.from_addr,
+          from,
+          next,
+        )
+      this.#run(
+        `UPDATE messages SET label = ?, labeled = ? WHERE account_id = ? AND from_addr = ?
+         AND label = ? AND labeled <> ? AND mine = 0`,
+        next,
+        next > 0 ? BY_RULE : 0,
+        last.account_id,
+        last.from_addr,
+        was,
+        BY_HAND,
+      )
+    })
+    return last.account_id
+  }
+
+  #labelOf(list: Record<string, string | number | null>[]) {
+    const id = Number(list.findLast((row) => Number(row.label) > 0)?.label ?? 0)
+    return this.labels().some((one) => one.id === id && one.on) ? id : 0
+  }
+
+  /** Every conversation that waits for you, or that you wait for. */
+  open(accountId: number, threadId = ''): Open[] {
+    const now = Date.now()
+    const { followDays } = this.settings()
+    const me = new Map(this.accounts().map((one) => [one.id, one.email.toLowerCase()]))
+    const rows = this.#all<Record<string, string | number | null>>(
+      `SELECT m.id, m.account_id, m.thread_id, MAX(m.date) AS date, m.mine, m.asks, m.category,
+        m.verdict, m.answered, m.to_json, m.from_addr, SUM(COALESCE(f.role, '') = 'inbox') AS inbox,
+        d.done, d.wait, d.wait_from, d.judged, d.level, d.why
+       FROM messages m JOIN folders f ON f.id = m.folder_id
+       LEFT JOIN todo d ON d.thread_id = m.thread_id
+       WHERE ${threadId ? 'm.thread_id = ?' : 'm.account_id IN (SELECT value FROM json_each(?))'}
+         AND m.date > ?
+         AND m.draft = 0 AND COALESCE(f.role, '') NOT IN ('trash', 'junk', 'drafts')
+         AND m.thread_id NOT IN (SELECT thread_id FROM snoozes WHERE until > ${NOW})
+       GROUP BY m.thread_id`,
+      threadId || JSON.stringify(accountId ? [accountId] : [...me.keys()]),
+      now - REACH,
+    )
+    const out: Open[] = []
+    for (const row of rows) {
+      const since = Number(row.date)
+      if (since <= Number(row.done ?? 0)) continue
+      const base = {
+        id: Number(row.id),
+        threadId: String(row.thread_id),
+        accountId: Number(row.account_id),
+        since,
+        until: 0,
+      }
+      const asks = Number(row.asks)
+      const judged = Number(row.judged) === base.id
+      const why = judged ? String(row.why) : ''
+      if (!row.mine) {
+        const level = judged ? Number(row.level) : asks
+        if (level < 1 || !row.inbox || row.answered || row.category !== 'important') continue
+        if ((row.verdict && row.verdict !== 'ok') || isSilent(String(row.from_addr))) continue
+        out.push({ ...base, kind: 'answer', high: level > 1, why })
+        continue
+      }
+      const wait = Number(row.wait_from) === since ? Number(row.wait) : 0
+      const who = answers(
+        JSON.parse(String(row.to_json)) as Address[],
+        me.get(base.accountId) ?? '',
+      )
+      if (wait < 0 || !who || (!wait && (!followDays || asks < 1))) continue
+      if (!wait && this.#wroteSince(base.accountId, who.address, since)) continue
+      const until = wait || since + followDays * DAY
+      const due = until <= now
+      out.push({ ...base, kind: due ? 'follow' : 'wait', high: due, until, why })
+    }
+    return out
+  }
+
+  /** Adds the sentence that asks for something, unless the AI already gave a reason. */
+  #told(one: Open): Task {
+    if (one.why || one.kind !== 'answer') return taskOf(one)
+    const text = this.#get<{ text: string }>(
+      'SELECT text FROM bodies WHERE message_id = ?',
+      one.id,
+    )?.text
+    return { ...taskOf(one), why: asked(text ?? '') }
+  }
+
+  #wroteSince(accountId: number, address: string, since: number) {
+    return !!this.#get(
+      'SELECT 1 FROM messages WHERE account_id = ? AND from_addr = ? AND date > ? LIMIT 1',
+      accountId,
+      address,
+      since,
+    )
+  }
+
+  #taskIn(
+    accountId: number,
+    threadId: string,
+    list: Record<string, string | number | null>[],
+  ): { task: Task | null; nudge: string } {
+    const [found] = this.open(accountId, threadId)
+    if (!found) return { task: null, nudge: '' }
+    const last = list.at(-1)
+    const kept =
+      found.kind === 'follow'
+        ? this.#get<{ nudge: string }>(
+            'SELECT nudge FROM todo WHERE thread_id = ? AND nudged = ?',
+            threadId,
+            found.id,
+          )?.nudge
+        : ''
+    return {
+      task: this.#told(found),
+      nudge:
+        found.kind === 'follow'
+          ? kept ||
+            nudge(String(last?.text ?? ''), (JSON.parse(String(last?.to_json)) as Address[])[0])
+          : '',
+    }
+  }
+
+  #todo(threadId: string, patch: Record<string, string | number>) {
+    const accountId = this.threadAccount(threadId)
+    if (accountId === undefined) return
+    this.#run(
+      'INSERT OR IGNORE INTO todo (thread_id, account_id) VALUES (?, ?)',
+      threadId,
+      accountId,
+    )
+    for (const [key, value] of Object.entries(patch))
+      this.#run(`UPDATE todo SET ${key} = ? WHERE thread_id = ?`, value, threadId)
+    return accountId
+  }
+
+  /** Marks what is open in these conversations as done. */
+  finish(threadIds: string[]): Undo {
+    const undo: Undo = []
+    this.transaction(() => {
+      for (const threadId of threadIds)
+        for (const one of this.open(0, threadId)) {
+          if (one.kind === 'wait') continue
+          const done = this.#get<{ done: number }>(
+            'SELECT done FROM todo WHERE thread_id = ?',
+            threadId,
+          )?.done
+          this.#todo(threadId, { done: one.since })
+          undo.push({ id: one.id, folder: null, seen: 0, starred: 0, done: done ?? 0 })
+        }
+    })
+    return undo
+  }
+
+  /** Waits for an answer until a day, never (-1), or as the settings say (0). */
+  expect(threadId: string, until: number) {
+    const last = this.#get<{ date: number | null }>(
+      'SELECT MAX(date) AS date FROM messages WHERE thread_id = ? AND draft = 0',
+      threadId,
+    )?.date
+    return last ? this.#todo(threadId, { wait: until, wait_from: last, done: 0 }) : undefined
+  }
+
+  /** What the AI thinks of the last mail in a conversation: 0 nothing to do, 1 answer, 2 soon. */
+  judge(threadId: string, id: number, level: 0 | 1 | 2, why: string) {
+    return this.#todo(threadId, { judged: id, level, why })
+  }
+
+  keepNudge(threadId: string, id: number, text: string) {
+    return this.#todo(threadId, { nudged: id, nudge: text })
+  }
+
+  isNudged(threadId: string, id: number) {
+    return !!this.#get('SELECT 1 FROM todo WHERE thread_id = ? AND nudged = ?', threadId, id)
+  }
+
+  /** The last mails of conversations in the inbox that the AI hasn't looked at yet. */
+  unjudged(since: number, limit: number) {
+    return this.#all<Record<string, string | number | null>>(
+      `SELECT m.id, m.thread_id, m.account_id, m.subject, m.from_name, m.from_addr, m.label,
+        COALESCE(NULLIF(m.sorted, ''), m.category) AS sorted, b.text
+       FROM messages m JOIN folders f ON f.id = m.folder_id
+       JOIN bodies b ON b.message_id = m.id
+       LEFT JOIN todo d ON d.thread_id = m.thread_id
+       WHERE m.date > ? AND f.role = 'inbox' AND m.mine = 0 AND m.draft = 0 AND m.loaded = 1
+         AND m.verdict IN ('', 'ok') AND COALESCE(d.judged, 0) <> m.id
+         AND NOT EXISTS (
+           SELECT 1 FROM messages n WHERE n.thread_id = m.thread_id AND n.date > m.date AND n.draft = 0
+         )
+       ORDER BY m.date DESC LIMIT ?`,
+      since,
+      limit,
+    )
+      .filter((row) => row.sorted !== 'news')
+      .map((row) => ({
+        id: Number(row.id),
+        threadId: String(row.thread_id),
+        accountId: Number(row.account_id),
+        subject: String(row.subject),
+        name: String(row.from_name),
+        from: String(row.from_addr),
+        label: Number(row.label),
+        category: String(row.sorted),
+        text: String(row.text ?? ''),
+      }))
+  }
+
+  labelByAi(id: number, label: number) {
+    this.#run(
+      'UPDATE messages SET label = ?, labeled = ? WHERE id = ? AND labeled <> ?',
+      label,
+      BY_AI,
+      id,
+      BY_HAND,
+    )
+  }
+
+  dueFollows(since: number) {
+    const now = Date.now()
+    return this.open(0).filter(
+      (one) => one.kind === 'follow' && one.until > since && one.until <= now,
+    )
+  }
+
+  nextFollow() {
+    const waits = this.open(0).flatMap((one) => (one.kind === 'wait' ? [one.until] : []))
+    return waits.length ? Math.min(...waits) : 0
+  }
+
+  /** A mail as the parcel reader needs it, or nothing if it isn't from a shop or a carrier. */
+  shipped(id: number) {
+    const row = this.#get<Record<string, string | number | null>>(
+      `SELECT m.account_id, m.thread_id, m.subject, m.date, m.from_addr, m.mine, m.verdict,
+        m.unsubscribe, COALESCE(NULLIF(m.sorted, ''), m.category) AS sorted, f.role, b.text
+       FROM messages m JOIN folders f ON f.id = m.folder_id
+       JOIN bodies b ON b.message_id = m.id WHERE m.id = ?`,
+      id,
+    )
+    if (!row || row.mine || (row.verdict && row.verdict !== 'ok') || row.role !== 'inbox') return
+    const from = String(row.from_addr)
+    const machine =
+      !!row.unsubscribe || row.sorted === 'news' || row.sorted === 'notifications' || isRole(from)
+    if (!machine) return
+    return {
+      accountId: Number(row.account_id),
+      threadId: String(row.thread_id),
+      subject: String(row.subject),
+      text: String(row.text ?? ''),
+      date: Number(row.date),
+      site: siteOf(hostOf(from)),
+    }
+  }
+
+  /** Remembers a delivery mail and finds the earlier ones about the same parcel. */
+  parcel(id: number, { key, state, day }: Parcel) {
+    const mail = this.shipped(id)
+    if (!mail) return []
+    this.#run(
+      'INSERT OR REPLACE INTO parcels VALUES (?, ?, ?, ?, ?)',
+      mail.accountId,
+      key,
+      id,
+      state,
+      day,
+    )
+    const rows = this.#all<{ thread_id: string; from_addr: string }>(
+      `SELECT DISTINCT m.thread_id, m.from_addr FROM parcels p
+       JOIN messages m ON m.id = p.message_id JOIN folders f ON f.id = m.folder_id
+       WHERE p.account_id = ? AND p.key = ? AND f.role = 'inbox' AND m.thread_id <> ?
+         AND p.state <> 'there' AND m.date <= ?`,
+      mail.accountId,
+      key,
+      mail.threadId,
+      mail.date,
+    )
+    const strong = key.length > 9
+    return [
+      ...new Set(
+        rows
+          .filter((row) => strong || siteOf(hostOf(row.from_addr)) === mail.site)
+          .map((row) => row.thread_id),
+      ),
+    ]
+  }
+
+  isLoaded(id: number) {
+    return !!this.#get('SELECT 1 FROM messages WHERE id = ? AND loaded = 1', id)
   }
 
   dueSnoozes(since: number) {
@@ -1995,6 +2521,14 @@ export class Store {
     )
   }
 }
+
+const taskOf = ({ kind, high, since, until, why }: Open): Task => ({
+  kind,
+  high,
+  since,
+  until,
+  why,
+})
 
 function readStoredHead(text: string | number | null | undefined) {
   return text ? (JSON.parse(String(text)) as Head | null) : null

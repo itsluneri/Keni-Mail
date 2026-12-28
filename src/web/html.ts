@@ -221,7 +221,7 @@ export function frameDocument(it: Prepared, { images, quote, dark }: FrameOption
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${sources}; style-src 'unsafe-inline'; font-src data:; upgrade-insecure-requests">
 <style>img[data-cid]:not([src]){visibility:hidden!important}
-html{padding:0 24px 24px;color-scheme:${dark ? 'dark' : 'light'}}
+html{padding:0 16px 16px;color-scheme:${dark ? 'dark' : 'light'}}
 body{font:15px/1.6 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:${dark ? '#f4f4f5' : '#111'};overflow-wrap:break-word;-webkit-font-smoothing:antialiased}
 .lm-image{display:inline-block;padding:4px 10px;border-radius:6px;background:rgb(128 128 128 / 14%);color:inherit;opacity:.8;font:13px/20px -apple-system,sans-serif}
 a{color:${dark ? '#8fb0ff' : '#2454e6'}}
