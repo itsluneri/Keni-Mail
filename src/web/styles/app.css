@@ -1936,6 +1936,7 @@ kbd {
   padding: 4px 16px;
 }
 
+.fields .server:last-child,
 .fields > .field:last-child,
 .fields > .grow-box > div > .field:last-child,
 .fields > .grow-box > div > .appear:last-child > .field:last-child,
