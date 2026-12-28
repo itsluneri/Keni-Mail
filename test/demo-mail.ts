@@ -226,6 +226,29 @@ const alerts: Seed[] = Array.from({ length: 11 }, (_, n) => ({
   flags: SEEN,
 }))
 
+const shop: Seed[] = [
+  {
+    subject: 'Order 302-5518274-1190327 is confirmed',
+    text: 'Thank you. We are packing one desk lamp and two bulbs.',
+    at: mins(4300),
+  },
+  {
+    subject: 'Your order has shipped',
+    text: 'Order 302-5518274-1190327 is on its way.\n\nArriving in 3 days, before noon.',
+    at: mins(1450),
+  },
+  {
+    subject: 'Your invoice for order 302-5518274-1190327',
+    text: 'Total €64.90, paid by card.',
+    at: mins(1440),
+  },
+].map((one) => ({
+  ...one,
+  from: ['Nordlicht Store', 'orders@nordlicht.example'],
+  headers: { ...passed('nordlicht.example'), 'Auto-Submitted': 'auto-generated' },
+  flags: SEEN,
+}))
+
 const other: Seed[] = Array.from({ length: 6 }, (_, n) => ({
   from: ['House Office', `office${n}@house.example`],
   to: 'residents@house.example',
@@ -262,11 +285,27 @@ const sent: Seed[] = [
     parents: ['<tabs-1@monomail.test>', '<tabs-2@example.com>'],
     flags: SEEN,
   },
+  {
+    from: ['Leni Sommer', ME],
+    to: '"Hanna Vogt" <hanna@printer.example>',
+    subject: 'Paper for the postcards',
+    text: 'Hi Hanna,\n\nthe postcards are done. Could you send me two paper samples before we print all of them?\n\nLeni',
+    at: mins(6 * 1440),
+    flags: SEEN,
+  },
+  {
+    from: ['Leni Sommer', ME],
+    to: '"Jonas Reuter" <jonas@example.com>',
+    subject: 'Studio on the second floor',
+    text: 'Hi Jonas,\n\nis the room next to yours still free? I would like to see it in January.\n\nLeni',
+    at: mins(1300),
+    flags: SEEN,
+  },
 ]
 
 export const demoBoxes: Boxes[] = [
   {
-    INBOX: [...people, ...older, ...news, ...alerts, ...other, ...letters(mins)],
+    INBOX: [...people, ...older, ...news, ...alerts, ...shop, ...other, ...letters(mins)],
     Sent: sent,
     Spam: junk(mins),
   },

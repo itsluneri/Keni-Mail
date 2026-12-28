@@ -41,6 +41,8 @@ export type View =
   | { kind: 'starred' }
   | { kind: 'snoozed' }
   | { kind: 'lists' }
+  | { kind: 'needs' }
+  | { kind: 'label'; id: number }
   | { kind: 'search'; query: string }
 
 export type SyncState = 'connecting' | 'syncing' | 'ready' | 'offline' | 'auth'
@@ -103,6 +105,31 @@ export type ThreadRow = {
   verdict: Verdict
   mine: boolean
   list: boolean
+  label: number
+  task: Task | null
+}
+
+/** What is still open in a conversation. */
+export type Task = {
+  /** They wait for you, nobody answered you, or you wait and it isn't time yet. */
+  kind: 'answer' | 'follow' | 'wait'
+  high: boolean
+  /** When the last mail came or went. */
+  since: number
+  /** When an unanswered mail comes back. */
+  until: number
+  /** One short line from the AI, if it is on. */
+  why: string
+}
+
+export type Label = {
+  id: number
+  /** Set for the ones that come with the app. */
+  kind: string
+  name: string
+  color: Color
+  about: string
+  on: boolean
 }
 
 export type Subscription = {
@@ -167,6 +194,10 @@ export type Thread = {
   folder: number
   snoozed: number
   category: Category
+  label: number
+  task: Task | null
+  /** A ready reminder, when nobody answered. */
+  nudge: string
   messages: Message[]
 }
 
@@ -218,6 +249,7 @@ export type Undo = {
   folder: number | null
   seen: number
   starred: number
+  done?: number
 }[]
 
 export type Ability = 'read' | 'sort' | 'write' | 'send' | 'delete' | 'files' | 'setup'
@@ -237,9 +269,34 @@ export type Ask = {
 export type AiInfo = {
   apps: string[]
   command: string
+  args: string[]
   desktop: 'missing' | 'no' | 'yes'
   problem: string
 }
+
+/** The AI on this computer. */
+export type LocalInfo = {
+  state: 'off' | 'looking' | 'missing' | 'empty' | 'loading' | 'ready'
+  model: string
+  models: { name: string; size: number }[]
+  part: number
+  pulling: string
+  fits: string
+  problem: string
+}
+
+export type ChatLine = {
+  id: number
+  mine: boolean
+  text: string
+  mails: { id: string; subject: string; from: string }[]
+  draftId: string
+  failed?: string
+}
+
+export type Chat = { lines: ChatLine[]; doing: string; busy: boolean }
+
+export type Rewrite = 'fix' | 'short' | 'kind' | 'formal'
 
 export type Settings = {
   theme: 'system' | 'light' | 'dark'
@@ -250,6 +307,7 @@ export type Settings = {
   logos: boolean
   layout: 'top' | 'side'
   foldersOpen: boolean
+  beside: 'hover' | 'open'
   account: number
   sort: Sort
   preview: 'off' | 'short' | 'long'
@@ -267,9 +325,14 @@ export type Settings = {
   googleClientId: string
   googleClientSecret: string
   microsoftClientId: string
+  followDays: number
+  parcels: boolean
   ai: boolean
   aiMay: Record<Ability, Allow>
   aiHidden: number[]
+  aiModel: string
+  aiAhead: boolean
+  aiSide: boolean
 }
 
 export type Discovery = {
@@ -311,8 +374,11 @@ export type EngineEvent =
   | { type: 'badge'; count: number }
   | { type: 'sent'; draftId: string; ok: boolean; error: string }
   | { type: 'settings' }
+  | { type: 'labels' }
   | { type: 'license' }
   | { type: 'apps' }
+  | { type: 'local'; info: LocalInfo }
+  | { type: 'chat'; chat: Chat }
   | { type: 'asks'; fresh: Ask | null }
   | { type: 'did'; text: string; undo: number; draftId: string; wait: number }
 
@@ -350,6 +416,12 @@ export type EngineApi = {
   snooze(threadIds: string[], until: number): void
   categorize(accountId: number, address: string, category: Category | null): void
   subscriptions(accountId: number): Subscription[]
+  labels(): Label[]
+  saveLabel(label: Omit<Label, 'id' | 'kind'> & { id?: number }): number
+  removeLabel(id: number): void
+  setLabel(threadIds: string[], label: number): void
+  finish(threadIds: string[]): Undo
+  expect(threadId: string, until: number): void
   leaveList(accountId: number, address: string, messageId?: number): Promise<Leaving>
   markLeft(accountId: number, address: string): void
   addFolder(accountId: number, name: string, color?: Color, icon?: string): Promise<number>
@@ -379,6 +451,15 @@ export type EngineApi = {
   answerAsk(id: number, yes: boolean): void
   undoAi(key: number): void
   editing(draftId: string): void
+  local(): Promise<LocalInfo>
+  pullModel(name: string): Promise<void>
+  stopPull(): void
+  chat(): Chat
+  say(text: string, threadId: string): void
+  stopChat(): void
+  clearChat(): void
+  suggest(threadId: string): Promise<string>
+  rewrite(text: string, how: Rewrite): Promise<string>
 }
 
 export type EngineMethod = keyof EngineApi

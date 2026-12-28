@@ -5,7 +5,10 @@ import { IconButton } from './ui.tsx'
 
 export const open = (panel: Panel | null) => set({ panel })
 
-export const alone = () => get().spot?.first === get().panel
+export const alone = () => {
+  const { spot, panel } = get()
+  return spot?.first === panel || (spot?.first === 'more' && spot.entry === panel)
+}
 
 export const done = (back: Panel) => open(alone() ? null : back)
 
@@ -20,13 +23,16 @@ export function Head({
 }) {
   const first = useApp((s) => s.spot?.first === s.panel)
   const before = useApp((s) => s.spot?.back)
-  const leave = first
-    ? before &&
-      (() => {
-        open(null)
-        before()
-      })
-    : back && (() => open(back))
+  const listed = useApp((s) => s.spot?.first === 'more' && s.spot.entry === s.panel)
+  const leave = listed
+    ? () => open('more')
+    : first
+      ? before &&
+        (() => {
+          open(null)
+          before()
+        })
+      : back && (() => open(back))
   return (
     <header className="panel-head">
       {leave && (

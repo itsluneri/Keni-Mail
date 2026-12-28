@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { Store } from '../src/engine/db.ts'
 import { createEngine } from '../src/engine/engine.ts'
@@ -165,6 +166,7 @@ test('an account syncs and sorts mail into categories', async () => {
     inbox: 4,
     spam: 0,
     unread: {
+      needs: 0,
       important: 1,
       news: 1,
       notifications: 1,
@@ -597,7 +599,7 @@ test('checks stored by an older version are read again', async () => {
     })
     await until(() => engine.store.evidence(mail)?.head, 'read again')
     assert.deepEqual(engine.store.evidence(mail)!.head, real)
-    assert.equal(engine.store.version(), 3)
+    await until(() => engine.store.version() === 4, 'the last step')
   } finally {
     await engine.close().catch(() => {})
     await Promise.all([one.imap.stop(), one.smtp.stop()])
@@ -650,7 +652,7 @@ test('quitting doesn’t wait for a lookup that never answers', async () => {
     setTimeout(() => process.parentPort.emit('message', { data: { close: true }, ports: [] }), 1000)
   `
   await writeFile(join(dir, 'stuck.cjs'), stuck)
-  const entry = new URL('../src/engine/index.ts', import.meta.url).pathname
+  const entry = fileURLToPath(new URL('../src/engine/index.ts', import.meta.url))
   const engine = spawn(process.execPath, ['-r', join(dir, 'stuck.cjs'), entry], {
     env: { ...process.env, MONOMAIL_DATA: dir },
     stdio: 'ignore',

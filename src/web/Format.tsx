@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Icon, type IconName } from './icons.tsx'
 import { near as around } from './marks.ts'
+import { useLeave } from './motion.tsx'
 import { tip } from './Tip.tsx'
 import { escapeHtml } from '../shared/escape.ts'
 import { web } from '../shared/markdown.ts'
@@ -131,7 +132,7 @@ export function Format({
           onChange()
         }}
       >
-        <Icon name="link" size={15} />
+        <Icon name="link" size={16} />
         <input
           autoFocus
           value={url}
@@ -176,6 +177,32 @@ export function Format({
   )
 }
 
+type Spot = { x: number; y: number; below: boolean }
+
+function Bubble({
+  box,
+  left,
+  at,
+  children,
+}: {
+  box: RefObject<HTMLDivElement | null>
+  left: number
+  at: Spot
+  children: ReactNode
+}) {
+  useLeave(box, { pinned: true })
+  return (
+    <div
+      ref={box}
+      className="bubble"
+      data-below={at.below || undefined}
+      style={{ left, top: at.y }}
+    >
+      {children}
+    </div>
+  )
+}
+
 export function FormatBubble({
   editor,
   onChange,
@@ -183,7 +210,7 @@ export function FormatBubble({
   editor: RefObject<HTMLDivElement | null>
   onChange(): void
 }) {
-  const [at, setAt] = useState<{ x: number; y: number; below: boolean } | null>(null)
+  const [at, setAt] = useState<Spot | null>(null)
   const linking = useRef(false)
   const box = useRef<HTMLDivElement>(null)
   const [left, setLeft] = useState(0)
@@ -235,12 +262,7 @@ export function FormatBubble({
 
   if (!at) return null
   return (
-    <div
-      ref={box}
-      className="bubble"
-      data-below={at.below || undefined}
-      style={{ left, top: at.y }}
-    >
+    <Bubble box={box} left={left} at={at}>
       <Format
         editor={editor}
         onChange={onChange}
@@ -249,6 +271,6 @@ export function FormatBubble({
           if (!on) setTimeout(() => setAt(null))
         }}
       />
-    </div>
+    </Bubble>
   )
 }
