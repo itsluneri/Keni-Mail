@@ -4,10 +4,12 @@ import { chmod, copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from '
 import { existsSync } from 'node:fs'
 import { extname, join, basename } from 'node:path'
 import { promisify } from 'node:util'
-import { honest, opens } from '../shared/files.ts'
+import { honest, lookOf, opens } from '../shared/files.ts'
 import { cleanFolder, folderKey, isColor, isIcon } from '../shared/folders.ts'
 import type {
+  Address,
   Account,
+  Cloud,
   EngineApi,
   EngineEvent,
   EngineMethod,
@@ -20,6 +22,10 @@ import type {
   Undo,
   View,
 } from '../shared/types.ts'
+import { ADDRESS, blankDraft } from '../shared/draft.ts'
+import { textToHtml } from '../shared/escape.ts'
+import { answerFile, readInvite, type Answer } from '../shared/invite.ts'
+import { doesSomething, fitsRule, hasCondition } from '../shared/rules.ts'
 import { hasLeft } from '../shared/leave.ts'
 import { tells } from '../shared/notify.ts'
 import { parcelOf } from '../shared/sense.ts'
@@ -27,17 +33,27 @@ import { SHOP } from '../shared/shop.ts'
 import { Resend, ResendSync } from './resend.ts'
 import { createLicense } from './license.ts'
 import { AccountSync, explain, imapClient, type AccountHooks, type Arrival } from './account.ts'
-import { createAi, type AiPlace } from './ai.ts'
-import { Store, type AccountRow } from './db.ts'
+import type { AiPlace, createAi } from './ai.ts'
+import { ownAddresses, Store, type AccountRow } from './db.ts'
 import { createGuard } from './guard.ts'
 import { findLogo } from './logos.ts'
-import { createMate } from './mate.ts'
+import type { createMate } from './mate.ts'
 import { ENDPOINTS, GRAPH_SEND, refresh, signIn, type OAuthSecret } from './oauth.ts'
 import { discover, lookAt } from './providers.ts'
-import { buildMessage, htmlOf, plainMessage, smtpTransport, type SmtpAuth } from './send.ts'
-import { isOneClick, postOneClick, readMailto, waysOut } from './leave.ts'
+import {
+  awayMessage,
+  buildMessage,
+  htmlOf,
+  inviteAnswer,
+  plainMessage,
+  smtpTransport,
+  type SmtpAuth,
+} from './send.ts'
+import { isOneClick, isPlainLeave, postOneClick, readMailto, waysOut } from './leave.ts'
 
 const run = promisify(execFile)
+
+type Brain = { ai: ReturnType<typeof createAi>; mate: ReturnType<typeof createMate> }
 
 type Secret = { kind: 'password'; password: string } | OAuthSecret
 
@@ -54,11 +70,55 @@ export type EngineDeps = {
   shop?: { api: string; organization: string; devices?: string }
   resend?: string
   ollama?: { base?: string; rest?: number }
+  /** How long the mail servers wait at the start, so your mail is on the screen first. */
+  calm?: number
+  clouds?: Partial<Record<Cloud, string>>
+}
+
+type Failure = {
+  name?: string
+  code?: string | number
+  originalCode?: string
+  responseCode?: number
+  status?: number
+  cause?: { code?: string }
+  /** The mail was on its way already, so it may have arrived. */
+  begun?: boolean
+}
+
+const OFFLINE =
+  /^(EDNS|ENOTFOUND|EAI_AGAIN|ECONN\w+|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EHOSTDOWN|ETIMEDOUT|ESOCKET|EPIPE|UND_ERR_\w+)$/
+
+/** True when nothing went out and a later try could work. */
+function comesBack(error: unknown) {
+  const it = error as Failure
+  if (it.begun) return false
+  if (it.responseCode) return it.responseCode < 500
+  const codes = [it.code, it.originalCode, it.cause?.code].map((one) => String(one ?? ''))
+  if (codes.some((one) => /CERT|SELF_SIGNED|ALTNAME/i.test(one))) return false
+  return it.status === 0 || it.name === 'TimeoutError' || codes.some((one) => OFFLINE.test(one))
+}
+
+const SAID: Partial<Record<Answer, [subject: string, text: string]>> = {
+  yes: ['Accepted', 'will be there.'],
+  maybe: ['Tentative', 'might be there.'],
+  no: ['Declined', 'can’t make it.'],
+}
+const MOST_TEXT = 400_000
+/** Files say nothing about their encoding. What isn’t UTF-8 is almost always from Windows. */
+function readable(data: Uint8Array) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(data, { stream: true })
+  } catch {
+    return new TextDecoder('windows-1252').decode(data)
+  }
 }
 
 const MAX_INLINE = 8_000_000
 const DAY = 86_400_000
 const SEALED = 'sealed:'
+const DOOR = new Set(['ai', 'aiMay', 'aiHidden'])
+const MIND = new Set(['ai', 'aiFrom', 'aiModel', 'aiCloud', 'aiAhead', 'aiAheadCloud'])
 const ALWAYS = new Set<EngineMethod>([
   'license',
   'activateLicense',
@@ -68,6 +128,7 @@ const ALWAYS = new Set<EngineMethod>([
   'accounts',
   'editing',
   'asks',
+  'signIns',
 ])
 
 export async function createEngine(deps: EngineDeps) {
@@ -85,12 +146,16 @@ export async function createEngine(deps: EngineDeps) {
   const secrets = new Map<number, Secret>()
   const pending = new Map<number, NodeJS.Timeout>()
   let timer: NodeJS.Timeout | undefined
-  let lastWake = Date.now()
+  /** Mail that couldn’t go out yet, with how often and since when it was tried. */
+  const tries = new Map<string, { count: number; since: number; last: number }>()
+  const running = new Set<Promise<void>>()
   const fresh = new Set<number>()
-  const undos = new Map<number, Undo>()
+  const undos = new Map<number, () => void>()
   let undoing = 0
   let relabeling = 0
   let closed = false
+
+  const calm = new Promise<void>((go) => setTimeout(go, deps.calm ?? 0))
 
   const each = (accountId: number) => (accountId ? [accountId] : [...syncs.keys()])
 
@@ -124,7 +189,12 @@ export async function createEngine(deps: EngineDeps) {
     if (known) return known
     const row = store.account(id)
     if (!row) throw new Error('This account is gone.')
-    const secret = JSON.parse(await deps.decrypt(row.secret)) as Secret
+    const text = await deps.decrypt(row.secret).catch(() => {
+      // The keychain keeps the key under the name of the app, so a Mac loses it with a new name.
+      const message = 'The saved password can’t be read anymore. Please sign in again.'
+      throw Object.assign(new Error(message), { expired: true })
+    })
+    const secret = JSON.parse(text) as Secret
     secrets.set(id, secret)
     return secret
   }
@@ -146,6 +216,7 @@ export async function createEngine(deps: EngineDeps) {
   }
 
   function arrived(accountId: number, list: Arrival[]) {
+    for (const { id } of list) void answerAway(id)
     const settings = store.settings()
     const { sound, banners } = settings
     const own = banners === 'own'
@@ -153,7 +224,7 @@ export async function createEngine(deps: EngineDeps) {
     for (const { id } of list)
       if (store.isLoaded(id)) track(id)
       else fresh.add(id)
-    const told = list.filter((one) => !one.seen && tells(settings, one.category))
+    const told = list.filter((one) => !one.seen && !one.quiet && tells(settings, one.category))
     const [first] = told
     if (!first) return
     if (told.length > 3)
@@ -184,6 +255,22 @@ export async function createEngine(deps: EngineDeps) {
     }
   }
 
+  /** Tells someone once that you’re away. */
+  async function answerAway(id: number) {
+    const mail = store.awayMail(id)
+    // Resend can’t mark an answer as automatic, and then two machines could go on forever.
+    if (!mail || mail.account.provider === 'resend') return
+    const { account, me, from } = mail
+    store.toldAway(account.id, from.address, true)
+    try {
+      const { raw, envelope } = await awayMessage(account, me, from, mail)
+      await hand(account, envelope, raw)
+    } catch {
+      // The next mail from them tries again.
+      if (!closed) store.toldAway(account.id, from.address, false)
+    }
+  }
+
   /** Hides delivery mail until the parcel comes, and clears the old ones when it is there. */
   function track(id: number) {
     fresh.delete(id)
@@ -195,23 +282,38 @@ export async function createEngine(deps: EngineDeps) {
     if (parcel.state === 'there') {
       if (!older.length || !store.role(mail.accountId, 'archive')) return
       const { undo } = store.act(older, 'archive')
-      const key = -++undoing
-      undos.set(key, undo)
       poke([mail.accountId])
-      return deps.emit({
-        type: 'did',
-        text: `Delivered. ${older.length === 1 ? 'The older mail about it is' : `${older.length} older mails about it are`} archived`,
-        undo: key,
-        draftId: '',
-        wait: 0,
-      })
+      return didIt(
+        `Delivered. ${older.length === 1 ? 'The older mail about it is' : `${older.length} older mails about it are`} archived`,
+        () => api.undo(undo),
+      )
     }
+    // Order numbers can be short, and then they fit too many mails.
+    if (!mail.calm || (parcel.key.match(/\d/g) ?? []).length < 7) return
     const until = new Date(parcel.day).setHours(8, 0, 0, 0)
     if (!parcel.day || new Date(until).toDateString() === new Date().toDateString()) return
     if (until < Date.now()) return
-    for (const threadId of [mail.threadId, ...older]) store.snooze(threadId, until)
+    const threads = [mail.threadId, ...older]
+    const before = threads.map((one) => store.snoozedUntil(one))
+    threads.forEach((one) => store.snooze(one, until))
     changed(mail.accountId)
     schedule()
+    const day = new Date(until).toLocaleDateString('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    })
+    didIt(`Hidden until ${day}: ${mail.subject || 'a delivery'}`, () => {
+      threads.forEach((one, index) => store.snooze(one, before[index] ?? 0))
+      changed(mail.accountId)
+      schedule()
+    })
+  }
+
+  function didIt(text: string, undo: () => void) {
+    const key = -++undoing
+    undos.set(key, undo)
+    deps.emit({ type: 'did', text, undo: key, draftId: '', wait: 0 })
   }
 
   /** Reads every mail again after the labels changed. */
@@ -226,17 +328,83 @@ export async function createEngine(deps: EngineDeps) {
     for (const account of store.accounts()) changed(account.id)
   }
 
-  function caught(accountId: number, list: Arrival[]) {
+  const caught = (accountId: number, list: Arrival[]) =>
+    ruled(accountId, unwanted(accountId, allowed(accountId, list)))
+
+  /** Mail from blocked senders goes to Spam, and nobody hears about it. */
+  function allowed(accountId: number, list: Arrival[]) {
+    const bad = list.filter((one) =>
+      store.isBlocked(accountId, store.facts(one.id)?.from.address ?? ''),
+    )
+    if (!bad.length) return list
+    store.place(
+      bad.map((one) => one.id),
+      store.role(accountId, 'junk') ? 'junk' : 'trash',
+    )
+    poke([accountId])
+    return list.filter((one) => !bad.includes(one))
+  }
+
+  /** Muted conversations and the user’s own rules. */
+  function ruled(accountId: number, list: Arrival[]) {
+    const rules = store.rules()
+    let did = false
+    const out = list.map((one): Arrival => {
+      if (store.isMuted(one.threadId)) {
+        store.place([one.id], 'archive')
+        did = true
+        return { ...one, quiet: true }
+      }
+      const mail = store.facts(one.id)
+      const fits = mail && !mail.mine ? rules.filter((rule) => fitsRule(rule, mail)) : []
+      const change = fits.length ? store.obey(one.id, fits) : null
+      if (!change) return one
+      did = true
+      const { before, after } = change
+      return {
+        ...one,
+        category: after.category,
+        seen: !!after.seen,
+        quiet: after.folder_id !== before.folder_id || fits.some((rule) => rule.quiet),
+      }
+    })
+    if (did) poke([accountId])
+    return out
+  }
+
+  function unwanted(accountId: number, list: Arrival[]) {
     if (store.settings().spam !== 'move') return list
     const bad = list.filter((one) => !one.seen && store.verdict(one.id) === 'spam')
     if (!bad.length || !store.role(accountId, 'junk')) return list
-    store.place(
-      bad.map((one) => one.id),
-      'junk',
-    )
-    syncs.get(accountId)?.pushSoon()
-    changed(accountId)
+    const back = bad.filter((one) => store.twinInJunk(one.id))
+    const drop = (some: Arrival[]) => {
+      if (!some.length) return
+      store.place(
+        some.map((one) => one.id),
+        'junk',
+      )
+      syncs.get(accountId)?.pushSoon()
+      changed(accountId)
+    }
+    drop(bad.filter((one) => !back.includes(one)))
+    if (back.length) void returned(accountId, back).then(drop)
     return list.filter((one) => !bad.includes(one))
+  }
+
+  /** Someone may have taken these out of Spam in another app. Then the copy there is gone. */
+  async function returned(accountId: number, list: Arrival[]) {
+    const twins = new Map(list.map((one) => [one, store.twinInJunk(one.id)]))
+    const junk = store.role(accountId, 'junk')
+    const sync = syncs.get(accountId)
+    if (junk && sync instanceof AccountSync) await sync.syncFolder(junk.id).catch(() => {})
+    if (closed) return []
+    const good = list.filter((one) => !store.spotOf(twins.get(one) ?? 0))
+    guard.decide(
+      good.map((one) => one.id),
+      'good',
+    )
+    changed(accountId)
+    return list.filter((one) => !good.includes(one))
   }
 
   async function logoFor(site: string) {
@@ -257,11 +425,6 @@ export async function createEngine(deps: EngineDeps) {
   }
 
   async function tidy() {
-    if (store.version() === 1) {
-      store.forgetMissingLogos()
-      store.forgetHeads()
-      store.version(2)
-    }
     if (store.version() >= 4) return
     const pause = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(!closed), 4))
     if (store.version() < 2) {
@@ -304,7 +467,10 @@ export async function createEngine(deps: EngineDeps) {
 
   function begin(id: number) {
     const hooks: AccountHooks = {
-      auth: authFor,
+      auth: async (accountId, again) => {
+        await calm
+        return authFor(accountId, again)
+      },
       changed,
       arrived,
       caught,
@@ -312,14 +478,29 @@ export async function createEngine(deps: EngineDeps) {
         if (store.settings().spam !== 'off') guard.look(ids)
         store.transaction(() => ids.forEach((one) => store.sense(one)))
         for (const one of ids) if (fresh.has(one)) track(one)
-        mate.wake()
+        brain?.mate.wake()
       },
       state(accountId, state, error) {
         const before = states.get(accountId)
         if (before?.state === state && before.error === error) return
         states.set(accountId, { state, error })
         deps.emit({ type: 'accounts' })
-        if (state === 'ready') void review(accountId)
+        if (state !== 'ready') return
+        void review(accountId)
+        void file(accountId)
+        hurry(accountId)
+      },
+      refused(_accountId, count, folder) {
+        const what = count === 1 ? 'That mail' : `${count} mails`
+        deps.emit({
+          type: 'did',
+          text: folder
+            ? `${what} couldn’t move to ${folder}. The mailbox may be full.`
+            : `${what} couldn’t be deleted on the server.`,
+          undo: 0,
+          draftId: '',
+          wait: 0,
+        })
       },
     }
     const sync =
@@ -335,7 +516,7 @@ export async function createEngine(deps: EngineDeps) {
     if (input.provider === 'resend')
       return (await new Resend(input.password.trim(), deps.resend).inbox(input.email.trim())).name
     const auth = { user: input.username, pass: input.password }
-    const client = imapClient(input.imap, auth)
+    const client = await imapClient(input.imap, auth)
     try {
       await client.connect()
       await client.logout()
@@ -343,7 +524,7 @@ export async function createEngine(deps: EngineDeps) {
       client.close()
       throw new Error(explain(error, input.imap.host), { cause: error })
     }
-    const transport = smtpTransport(input.smtp, auth)
+    const transport = await smtpTransport(input.smtp, auth)
     try {
       await transport.verify()
     } catch (error) {
@@ -358,26 +539,86 @@ export async function createEngine(deps: EngineDeps) {
 
   function refuseTwice(email: string) {
     if (store.accounts().some((one) => one.email.toLowerCase() === email.toLowerCase()))
-      throw new Error('That account is already in Mono Mail.')
+      throw new Error('That account is already in Keni Mail.')
   }
 
-  async function hand(account: AccountRow, envelope: { from: string; to: string[] }, raw: Buffer) {
-    const transport = smtpTransport(account.smtp, await authFor(account.id, false))
+  function aliasesFor(id: number, list: Address[]) {
+    const main = store.account(id)?.email.toLowerCase()
+    const out = new Map<string, Address>()
+    for (const one of list) {
+      const address = one.address.trim().toLowerCase()
+      if (!ADDRESS.test(address)) throw new Error(`${one.address} isn’t an email address.`)
+      if (address === main) throw new Error('That’s the main address of this account.')
+      out.set(address, { name: one.name.trim(), address })
+    }
+    return [...out.values()]
+  }
+
+  /** `own` is the mail with Bcc in it. */
+  async function hand(
+    account: AccountRow,
+    envelope: { from: string; to: string[] },
+    raw: Buffer,
+    own = raw,
+  ) {
+    let begun = false
+    const transport = await smtpTransport(
+      account.smtp,
+      await authFor(account.id, false),
+      (line) => {
+        if (/^(DATA|BDAT)\b/i.test(line)) begun = true
+      },
+    )
     try {
-      await transport.sendMail({ envelope, raw })
-      return account.provider === 'gmail' || account.provider === 'outlook'
+      const { rejected } = await transport.sendMail({ envelope, raw })
+      const saved = account.provider === 'gmail' || account.provider === 'outlook'
+      return { saved, rejected: rejected.map(String) }
     } catch (error) {
       const secret = await secretOf(account.id)
-      const blocked = (error as { code?: string }).code === 'EAUTH'
-      if (!blocked || secret.kind !== 'oauth' || secret.provider !== 'outlook') throw error
-      await sendWithGraph(secret, raw)
-      return true
+      const blocked = (error as Failure).code === 'EAUTH'
+      if (!blocked || secret.kind !== 'oauth' || secret.provider !== 'outlook')
+        throw Object.assign(error as Error, { begun })
+      await sendWithGraph(secret, own)
+      return { saved: true, rejected: [] as string[] }
     } finally {
       transport.close()
     }
   }
 
-  async function deliver(draftId: string) {
+  /** Puts mail into Sent that didn’t get there when it went out. */
+  async function file(accountId: number) {
+    const sync = syncs.get(accountId)
+    if (!(sync instanceof AccountSync)) return
+    for (const one of store.unfiled(accountId)) {
+      try {
+        await sync.append('sent', Buffer.from(one.raw), ['\\Seen'])
+      } catch {
+        return
+      }
+      store.filed(one.id)
+    }
+  }
+
+  /** The account works again, so mail that waited for the internet can go. */
+  function hurry(accountId: number) {
+    let some = false
+    for (const [id, tried] of tries) {
+      const draft = store.draft(id)
+      if (draft?.accountId !== accountId || draft.state !== 'scheduled') continue
+      if (Date.now() - tried.last < 20_000) continue
+      store.setDraftState(id, 'scheduled', Date.now())
+      some = true
+    }
+    if (some) schedule()
+  }
+
+  function deliver(draftId: string) {
+    const job = attempt(draftId).finally(() => running.delete(job))
+    running.add(job)
+    return job
+  }
+
+  async function attempt(draftId: string) {
     const draft = store.draft(draftId)
     const account = draft && store.account(draft.accountId)
     if (!draft || !account) return
@@ -385,8 +626,12 @@ export async function createEngine(deps: EngineDeps) {
     try {
       const files = await Promise.all(
         draft.files.map(async (file) => {
-          const forwarded = /^attachment:(\d+)$/.exec(file.path)?.[1]
-          const path = forwarded ? (await fileOf(Number(forwarded))).path : file.path
+          const forwarded = Number(/^attachment:(\d+)$/.exec(file.path)?.[1] ?? 0)
+          const id =
+            forwarded && !store.attachment(forwarded)
+              ? store.sameFile(draft.threadId, file.name, file.size) || forwarded
+              : forwarded
+          const path = id ? (await fileOf(id)).path : file.path
           if (!existsSync(path))
             throw new Error(`${file.name} isn’t where it was. Attach it again.`)
           return { ...file, path }
@@ -404,22 +649,55 @@ export async function createEngine(deps: EngineDeps) {
         if (draft.inReplyTo) store.answered(account.id, draft.inReplyTo)
         return changed(account.id)
       }
-      const { raw, envelope } = await buildMessage({ ...draft, files }, account)
-      const saved = await hand(account, envelope, raw)
+      const { raw, own, envelope } = await buildMessage({ ...draft, files }, account)
+      const { saved, rejected } = await hand(account, envelope, raw, own)
+      tries.delete(draftId)
+      if (!saved) store.keepSent(account.id, own)
       store.deleteDraft(draftId)
       if (draft.serverId) store.trashMessage(draft.serverId)
-      deps.emit({ type: 'sent', draftId, ok: true, error: '' })
+      const note = rejected.length
+        ? `Sent, but not to ${rejected.join(', ')}. The server refused ${rejected.length === 1 ? 'that address' : 'those addresses'}.`
+        : ''
+      deps.emit({ type: 'sent', draftId, ok: true, error: '', ...(note ? { note } : {}) })
       if (draft.inReplyTo) store.answered(account.id, draft.inReplyTo)
       if (sync) {
-        if (!saved) await sync.append('sent', raw, ['\\Seen']).catch(() => {})
+        await file(account.id)
         const sent = store.role(account.id, 'sent')
         if (sent) await sync.syncFolder(sent.id).catch(() => {})
         sync.pushSoon()
       }
     } catch (error) {
-      const text = explain(error, account.smtp.host)
+      const it = error as Failure
+      const now = Date.now()
+      const { count, since } = tries.get(draftId) ?? { count: 0, since: now }
+      if (comesBack(error) && now - since < DAY) {
+        const later = now + Math.min(30 * 60_000, 30_000 * 2 ** count)
+        tries.set(draftId, { count: count + 1, since, last: now })
+        store.setDraftState(draftId, 'scheduled', later)
+        const text = it.responseCode
+          ? `${account.smtp.host} doesn’t take mail right now.`
+          : 'No connection, so it’s not sent yet.'
+        if (!count) deps.emit({ type: 'sent', draftId, ok: false, error: text, later })
+        return changed(account.id)
+      }
+      tries.delete(draftId)
+      const text =
+        it.begun && !it.responseCode
+          ? 'The connection broke while it was being sent, so it may have arrived. Check with them before you send it again.'
+          : explain(error, account.smtp.host)
       store.setDraftState(draftId, 'failed', 0, text)
       deps.emit({ type: 'sent', draftId, ok: false, error: text })
+      deps.emit({
+        type: 'notify',
+        accountId: account.id,
+        threadId: '',
+        title: 'A mail wasn’t sent',
+        body: draft.subject || 'No subject',
+        snippet: 'It’s in Drafts.',
+        logo: '',
+        quiet: !store.settings().sound,
+        own: store.settings().banners === 'own',
+      })
     }
     changed(account.id)
   }
@@ -431,6 +709,8 @@ export async function createEngine(deps: EngineDeps) {
       headers: { authorization: `Bearer ${token.accessToken}`, 'content-type': 'text/plain' },
       body: raw.toString('base64'),
       signal: AbortSignal.timeout(60_000),
+    }).catch((error: unknown) => {
+      throw Object.assign(error as Error, { begun: true })
     })
     if (!answer.ok) throw new Error(`Microsoft didn’t take the message (${answer.status}).`)
   }
@@ -438,11 +718,17 @@ export async function createEngine(deps: EngineDeps) {
   async function tick() {
     clearTimeout(timer)
     if (closed || !open()) return
-    const since = lastWake
-    lastWake = Date.now()
-    for (const one of store.dueSnoozes(since)) {
+    // Kept on disk, so what came due while Keni Mail was closed still shows up.
+    const since = Number(store.note('woke')) || Date.now()
+    store.setNote('woke', String(Date.now()))
+    const awake = store.dueSnoozes(since)
+    for (const one of awake) {
       store.act([one.thread_id], 'unread')
       syncs.get(one.account_id)?.pushSoon()
+      if (awake.length > 3) {
+        changed(one.account_id)
+        continue
+      }
       const row = store.thread(one.account_id, one.thread_id)
       const last = row?.messages.at(-1)
       if (row && last)
@@ -459,7 +745,19 @@ export async function createEngine(deps: EngineDeps) {
         })
       changed(one.account_id)
     }
-    for (const one of store.dueFollows(since)) {
+    if (awake.length > 3)
+      deps.emit({
+        type: 'notify',
+        accountId: awake[0]?.account_id ?? 0,
+        threadId: '',
+        title: `${awake.length} mails are back`,
+        body: 'They were hidden until now.',
+        snippet: '',
+        logo: '',
+        quiet: !store.settings().sound,
+        own: store.settings().banners === 'own',
+      })
+    for (const one of store.dueFollows(since).slice(0, 3)) {
       const row = store.thread(one.accountId, one.threadId)
       const who = row?.messages.at(-1)?.to[0]
       if (row && who && store.settings().notify !== 'none')
@@ -621,10 +919,7 @@ export async function createEngine(deps: EngineDeps) {
       for (const sync of syncs.values()) void sync.stop()
       syncs.clear()
     }
-    if (store.settings().ai) {
-      void ai.apply()
-      mate.apply()
-    }
+    applyAi()
     schedule()
   }
   const checks = [
@@ -632,6 +927,12 @@ export async function createEngine(deps: EngineDeps) {
     setInterval(() => void license.check(), DAY / 2),
   ]
   for (const one of checks) one.unref()
+
+  /** Everything with AI in it is big, so it is only loaded once the AI is used. */
+  let brains: Promise<Brain> | null = null
+  let brain: Brain | null = null
+  let starting: NodeJS.Timeout | undefined
+  let writing = ''
 
   const leaving = new Set<string>()
   const listKey = (accountId: number, address: string) =>
@@ -647,7 +948,7 @@ export async function createEngine(deps: EngineDeps) {
     const mail = store.listMail(accountId, who, messageId)
     if (!account || !mail || (bulk && (!mail.eligible || hasLeft(mail.left, mail.date))))
       return null
-    if (mail.verdict === 'spam')
+    if (mail.verdict === 'spam' || mail.verdict === 'danger')
       throw new Error('This looks like spam. Move it to Spam instead of answering it.')
     const ways = waysOut(mail.unsubscribe)
     const done = (how: 'done' | 'mail') => {
@@ -666,6 +967,11 @@ export async function createEngine(deps: EngineDeps) {
       }
     }
     const to = readMailto(ways.mail)
+    // It would go out in your name, so you see it first unless it’s clearly just an unsubscribe.
+    if (to && !isPlainLeave(to, who)) {
+      if (ways.web) return { how: 'page', url: ways.web }
+      return { how: 'write', url: ways.mail }
+    }
     if (to && sync instanceof AccountSync) {
       const { raw, envelope } = await plainMessage(account, to.address, to.subject, to.body)
       const sent = await hand(account, envelope, raw).then(
@@ -683,6 +989,23 @@ export async function createEngine(deps: EngineDeps) {
     throw new Error('This sender didn’t add a way to unsubscribe.')
   }
 
+  async function inviteOf(fileId: number) {
+    const { path } = await fileOf(fileId)
+    return readInvite(await readFile(path, 'utf8'))
+  }
+
+  /** A conversation with everything in it, or as much as there is after 20 seconds. */
+  async function whole(accountId: number, threadId: string) {
+    const now = store.thread(accountId, threadId)
+    if (!now?.messages.some((one) => !one.loaded)) return now
+    const loading = syncs.get(accountId || now.accountId)?.loadThread(threadId)
+    await Promise.race([
+      Promise.resolve(loading).catch(() => {}),
+      new Promise((done) => setTimeout(done, 20_000).unref()),
+    ])
+    return store.thread(accountId, threadId)
+  }
+
   const api: EngineApi = {
     license: () => {
       void license.count().catch(() => {})
@@ -698,6 +1021,7 @@ export async function createEngine(deps: EngineDeps) {
         unread: store.unread(row.id),
         folders: store.publicFolders(row.id),
         groups: store.groups(row.id),
+        blocked: store.blocked(row.id),
         fresh: (store.role(row.id, 'inbox')?.low_uid ?? null) === null,
       })),
     discover,
@@ -734,7 +1058,7 @@ export async function createEngine(deps: EngineDeps) {
       const found = await discover(email)
       const { imap } = ENDPOINTS[provider]
       const smtp = found.provider === provider ? found.smtp : ENDPOINTS[provider].smtp
-      const probe = imapClient(imap, { user: email, accessToken: secret.accessToken })
+      const probe = await imapClient(imap, { user: email, accessToken: secret.accessToken })
       try {
         await probe.connect()
         await probe.logout()
@@ -763,7 +1087,10 @@ export async function createEngine(deps: EngineDeps) {
       store.updateAccount(id, {
         ...(patch.name === undefined ? {} : { name: patch.name }),
         ...(patch.signature === undefined ? {} : { signature: patch.signature }),
+        ...(patch.aliases ? { aliases: aliasesFor(id, patch.aliases) } : {}),
+        ...(patch.away ? { away: patch.away } : {}),
       })
+      if (patch.aliases) changed(id)
       deps.emit({ type: 'accounts' })
     },
     async updatePassword(id, password) {
@@ -871,12 +1198,29 @@ export async function createEngine(deps: EngineDeps) {
     },
     snooze(threadIds, until) {
       const accounts = new Set<number>()
+      const undo: Undo = []
+      // It comes back to the inbox, so it has to be there.
+      const outside =
+        until > 0 ? threadIds.filter((id) => store.thread(0, id)?.role !== 'inbox') : []
+      for (const id of outside) {
+        const role = store.thread(0, id)?.role
+        if (role === 'trash' || role === 'junk')
+          throw new Error(`Take it out of ${role === 'trash' ? 'Trash' : 'Spam'} first.`)
+        if (!store.incomingIn(id).length)
+          throw new Error('Only mail you got can come back later. For your own, use “Remind me”.')
+      }
+      if (outside.length) {
+        const moved = store.act(outside, 'inbox')
+        undo.push(...moved.undo)
+        poke(moved.accounts)
+      }
       for (const id of threadIds) {
         const accountId = store.snooze(id, until)
         if (accountId !== undefined) accounts.add(accountId)
       }
       for (const id of accounts) changed(id)
       schedule()
+      return undo
     },
     categorize(accountId, address, category) {
       store.categorize(accountId, address.toLowerCase(), category)
@@ -911,7 +1255,7 @@ export async function createEngine(deps: EngineDeps) {
         try {
           const answer = await requestLeave(accountId, address, messageId, true)
           if (!answer) result.skipped++
-          else if (answer.how === 'page') result.manual.push(list)
+          else if (answer.how === 'page' || answer.how === 'write') result.manual.push(list)
           else result.sent++
         } catch {
           result.failed.push(list)
@@ -956,6 +1300,11 @@ export async function createEngine(deps: EngineDeps) {
       for (const id of new Set(threadIds.map((one) => store.threadAccount(one))))
         if (id !== undefined) changed(id)
       return undo
+    },
+    shelves: (accountId) => store.shelves(accountId),
+    reopen(threadIds) {
+      const accounts = new Set(threadIds.map((one) => store.reopen(one)))
+      for (const id of accounts) if (id !== undefined) changed(id)
     },
     expect(threadId, until) {
       const accountId = store.expect(threadId, until)
@@ -1028,6 +1377,131 @@ export async function createEngine(deps: EngineDeps) {
       store.trustImages(accountId, address)
       changed(accountId)
     },
+    mute(threadIds, on) {
+      const list = threadIds.filter((one) => store.isMuted(one) !== on)
+      if (!list.length) return
+      const { undo, accounts } = on ? store.act(list, 'archive') : store.act([], 'archive')
+      const over = on ? store.finish(list) : []
+      const turn = (now: boolean) => {
+        list.forEach((one) => store.mute(one, now))
+        poke(new Set([...accounts, ...list.flatMap((one) => store.threadAccount(one) ?? [])]))
+      }
+      turn(on)
+      didIt(
+        on ? 'Muted. New answers skip the inbox' : 'New answers come to the inbox again',
+        () => {
+          turn(!on)
+          api.undo([...undo, ...over])
+        },
+      )
+    },
+    block(accountId, address, on) {
+      const who = address.trim().toLowerCase()
+      const mine = store.accounts().some((one) => ownAddresses(one).includes(who))
+      if (mine) throw new Error('That’s your own address.')
+      const undo = on ? store.inboxFrom(accountId, who) : []
+      const turn = (now: boolean) => {
+        store.block(accountId, who, now)
+        deps.emit({ type: 'accounts' })
+      }
+      turn(on)
+      if (undo.length)
+        store.place(
+          undo.map((one) => one.id),
+          store.role(accountId, 'junk') ? 'junk' : 'trash',
+        )
+      poke([accountId])
+      didIt(on ? `Blocked ${who}` : `Unblocked ${who}`, () => {
+        turn(!on)
+        store.undo(undo)
+        poke([accountId])
+      })
+    },
+    templates: () => store.templates(),
+    saveTemplate({ id, name, subject, html }) {
+      const called = name.trim().slice(0, 80)
+      if (!called) throw new Error('Give it a name.')
+      const saved = store.saveTemplate({ ...(id ? { id } : {}), name: called, subject, html })
+      deps.emit({ type: 'templates' })
+      return saved
+    },
+    removeTemplate(id) {
+      const it = store.templates().find((one) => one.id === id)
+      if (!it) return
+      store.removeTemplate(id)
+      deps.emit({ type: 'templates' })
+      didIt('Template deleted', () => {
+        store.saveTemplate({ name: it.name, subject: it.subject, html: it.html })
+        deps.emit({ type: 'templates' })
+      })
+    },
+    readAll(accountId, view) {
+      const { rows } = store.threads(accountId, view, 100_000)
+      const ids = rows.flatMap((one) => (one.unread ? [one.id] : []))
+      if (!ids.length) return 0
+      const undo = api.act(ids, 'read')
+      didIt(`${ids.length === 1 ? 'One mail' : `${ids.length} mails`} marked as read`, () =>
+        api.undo(undo),
+      )
+      return ids.length
+    },
+    async empty(accountId, role) {
+      let count = 0
+      const jobs: Promise<unknown>[] = []
+      for (const account of store.accounts()) {
+        if (accountId && account.id !== accountId) continue
+        const folder = store.role(account.id, role)
+        const sync = syncs.get(account.id)
+        if (!folder || !sync) continue
+        count += store.emptyFolder(folder.id)
+        changed(account.id)
+        if (sync instanceof AccountSync) jobs.push(sync.emptyFolder(folder.id))
+        else sync.pushSoon()
+      }
+      const done = await Promise.allSettled(jobs)
+      if (done.some((one) => one.status === 'rejected'))
+        throw new Error('Not everything could be deleted on the server. Try again in a moment.')
+      return count
+    },
+    rules: () => store.rules(),
+    saveRule(rule) {
+      if (!hasCondition(rule)) throw new Error('Say which mail the rule is for.')
+      if (!doesSomething(rule)) throw new Error('Pick what happens with that mail.')
+      const id = store.saveRule(rule)
+      deps.emit({ type: 'rules' })
+      return id
+    },
+    removeRule(id) {
+      const rule = store.rules().find((one) => one.id === id)
+      if (!rule) return
+      store.removeRule(id)
+      deps.emit({ type: 'rules' })
+      didIt('Rule deleted', () => {
+        store.saveRule({ ...rule, id: 0 })
+        deps.emit({ type: 'rules' })
+      })
+    },
+    runRule(id) {
+      const rule = store.rules().find((one) => one.id === id)
+      if (!rule) return 0
+      const before = store.transaction(() =>
+        store.inInbox(rule.accountId).flatMap((one) => {
+          const mail = store.facts(one)
+          const change = mail && fitsRule(rule, mail) ? store.obey(one, [rule]) : null
+          return change && JSON.stringify(change.before) !== JSON.stringify(change.after)
+            ? [change.before]
+            : []
+        }),
+      )
+      const accounts = new Set(before.map((one) => one.account_id))
+      poke(accounts)
+      if (before.length)
+        didIt(`${before.length === 1 ? 'One mail' : `${before.length} mails`} sorted`, () => {
+          store.transaction(() => before.forEach((one) => store.setAs(one)))
+          poke(accounts)
+        })
+      return before.length
+    },
     trustSender(accountId, threadId) {
       guard.decide(store.incomingIn(threadId), 'good')
       changed(accountId)
@@ -1040,11 +1514,68 @@ export async function createEngine(deps: EngineDeps) {
       lookingFor.set(site, job)
       return job
     },
+    async invite(messageId) {
+      const found = store.calendarFile(messageId)
+      if (!found) return null
+      const invite = await inviteOf(found.id)
+      if (!invite) return null
+      return { ...invite, answer: store.answerTo(found.account_id, invite), fileId: found.id }
+    },
+    async answerInvite(messageId, answer) {
+      const found = store.calendarFile(messageId)
+      const account = found && store.account(found.account_id)
+      const invite = found && (await inviteOf(found.id))
+      const said = SAID[answer]
+      if (!account || !invite?.organizer || !said)
+        throw new Error('This invitation can’t be answered from here.')
+      // Calendars only take an answer from an address that was invited.
+      const mine = ownAddresses(account)
+      const me = invite.guests.find((one) => mine.includes(one.address))?.address ?? account.email
+      const [subject, text] = said
+      const file = answerFile(invite, { name: account.name, address: me }, answer)
+      const words = `${account.name || me} ${text}\n\n${invite.title}`
+      const sync = syncs.get(account.id)
+      try {
+        if (sync instanceof ResendSync) {
+          const draft = blankDraft(account, {
+            to: [invite.organizer],
+            subject: `${subject}: ${invite.title}`,
+          })
+          const type = 'text/calendar; charset=utf-8; method=REPLY'
+          const files = [{ name: 'invite.ics', data: Buffer.from(file), type }]
+          await sync.send(draft, textToHtml(words), files)
+        } else {
+          const { raw, envelope } = await inviteAnswer(
+            account,
+            me,
+            invite.organizer.address,
+            `${subject}: ${invite.title}`,
+            words,
+            file,
+          )
+          await hand(account, envelope, raw)
+        }
+      } catch (error) {
+        throw new Error(explain(error, account.smtp.host), { cause: error })
+      }
+      store.setAnswer(account.id, invite, answer)
+      store.finish([found.thread_id])
+      changed(account.id)
+    },
+    async preview(id) {
+      const { file, path } = await fileOf(id)
+      const look = lookOf(file.name)
+      if (!look) throw new Error('Keni Mail can’t show this kind of file.')
+      const data = await readFile(path)
+      if (look !== 'text') return { data: new Uint8Array(data), text: '', cut: false }
+      const part = data.subarray(0, MOST_TEXT)
+      return { data: null, text: readable(part), cut: data.length > part.length }
+    },
     async openAttachment(id) {
       const name = store.attachment(id)?.name ?? ''
       if (name && !opens(name))
         throw new Error(
-          'Mono Mail doesn’t open this kind of file. Save it if you trust the sender.',
+          'Keni Mail doesn’t open this kind of file. Save it if you trust the sender.',
         )
       const { path } = await fileOf(id)
       await deps.openPath(path)
@@ -1065,15 +1596,34 @@ export async function createEngine(deps: EngineDeps) {
       store.saveDraft({ ...draft, state: 'draft', sendAt: 0, error: '' })
       changed(draft.accountId)
     },
-    deleteDraft(id) {
+    deleteDraft(id, serverId = 0) {
       const draft = store.draft(id)
+      if (draft?.state === 'sending') throw new Error('Too late, it’s already being sent.')
       store.deleteDraft(id)
-      if (draft?.serverId) store.trashMessage(draft.serverId)
-      if (draft) poke([draft.accountId])
+      tries.delete(id)
+      const copy = draft?.serverId || serverId
+      const owner = (copy ? store.trashMessage(copy) : undefined) ?? draft?.accountId
+      if (owner) poke([owner])
+    },
+    async serverDraft(accountId, threadId) {
+      const now = await whole(accountId, threadId)
+      const message = now?.messages.findLast((one) => one.draft)
+      if (!now || !message) return null
+      if (!message.loaded)
+        throw new Error('This draft isn’t here yet. Check your connection and try again.')
+      const spot = store.spotOf(message.id)
+      const sync = syncs.get(now.accountId)
+      const bcc =
+        spot?.srv_uid && sync instanceof AccountSync
+          ? await sync.bccOf(spot.srv_folder_id, spot.srv_uid).catch(() => null)
+          : null
+      return { message, bcc }
     },
     send(id, at) {
       const draft = store.draft(id)
       if (!draft) throw new Error('That draft is gone.')
+      if (draft.state === 'sending') throw new Error('It’s already being sent.')
+      tries.delete(id)
       if (![...draft.to, ...draft.cc, ...draft.bcc].length)
         throw new Error('Add someone to send it to.')
       store.setDraftState(id, 'scheduled', at)
@@ -1083,6 +1633,7 @@ export async function createEngine(deps: EngineDeps) {
     unsend(id) {
       const draft = store.draft(id)
       if (!draft || draft.state === 'sending') return null
+      tries.delete(id)
       store.setDraftState(id, 'draft', 0)
       changed(draft.accountId)
       schedule()
@@ -1093,8 +1644,10 @@ export async function createEngine(deps: EngineDeps) {
     setSettings({ googleClientSecret, ...patch }) {
       const now = shown(store.setSettings(patch))
       if (googleClientSecret !== undefined) seal(googleClientSecret)
-      if ('ai' in patch || 'aiMay' in patch || 'aiHidden' in patch) void ai.apply()
-      if ('ai' in patch || 'aiModel' in patch || 'aiAhead' in patch) mate.apply()
+      const keys = Object.keys(patch)
+      const doors = keys.some((key) => DOOR.has(key))
+      const mind = keys.some((key) => MIND.has(key))
+      if (doors || mind) applyAi(doors, mind)
       if ('followDays' in patch) {
         for (const one of store.accounts()) changed(one.id)
         schedule()
@@ -1105,76 +1658,109 @@ export async function createEngine(deps: EngineDeps) {
         : { ...now, googleClientSecret: googleClientSecret && 'saved' }
     },
     sync: (accountId) => each(accountId).forEach((id) => void need(id).sync()),
-    ai: () => ai.info(),
-    connectDesktop: (on) => ai.connectDesktop(on),
-    asks: () => ai.asks(),
-    answerAsk: (id, yes) => ai.answer(id, yes),
+    ai: async () => (await think()).ai.info(),
+    connectDesktop: async (on) => (await think()).ai.connectDesktop(on),
+    asks: () => brain?.ai.asks() ?? [],
+    answerAsk: (id, yes) => brain?.ai.answer(id, yes),
+    signIns: () => brain?.ai.signIns() ?? [],
+    answerSignIn: (id, yes, hidden = []) => brain?.ai.answerSignIn(id, yes, hidden),
+    askSignIn: (app) => brain?.ai.askSignIn(app),
+    signOut: (app) => brain?.ai.signOut(app),
     undoAi(key) {
       const mine = undos.get(key)
       undos.delete(key)
-      if (mine) api.undo(mine)
-      else ai.undo(key)
+      if (mine) mine()
+      else brain?.ai.undo(key)
     },
-    editing: (id) => ai.editing(id),
-    local: () => mate.look(),
-    pullModel: (name) => mate.pull(name),
-    stopPull: () => mate.stopPull(),
-    chat: () => mate.chat(),
-    say: (text, threadId) => mate.say(text, threadId),
-    stopChat: () => mate.stop(),
-    clearChat: () => mate.clear(),
+    editing(id) {
+      writing = id
+      brain?.ai.editing(id)
+    },
+    local: async () => (await think()).mate.look(),
+    pullModel: async (name) => (await think()).mate.pull(name),
+    stopPull: () => brain?.mate.stopPull(),
+    saveKey: async (cloud, key) => (await think()).mate.saveKey(cloud, key),
+    removeKey: async (cloud) => (await think()).mate.removeKey(cloud),
+    chat: () => brain?.mate.chat() ?? { lines: [], doing: '', busy: false },
+    say: (text, threadId) => brain?.mate.say(text, threadId),
+    stopChat: () => brain?.mate.stop(),
+    clearChat: () => brain?.mate.clear(),
     async suggest(threadId) {
       const accountId = store.threadAccount(threadId)
       if (accountId === undefined) throw new Error('This mail is gone.')
-      return mate.suggest(accountId, threadId)
+      return (await think()).mate.suggest(accountId, threadId)
     },
-    rewrite: (text, how) => mate.rewrite(text, how),
+    rewrite: async (text, how) => (await think()).mate.rewrite(text, how),
   }
 
-  const ai = createAi({
-    dir: deps.dir,
-    place: { app: '', desktop: '', downloads: deps.dir, ...deps.ai },
-    wait: deps.ai?.wait,
-    store,
-    api,
-    allowed: open,
-    emit: deps.emit,
-    file: async (id) => (await fileOf(id)).path,
-    async whole(accountId, threadId) {
-      const now = store.thread(accountId, threadId)
-      if (!now?.messages.some((one) => !one.loaded)) return now
-      const loading = syncs.get(accountId)?.loadThread(threadId)
-      await Promise.race([
-        Promise.resolve(loading).catch(() => {}),
-        new Promise((done) => setTimeout(done, 20_000).unref()),
-      ])
-      return store.thread(accountId, threadId)
-    },
-  })
-  const mate = createMate({
-    kit: ai.kit,
-    base: deps.ollama?.base,
-    rest: deps.ollama?.rest,
-    allowed: open,
-    emit: deps.emit,
-    changed,
-  })
-  if (store.settings().ai) {
-    void ai.apply()
-    mate.apply()
+  async function load(): Promise<Brain> {
+    const [door, mind] = await Promise.all([import('./ai.ts'), import('./mate.ts')])
+    if (closed) throw new Error('Keni Mail is closing.')
+    const ai = door.createAi({
+      dir: deps.dir,
+      place: { app: '', desktop: '', downloads: deps.dir, ...deps.ai },
+      wait: deps.ai?.wait,
+      store,
+      api,
+      allowed: open,
+      emit: deps.emit,
+      file: async (id) => (await fileOf(id)).path,
+      whole,
+    })
+    ai.editing(writing)
+    const mate = mind.createMate({
+      kit: ai.kit,
+      base: deps.ollama?.base,
+      rest: deps.ollama?.rest,
+      clouds: deps.clouds,
+      keys: {
+        has: (cloud) => !!store.note(`key-${cloud}`),
+        read: (cloud) => deps.decrypt(store.note(`key-${cloud}`)),
+        async write(cloud, key) {
+          store.setSecret(`key-${cloud}`, key && (await deps.encrypt(key)))
+        },
+      },
+      allowed: open,
+      emit: deps.emit,
+      changed,
+    })
+    return (brain = { ai, mate })
   }
+  const think = () => (brains ??= load())
+
+  /** Does nothing while the AI is off and was never on. */
+  function applyAi(doors = true, mind = true) {
+    if (!brains && !store.settings().ai) return
+    void think()
+      .then(({ ai, mate }) => {
+        if (doors) void ai.apply()
+        if (mind) mate.apply()
+      })
+      .catch(() => {})
+  }
+  // The mail comes first.
+  if (store.settings().ai) starting = setTimeout(applyAi, deps.ai?.wait ?? 700)
 
   if (open()) for (const account of store.accounts()) begin(account.id)
   void tick()
-  void tidy()
-  void sweep().catch(() => {})
+  // What an older version got wrong must not be seen again. The rest of the cleaning can wait.
+  if (store.version() === 1) {
+    store.forgetMissingLogos()
+    store.forgetHeads()
+    store.version(2)
+  }
+  void calm.then(() => {
+    if (closed) return
+    void tidy()
+    void sweep().catch(() => {})
+  })
 
   const guarded = new Proxy(api, {
     get(target, name: EngineMethod) {
       const method = target[name]
       if (typeof method !== 'function' || ALWAYS.has(name) || open()) return method
       return () => {
-        throw new Error('Mono Mail needs a license key first.')
+        throw new Error('Keni Mail needs a license key first.')
       }
     },
   })
@@ -1185,10 +1771,15 @@ export async function createEngine(deps: EngineDeps) {
     newId: () => randomUUID(),
     async close() {
       checks.forEach(clearTimeout)
-      mate.close()
-      await ai.close().catch(() => {})
+      clearTimeout(starting)
+      await brains?.catch(() => {})
+      brain?.mate.close()
+      await Promise.race([
+        brain?.ai.close().catch(() => {}),
+        new Promise((done) => setTimeout(done, 2000).unref()),
+      ])
       const soon = !open() ? [] : store.dueDrafts(Date.now() + store.settings().undoSeconds * 1000)
-      await Promise.all(soon.map((draft) => deliver(draft.id)))
+      await Promise.all([...running, ...soon.map((draft) => deliver(draft.id))])
       let patience: NodeJS.Timeout | undefined
       await Promise.race([
         Promise.all([...syncs.values()].map((sync) => sync.flush().catch(() => {}))),
@@ -1217,7 +1808,7 @@ async function quarantine(path: string) {
     await writeFile(`${path}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch(() => {})
   if (process.platform !== 'darwin') return
   const when = Math.floor(Date.now() / 1000).toString(16)
-  const value = `0081;${when};Mono Mail;${randomUUID().toUpperCase()}`
+  const value = `0081;${when};Keni Mail;${randomUUID().toUpperCase()}`
   await run('/usr/bin/xattr', ['-w', 'com.apple.quarantine', value, path])
 }
 

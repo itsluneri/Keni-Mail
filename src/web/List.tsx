@@ -1,4 +1,6 @@
 import {
+  memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -9,7 +11,9 @@ import {
 } from 'react'
 import type { Draft, Settings, Sort, ThreadRow, View } from '../shared/types.ts'
 import { eras } from '../shared/eras.ts'
-import { Avatar, isKnown, useLogo } from './Avatar.tsx'
+import { Avatar } from './Avatar.tsx'
+import { AwayLine } from './Away.tsx'
+import { Clear } from './Clear.tsx'
 import { Blank } from './Blank.tsx'
 import { compose, openDraft } from './compose.ts'
 import { engine } from './engine.ts'
@@ -20,7 +24,7 @@ import { Subscriptions } from './Subscriptions.tsx'
 import { FolderTag } from './Folders.tsx'
 import { LabelTag } from './Labels.tsx'
 import { FIRST_DAY, TITLES, ago, count, nameOf, short, time, when } from './format.ts'
-import { placeItems } from './groups.ts'
+import { briefly } from './groups.ts'
 import { Icon } from './icons.tsx'
 import { Trouble } from './Header.tsx'
 import { rowLeaves, useShift } from './motion.tsx'
@@ -35,23 +39,24 @@ import {
   get,
   goView,
   keepPlace,
+  mute,
   openLabel,
   openMove,
+  openOwn,
   openRow,
   placeOf,
   reachEnd,
   set,
   snooze,
   toggleSelect,
-  toggleStar,
   useAccount,
   useApp,
 } from './store.ts'
 import { IconButton, Menu, WhenMenu } from './ui.tsx'
-import { WhoHead } from './Who.tsx'
+import { WhoHead, WhoMenu } from './Who.tsx'
 
-const ROW = 36
-const HEAD = 32
+const ROW = 40
+const HEAD = 36
 const OVERSCAN = 8
 
 type Plan = {
@@ -165,26 +170,8 @@ function useArrivals(rows: ThreadRow[], shown: string) {
   return { arriving: arriving.current, calm: seen.current.still }
 }
 
-function Face({ site }: { site: string }) {
-  const logo = useLogo(site)
-  const on = useApp((s) => s.settings?.logos !== false)
-  if (!on || (!logo && isKnown(site))) return null
-  return (
-    <span className="face">
-      <Avatar site={site} />
-    </span>
-  )
-}
-
-function Mark({ row }: { row: ThreadRow }) {
-  return (
-    <span className="mark">
-      {row.unread && <i className="dot" role="img" aria-label="Unread" />}
-    </span>
-  )
-}
-
-function Row({
+/** Only drawn again when something about this mail changed, so scrolling stays light. */
+const Row = memo(function Row({
   row,
   index,
   top,
@@ -220,6 +207,9 @@ function Row({
   onMenu(event: MouseEvent, id: string): void
 }) {
   const box = useRef<HTMLDivElement>(null)
+  /** The buttons come with the pointer or the focus. Until then they would only cost time. */
+  const [near, setNear] = useState(false)
+  const come = () => near || setNear(true)
   useLayoutEffect(() => {
     const it = box.current
     const { shown } = get()
@@ -256,6 +246,8 @@ function Row({
         else openRow(index)
       }}
       onContextMenu={(event) => onMenu(event, row.id)}
+      onPointerEnter={come}
+      onFocus={come}
     >
       <button
         type="button"
@@ -264,19 +256,13 @@ function Row({
         data-picking={picking || undefined}
         onClick={stop((event) => toggleSelect(row.id, event.shiftKey))}
       >
-        {picked ? (
-          <i className="tick on">
-            <Icon name="check" size={12} bold />
-          </i>
-        ) : (
-          <>
-            <Mark row={row} />
-            <i className="tick" />
-          </>
-        )}
+        {row.unread && <i className="dot" role="img" aria-label="Unread" />}
+        <i className={picked ? 'tick on' : 'tick'}>
+          {picked && <Icon name="check" size={12} bold />}
+        </i>
       </button>
       <span className="sender" {...(row.mine ? {} : { 'data-tip': row.address })}>
-        {row.verdict === 'ok' && row.logo && <Face site={row.logo} />}
+        {row.verdict === 'ok' && <Avatar site={row.logo} />}
         <span className="name">{plain && !row.mine ? row.address : row.sender}</span>
         {row.verdict !== 'ok' && (
           <i className="wary" data-kind={row.verdict}>
@@ -299,45 +285,55 @@ function Row({
         {row.starred && <Icon name="star" size={16} className="starred" />}
       </span>
       <time>{row.snoozed ? short(row.snoozed) : clock ? time(row.date) : short(row.date)}</time>
-      <span className="quick">
-        {row.task ? (
+      {near && (
+        <span className="quick">
+          {row.task ? (
+            <IconButton
+              icon="check-circle"
+              label="Done  D"
+              onClick={stop(() => void finish([row.id]))}
+            />
+          ) : (
+            <IconButton
+              icon={row.unread ? 'check-circle' : 'mail-unread'}
+              label={row.unread ? 'Mark as read  U' : 'Mark as unread  U'}
+              onClick={stop(() => void act(row.unread ? 'read' : 'unread', [row.id]))}
+            />
+          )}
           <IconButton
-            icon="check-circle"
-            label="Done  D"
-            onClick={stop(() => void finish([row.id]))}
+            icon="archive"
+            label="Archive  E"
+            onClick={stop(() => void act('archive', [row.id]))}
           />
-        ) : (
           <IconButton
-            icon={row.unread ? 'check-circle' : 'mail-unread'}
-            label={row.unread ? 'Mark as read  U' : 'Mark as unread  U'}
-            onClick={stop(() => void act(row.unread ? 'read' : 'unread', [row.id]))}
+            icon="clock"
+            label="Snooze  H"
+            onClick={stop((event) => onSnooze(event.currentTarget, row.id))}
           />
-        )}
-        <IconButton
-          icon="archive"
-          label="Archive  E"
-          onClick={stop(() => void act('archive', [row.id]))}
-        />
-        <IconButton
-          icon="clock"
-          label="Snooze  H"
-          onClick={stop((event) => onSnooze(event.currentTarget, row.id))}
-        />
-        <IconButton
-          icon="trash"
-          label="Trash  #"
-          onClick={stop(() => void act('trash', [row.id]))}
-        />
-      </span>
+          <IconButton
+            icon="trash"
+            label="Trash  #"
+            onClick={stop(() => void act('trash', [row.id]))}
+          />
+        </span>
+      )}
     </div>
   )
-}
+})
 
 function DraftRow({ draft }: { draft: Draft }) {
   const to = [...draft.to, ...draft.cc, ...draft.bcc].map(nameOf).join(', ')
   const text = new DOMParser().parseFromString(draft.html, 'text/html').body.textContent
   return (
-    <div role="row" className="row still" onClick={() => void openDraft(draft.id)}>
+    <div
+      role="row"
+      tabIndex={0}
+      className="row still"
+      onClick={() => void openDraft(draft.id, true)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') void openDraft(draft.id, true)
+      }}
+    >
       <span className="lead">
         {draft.state === 'failed' ? (
           <Icon name="alert-circle" size={16} className="failed" />
@@ -435,6 +431,7 @@ function Empty() {
       <div className="ghosts" aria-label="Getting your mail" role="status">
         {Array.from({ length: 12 }, (_, n) => (
           <div key={n} className="ghost-row" style={{ '--n': n } as CSSProperties}>
+            <i />
             <i style={{ width: 60 + ((n * 37) % 60) }} />
             <i style={{ width: `${34 + ((n * 23) % 44)}%` }} />
           </div>
@@ -499,6 +496,7 @@ export function List() {
     selection: ReadonlySet<string>
     lists?: NamedList[]
     chooseLists?: boolean
+    sender?: boolean
   } | null>(null)
   const drafts = view.kind === 'role' && view.role === 'drafts' ? all : []
   useShift(scroller, drafts.map((one) => one.id).join(), shown)
@@ -579,12 +577,20 @@ export function List() {
       setMenu((current) => (current === at ? { ...at, lists } : current))
     }, fail)
   }
+  const latest = useRef(openMenu)
+  latest.current = openMenu
+  const onMenu = useCallback((event: MouseEvent, id: string) => latest.current(event, id), [])
+  const onSnooze = useCallback((anchor: HTMLElement, id: string) => setSnoozing({ anchor, id }), [])
   const lists = menu?.lists ?? []
   const multiple = chosen && selected.size > 1 && selected.has(chosen.id)
+  const picked = multiple ? [...selected] : chosen ? [chosen.id] : []
+  const trash = view.kind === 'role' && view.role === 'trash'
   return (
     <>
       <section className="pane">
         <Trouble />
+        <AwayLine />
+        <Clear />
         <div className="list" ref={scroller} onScroll={measure} role="grid" aria-label="Messages">
           {drafts.map((draft) => (
             <DraftRow key={draft.id} draft={draft} />
@@ -632,8 +638,8 @@ export function List() {
                   labeled={view.kind === 'label' ? view.id : 0}
                   preview={preview}
                   from={names.get(row.accountId) ?? ''}
-                  onSnooze={(anchor, id) => setSnoozing({ anchor, id })}
-                  onMenu={openMenu}
+                  onSnooze={onSnooze}
+                  onMenu={onMenu}
                 />
               ))}
             </div>
@@ -656,29 +662,43 @@ export function List() {
       {menu?.chooseLists && chosen && (
         <LeaveMenu anchor={menu} lists={lists} onClose={() => setMenu(null)} />
       )}
-      {menu && !menu.chooseLists && chosen && (
+      {menu?.sender && chosen && who && (
+        <WhoMenu
+          who={who}
+          site={chosen.logo}
+          anchor={menu}
+          accountId={chosen.accountId}
+          category={chosen.category}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {menu && !menu.chooseLists && !menu.sender && chosen && (
         <Menu
           anchor={menu}
           onClose={() => setMenu(null)}
-          {...(who ? { head: <WhoHead who={who} site={chosen.logo} /> } : {})}
+          {...(multiple
+            ? { head: <p className="menu-title picked">{selected.size} mails</p> }
+            : who
+              ? { head: <WhoHead who={who} site={chosen.logo} /> }
+              : {})}
           items={[
             {
               label: 'Archive',
               icon: 'archive',
               hint: 'E',
-              run: () => void act('archive', [chosen.id]),
+              run: () => void act('archive', picked),
             },
             {
               label: 'Move to a folder…',
               icon: 'folder',
               hint: 'V',
-              run: () => openMove({ x: menu.x, y: menu.y }, [chosen.id]),
+              run: () => openMove({ x: menu.x, y: menu.y }, picked),
             },
             {
               label: 'Label…',
               icon: 'tag',
               hint: 'L',
-              run: () => openLabel({ x: menu.x, y: menu.y }, [chosen.id]),
+              run: () => openLabel({ x: menu.x, y: menu.y }, picked),
             },
             ...(chosen.task
               ? [
@@ -686,7 +706,7 @@ export function List() {
                     label: 'Done',
                     icon: 'check' as const,
                     hint: 'D',
-                    run: () => void finish([chosen.id]),
+                    run: () => void finish(picked),
                   },
                 ]
               : []),
@@ -703,25 +723,53 @@ export function List() {
               label: chosen.unread ? 'Mark as read' : 'Mark as unread',
               icon: chosen.unread ? 'check-circle' : 'mail-unread',
               hint: 'U',
-              run: () => void act(chosen.unread ? 'read' : 'unread', [chosen.id]),
+              run: () => void act(chosen.unread ? 'read' : 'unread', picked),
             },
             {
               label: chosen.starred ? 'Remove star' : 'Star',
               icon: 'star',
               hint: 'S',
-              run: () => void toggleStar([chosen.id]),
+              run: () => void act(chosen.starred ? 'unstar' : 'star', picked),
             },
+            ...(multiple
+              ? []
+              : [
+                  {
+                    label: 'Open in its own window',
+                    icon: 'window' as const,
+                    hint: '⇧O',
+                    run: () => openOwn(chosen.id),
+                  },
+                ]),
             ...(chosen.snoozed
               ? [
                   {
                     label: 'Bring back now',
                     icon: 'clock' as const,
-                    run: () => void snooze(0, [chosen.id]),
+                    run: () => void snooze(0, picked),
                   },
                 ]
               : []),
             'line',
-            ...(who && !junk ? placeItems(who, chosen.accountId) : []),
+            ...(who && !multiple
+              ? [
+                  {
+                    label: `Mail from ${briefly(who)}…`,
+                    icon: 'filter' as const,
+                    run: () => setMenu({ ...menu, sender: true }),
+                  },
+                ]
+              : []),
+            ...(junk || trash
+              ? []
+              : [
+                  {
+                    label: 'Mute',
+                    icon: 'bell-off' as const,
+                    hint: 'M',
+                    run: () => void mute(picked),
+                  },
+                ]),
             ...(lists.length
               ? [
                   {
@@ -752,20 +800,20 @@ export function List() {
               ? {
                   label: 'Not spam',
                   icon: 'shield-check' as const,
-                  run: () => void act('inbox', [chosen.id]),
+                  run: () => void act('inbox', picked),
                 }
               : {
                   label: 'Spam',
                   icon: 'octagon' as const,
                   hint: '!',
-                  run: () => void act('junk', [chosen.id]),
+                  run: () => void act('junk', picked),
                 },
             {
-              label: 'Trash',
+              label: trash ? 'Delete for good' : 'Trash',
               icon: 'trash',
               hint: '#',
               danger: true,
-              run: () => void act('trash', [chosen.id]),
+              run: () => void act('trash', picked),
             },
           ]}
         />

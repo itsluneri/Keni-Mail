@@ -8,6 +8,7 @@ import { ClientId, Field } from './AddAccount.tsx'
 import { DIVIDER, move, orderOf, setIcon, show, useBoxes, type Box } from './boxes.ts'
 import { ADDRESS } from '../shared/draft.ts'
 import { People } from './ComposeView.tsx'
+import { ComputerLines } from './ComputerPane.tsx'
 import { bridge, engine } from './engine.ts'
 import { IconPick } from './IconPick.tsx'
 import { nameOf } from './format.ts'
@@ -16,10 +17,23 @@ import { Icon, type IconName } from './icons.tsx'
 import { LabelPane, LabelsPane } from './Labels.tsx'
 import { LicensePane } from './License.tsx'
 import { Fold, Grow, Shift, Slides, Trail, Unfold } from './motion.tsx'
-import { AiAccounts, AiApps, AiMay, AiModels, AiPane } from './AiPane.tsx'
+import { AiAccounts, AiAppPane, AiApps, AiMay, AiModels, AiPane } from './AiPane.tsx'
 import { alone, done, Head, Line, open } from './Panel.tsx'
+import { AliasesPane, AwayPane, awayNote } from './Away.tsx'
+import { RulePane, RulesPane } from './Rules.tsx'
+import { TemplatePane, TemplatesPane } from './Templates.tsx'
 import { useSort } from './sort.ts'
-import { CATEGORIES, fail, saveSettings, toast, useApp, type Panel } from './store.ts'
+import {
+  CATEGORIES,
+  fail,
+  saveSettings,
+  set,
+  toast,
+  toggleNeeds,
+  useApp,
+  type get,
+  type Panel,
+} from './store.ts'
 import { Choice, IconButton, Popover, Switch } from './ui.tsx'
 
 const STATES = {
@@ -30,23 +44,19 @@ const STATES = {
   auth: 'Needs your password',
 }
 
-function Main() {
-  const license = useApp((s) => s.license)
+function AccountsPane() {
   const accounts = useApp((s) => s.accounts)
-  const settings = useApp((s) => s.settings)
-  const update = useApp((s) => s.update)
-  if (!settings) return null
   return (
     <>
-      <Head title="Settings">
-        <span className="panel-tools">
-          <IconButton
-            icon="key"
-            label="Sign-in IDs for Outlook and Google"
-            onClick={() => open('ids')}
-          />
-          <IconButton icon="keyboard" label="Keyboard shortcuts  ?" onClick={() => open('keys')} />
-        </span>
+      <Head title="Accounts" back="main">
+        <button
+          type="button"
+          className="text-button end"
+          onClick={() => set({ route: { name: 'add' }, panel: null })}
+        >
+          <Icon name="plus" size={14} />
+          Add account
+        </button>
       </Head>
       <div className="panel-part">
         <Trail />
@@ -67,6 +77,19 @@ function Main() {
         ))}
       </div>
       <div className="panel-part">
+        <Way to="ids" icon="key" label="Sign-in IDs" note="For Outlook and Google" />
+      </div>
+    </>
+  )
+}
+
+function General() {
+  const settings = useApp((s) => s.settings)
+  if (!settings) return null
+  return (
+    <>
+      <Head title="General" />
+      <div className="panel-part">
         <Line label="Appearance">
           <Choice
             label="Appearance"
@@ -79,32 +102,7 @@ function Main() {
             onChange={(theme) => void saveSettings({ theme })}
           />
         </Line>
-      </div>
-      <div className="panel-part">
-        <Trail />
-        <Way to="list" icon="list" label="Mail list" />
-        <Way to="mail" icon="mail-open" label="Reading and sending" />
-        <Way
-          to="news"
-          icon="bell"
-          label="Notifications"
-          note={settings.notify === 'none' ? 'Off' : ''}
-        />
-        <Way to="boxes" icon="sort" label="Mailboxes and categories" />
-        <Way to="labels" icon="tag" label="Labels" />
-        <Way to="ai" icon="robot" label="AI" note={settings.ai ? 'On' : ''} />
-        <Way
-          to="license"
-          icon="license"
-          label="License"
-          note={{ none: '', active: 'Active', ended: 'Ended' }[license.state]}
-        />
-        <Way
-          to="about"
-          icon="rocket"
-          label="About"
-          note={update.state === 'ready' || update.state === 'manual' ? 'Update' : 'Beta'}
-        />
+        <ComputerLines />
       </div>
     </>
   )
@@ -122,7 +120,7 @@ function Way({
   note?: string
 }) {
   return (
-    <button type="button" className="setting link-row quiet" onClick={() => open(to)}>
+    <button type="button" className="setting link-row" onClick={() => open(to)}>
       <Icon name={icon} size={16} />
       <span>{label}</span>
       <small>{note}</small>
@@ -138,7 +136,7 @@ function ListPane() {
     <>
       <Head title="Mail list" back="main" />
       <div className="panel-part">
-        <Line label="Preview">
+        <Line label="Preview" note="The first words of a mail">
           <Choice
             label="Preview"
             value={settings.preview}
@@ -157,7 +155,7 @@ function ListPane() {
             onChange={(headings) => void saveSettings({ headings })}
           />
         </Line>
-        <Line label="Counters">
+        <Line label="Counters" note="Numbers next to your mailboxes">
           <Choice
             label="Counters"
             value={settings.numbers}
@@ -200,7 +198,7 @@ function MailPane() {
     <>
       <Head title="Reading and sending" back="main" />
       <div className="panel-part">
-        <Line label="Spam filter">
+        <Line label="Spam filter" note="What happens with clear spam">
           <Choice
             label="Spam filter"
             value={settings.spam}
@@ -212,7 +210,7 @@ function MailPane() {
             onChange={(spam) => void saveSettings({ spam })}
           />
         </Line>
-        <Line label="Undo send">
+        <Line label="Undo send" note="How long you can take a mail back">
           <Choice
             label="Undo send"
             value={settings.undoSeconds}
@@ -231,9 +229,9 @@ function MailPane() {
             value={settings.followDays}
             options={[
               [0, 'Off'],
-              [2, '2 d'],
-              [3, '3 d'],
-              [7, '7 d'],
+              [2, '2 days'],
+              [3, '3 days'],
+              [7, '7 days'],
             ]}
             onChange={(followDays) => void saveSettings({ followDays })}
           />
@@ -310,7 +308,7 @@ function NewsPane() {
               value={settings.banners}
               options={[
                 ['system', SYSTEM === 'Windows' ? 'Windows' : SYSTEM ? 'macOS' : 'System'],
-                ['own', 'Mono Mail'],
+                ['own', 'Keni Mail'],
               ]}
               onChange={(banners) => {
                 setAsked('')
@@ -318,7 +316,7 @@ function NewsPane() {
               }}
             />
           </Line>
-          <Line label="Cards in the app" note="While you’re using Mono Mail">
+          <Line label="Cards in the app" note="While you’re using Keni Mail">
             <Switch
               label="Cards in the app"
               on={settings.cards}
@@ -338,7 +336,7 @@ function NewsPane() {
         <div className="panel-part padded told">
           <p>
             {asked === 'no'
-              ? `Mono Mail shows its own cards now, at the top right of your screen. They come even when ${SYSTEM || 'your system'} is set to stay quiet.`
+              ? `Keni Mail shows its own cards now, at the top right of your screen. They come even when ${SYSTEM || 'your system'} is set to stay quiet.`
               : `Did something appear at the ${SYSTEM === 'Windows' ? 'bottom' : 'top'} right of your screen?`}
           </p>
           {asked === 'yes?' && (
@@ -396,7 +394,7 @@ function AccountPane({ account }: { account: Account }) {
   const bad = account.state === 'auth' || account.state === 'offline'
   return (
     <>
-      <Head title={account.email} back="main" />
+      <Head title={account.email} back="accounts" />
       <div className="panel-part padded">
         <p className={bad ? 'help problem' : 'help'}>
           {account.error || STATES[account.state]}
@@ -451,6 +449,22 @@ function AccountPane({ account }: { account: Account }) {
           <p className="help problem">{error}</p>
         </Unfold>
       </div>
+      {account.provider !== 'resend' && (
+        <div className="panel-part">
+          <Way
+            to={`aliases:${account.id}`}
+            icon="at-sign"
+            label="Other addresses"
+            note={account.aliases.length ? String(account.aliases.length) : ''}
+          />
+          <Way
+            to={`away:${account.id}`}
+            icon="plane"
+            label="Out of office"
+            note={awayNote(account.away)}
+          />
+        </div>
+      )}
       <Shift className="panel-foot" now={String(sure)}>
         {sure ? (
           <>
@@ -597,6 +611,13 @@ function Boxes() {
             onChange={(layout) => void saveSettings({ layout })}
           />
         </Line>
+        <Line label="“Needs you” on the left" note="With what you snoozed or finished below">
+          <Switch
+            label="“Needs you” on the left"
+            on={!!settings?.needsSide}
+            onChange={() => void toggleNeeds()}
+          />
+        </Line>
       </div>
       <Shift className="box-lists" now={names(shown, away)}>
         <div className="panel-part box-list" onPointerDown={sort}>
@@ -645,6 +666,9 @@ function Boxes() {
 
 function GroupPane({ group }: { group: Group | undefined }) {
   const accountId = useApp((s) => s.accountId || (s.accounts[0]?.id ?? 0))
+  const where = useApp((s) =>
+    s.accountId || s.accounts.length < 2 ? '' : (s.accounts[0]?.email ?? ''),
+  )
   const [name, setName] = useState(group?.name ?? '')
   const [senders, setSenders] = useState<Address[]>(group?.senders ?? [])
   const [rest, setRest] = useState('')
@@ -719,6 +743,7 @@ function GroupPane({ group }: { group: Group | undefined }) {
           />
         </div>
         <IconPick first="tag" value={icon} onPick={draw} />
+        {where && !group && <p className="help">It will be in {where}.</p>}
       </form>
       <div className="panel-foot">
         {group ? (
@@ -902,6 +927,8 @@ function FolderPane({ folder }: { folder: Folder | undefined }) {
 const MAC = bridge.platform === 'darwin'
 const KEYS: [string, string[]][] = [
   ['Move and open', ['J', 'K', '↵']],
+  ['Open in its own window', ['⇧O']],
+  ['Print', [MAC ? '⌘P' : 'Ctrl P']],
   ['Back, or clear the selection', ['Esc']],
   ['Archive', ['E']],
   ['Move to Trash', ['#']],
@@ -912,6 +939,8 @@ const KEYS: [string, string[]][] = [
   ['Done, off “Needs you”', ['D']],
   ['Label', ['L']],
   ['Wait for an answer', ['W']],
+  ['Mute', ['M']],
+  ['Mark everything here as read', ['⇧U']],
   ['Show other mails while reading', ['B']],
   ['Move to a folder', ['V']],
   ['Snooze', ['H']],
@@ -951,7 +980,7 @@ function Keys() {
 function Ids() {
   return (
     <>
-      <Head title="Sign-in IDs" back="main" />
+      <Head title="Sign-in IDs" back="accounts" />
       <div className="panel-part padded">
         <p className="help">
           Outlook and Google Workspace only let apps in that have their own ID. The README shows how
@@ -966,16 +995,16 @@ function Ids() {
   )
 }
 
-const depthOf = (panel: Panel) =>
-  panel === 'main' || panel === 'more'
+export const depthOf = (panel: Panel) =>
+  panel === 'more'
     ? 0
-    : /^folder(:|$)/.test(String(panel))
+    : /^(folder(:|$)|ai-app:|aliases:|away:)/.test(String(panel))
       ? 3
-      : /^(ai-|own|folders|icon:|label$|label:)/.test(String(panel))
+      : /^(\d|ids|ai-|own|folders|icon:|label$|label:|rule$|rule:|template:)/.test(String(panel))
         ? 2
         : 1
 
-function Page({ panel }: { panel: Panel }) {
+export function Page({ panel }: { panel: Panel }) {
   const account = useApp((s) => s.accounts.find((one) => one.id === panel))
   const group = useApp((s) =>
     s.accounts.flatMap((one) => one.groups).find((one) => keyOf(one) === panel),
@@ -984,41 +1013,56 @@ function Page({ panel }: { panel: Panel }) {
     s.accounts.flatMap((one) => one.folders).find((one) => `folder:${one.id}` === panel),
   )
   const label = useApp((s) => s.labels.find((one) => `label:${one.id}` === panel))
+  const rule = useApp((s) => s.rules.find((one) => `rule:${one.id}` === panel))
+  const template = useApp((s) => s.templates.find((one) => `template:${one.id}` === panel))
+  const other = useApp((s) =>
+    s.accounts.find((one) => String(panel).replace(/^(aliases|away):/, '') === String(one.id)),
+  )
   if (panel === 'ids') return <Ids />
   if (panel === 'license') return <LicensePane />
   if (panel === 'list') return <ListPane />
   if (panel === 'mail') return <MailPane />
   if (panel === 'news') return <NewsPane />
   if (panel === 'about') return <AboutPane />
+  if (panel === 'accounts') return <AccountsPane />
   if (String(panel).startsWith('icon:')) return <IconPane box={String(panel).slice(5)} />
   if (panel === 'ai') return <AiPane />
   if (panel === 'ai-may') return <AiMay />
   if (panel === 'ai-models') return <AiModels />
   if (panel === 'ai-apps') return <AiApps />
   if (panel === 'ai-accounts') return <AiAccounts />
+  if (String(panel).startsWith('ai-app:')) return <AiAppPane app={String(panel).slice(7)} />
   if (panel === 'label' || label) return <LabelPane label={label} />
   if (panel === 'labels' || String(panel).startsWith('label:')) return <LabelsPane />
+  if (panel === 'rule' || rule) return <RulePane rule={rule} />
+  if (panel === 'rules' || String(panel).startsWith('rule:')) return <RulesPane />
+  if (template) return <TemplatePane template={template} />
+  if (panel === 'templates' || String(panel).startsWith('template:')) return <TemplatesPane />
+  if (other && String(panel).startsWith('aliases:')) return <AliasesPane account={other} />
+  if (other && String(panel).startsWith('away:')) return <AwayPane account={other} />
   if (panel === 'keys') return <Keys />
   if (panel === 'own' || group) return <GroupPane group={group} />
   if (panel === 'folder' || folder) return <FolderPane folder={folder} />
   if (panel === 'folders' || String(panel).startsWith('folder:')) return <Folders />
   if (panel === 'boxes' || String(panel).startsWith('own:')) return <Boxes />
   if (account) return <AccountPane account={account} />
-  return <Main />
+  return <General />
 }
 
-export function SettingsMenu({ panel }: { panel: Panel }) {
-  const spot = useApp((s) => s.spot)
-  const [gear] = useState(
-    () => document.querySelector<HTMLElement>('[data-settings]') ?? { x: innerWidth - 22, y: 56 },
-  )
-
+/** One page of the settings right where you clicked, like the ones of the ••• menu. */
+export function SettingsMenu({
+  panel,
+  spot,
+}: {
+  panel: Panel
+  spot: NonNullable<ReturnType<typeof get>['spot']>
+}) {
   return (
     <Popover
-      anchor={spot?.at ?? gear}
-      align={spot ? 'start' : 'edge'}
+      anchor={spot.at}
+      align="start"
       stay
-      fit={spot?.first === 'more' ? panel : undefined}
+      fit={spot.first === 'more' ? panel : undefined}
       onClose={() => open(null)}
     >
       <div className="panel" data-small={panel === 'more' || undefined}>

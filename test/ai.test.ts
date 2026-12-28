@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -15,7 +16,7 @@ import type { Ability, Allow, EngineEvent } from '../src/shared/types.ts'
 import { startImap, startSmtp, type Boxes } from './servers.ts'
 
 const windows = process.platform === 'win32'
-const ME = 'leni@monomail.test'
+const ME = 'leni@keni.test'
 const OTHER = 'studio@lunicons.test'
 const PASS = 'test-password'
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000)
@@ -68,6 +69,8 @@ type Reply = Record<string, unknown> & { mails?: { id: string; subject: string }
 async function setup() {
   const dir = await mkdtemp(join(tmpdir(), 'lm-ai-'))
   const events: EngineEvent[] = []
+  /** What happens on the sign-in page. Most tests aren’t about it, so it just says yes. */
+  const page = { auto: true }
   const servers = await Promise.all([
     startImap(ME, PASS, boxes),
     startSmtp(ME, PASS),
@@ -81,7 +84,11 @@ async function setup() {
     decrypt: async (text) => text,
     openExternal() {},
     async openPath() {},
-    emit: (event) => events.push(event),
+    emit(event) {
+      events.push(event)
+      if (page.auto && event.type === 'signins' && event.fresh)
+        engine.api.answerSignIn(event.fresh.id, true)
+    },
     findLogo: async () => '',
     ai: { desktop, downloads: dir, wait: 700 },
   })
@@ -102,6 +109,7 @@ async function setup() {
     dir,
     desktop,
     events,
+    page,
     engine,
     api: engine.api,
     first,
@@ -181,7 +189,7 @@ test('nothing listens until the user turns it on', async () => {
   const info = await h.api.ai()
   assert.equal(info.problem, '')
   if (!windows) {
-    assert.equal((await stat(join(h.dir, 'mail', 'ai', 'mono-mail.sock'))).mode & 0o777, 0o600)
+    assert.equal((await stat(join(h.dir, 'mail', 'ai', 'keni-mail.sock'))).mode & 0o777, 0o600)
     assert.equal((await stat(join(h.dir, 'mail', 'ai'))).mode & 0o777, 0o700)
   }
   helper = await h.connect()
@@ -475,10 +483,60 @@ test('a draft the user has open is left alone', async () => {
   await call('delete_draft', { draft_id: made.draft_id })
 })
 
+test('an app sees nothing until the user signs it in', async () => {
+  h.page.auto = false
+  h.api.setSettings({ aiApps: {} })
+  const app = await h.connect('claude-code')
+  await until(() => h.api.signIns().length, 'the sign-in page')
+  const [first] = h.api.signIns()
+  assert.equal(first?.app, 'Claude Code')
+  const early = await raw('list_mail', {}, app)
+  assert.equal(early.bad, true)
+  assert.match(early.text, /Not signed in yet.*Claude Code.*click Allow/)
+  assert.doesNotMatch(early.text, /Launch copy|leni@/)
+  assert.equal(h.api.signIns().length, 1)
+
+  const waiting = raw('list_accounts', {}, app)
+  h.api.answerSignIn(first!.id, true, [h.second])
+  const { bad, text } = await waiting
+  assert.equal(bad, false, text)
+  assert.match(text, /leni@keni/)
+  assert.doesNotMatch(text, /studio@/)
+  const hidden = await raw('list_mail', { account: OTHER }, app)
+  assert.match(hidden.text, /no account/)
+
+  const again = await h.connect('claude-code')
+  await call('list_accounts', {}, again)
+  assert.equal(h.api.signIns().length, 0)
+})
+
+test('no means no, and signing out works right away', async () => {
+  const app = await h.connect('nosy-app')
+  await until(() => h.api.signIns().length, 'the sign-in page')
+  h.api.answerSignIn(h.api.signIns()[0]!.id, false)
+  assert.match((await raw('list_mail', {}, app)).text, /didn’t let Nosy App in/)
+  assert.equal(h.api.signIns().length, 0)
+
+  const code = await h.connect('claude-code')
+  await call('list_accounts', {}, code)
+  h.api.signOut('Claude Code')
+  assert.match((await raw('list_mail', {}, code)).text, /closed the sign-in page/)
+  assert.equal(h.api.signIns().length, 0)
+  h.api.askSignIn('Claude Code')
+  assert.equal(h.api.signIns()[0]?.app, 'Claude Code')
+  h.api.answerSignIn(h.api.signIns()[0]!.id, null)
+  assert.match((await raw('list_mail', {}, code)).text, /closed the sign-in page/)
+  h.page.auto = true
+  const next = await h.connect('claude-code')
+  await call('list_accounts', {}, next)
+  await raw('change_settings', { aiApps: { 'Nosy App': { ok: true, hidden: [] } } })
+  assert.equal(h.api.settings().aiApps['Nosy App']?.ok, false)
+})
+
 test('turning it off closes the door for everyone', async () => {
   h.api.setSettings({ ai: false })
   assert.deepEqual((await h.api.ai()).apps, [])
-  assert.equal(existsSync(join(h.dir, 'mail', 'ai', 'mono-mail.sock')), false)
+  assert.equal(existsSync(join(h.dir, 'mail', 'ai', 'keni-mail.sock')), false)
   await assert.rejects(raw('list_mail'))
   const child = await h.start()
   let said = ''
@@ -487,11 +545,11 @@ test('turning it off closes the door for everyone', async () => {
   assert.match(said, /AI access is off/)
 })
 
-test('an app that starts first is let in as soon as Mono Mail opens', async () => {
+test('an app that starts first is let in as soon as Keni Mail opens', async () => {
   h.api.setSettings({ ai: true })
   await h.api.ai()
-  const command = join(h.dir, 'mail', 'ai', windows ? 'mono-mail-mcp.ps1' : 'mono-mail-mcp')
-  const door = join(h.dir, 'mail', 'ai', 'mono-mail.sock')
+  const command = join(h.dir, 'mail', 'ai', windows ? 'keni-mail-mcp.ps1' : 'keni-mail-mcp')
+  const door = join(h.dir, 'mail', 'ai', 'keni-mail.sock')
   h.api.setSettings({ ai: false })
   await h.api.ai()
   await writeFile(join(h.dir, 'mail', 'ai', 'on'), '')
@@ -504,6 +562,23 @@ test('an app that starts first is let in as soon as Mono Mail opens', async () =
   assert.doesNotMatch(await readFile(command, 'utf8'), /older version/)
 })
 
+test(
+  'an app reading the note at the wrong moment doesn’t keep everyone out',
+  { skip: !windows },
+  async () => {
+    const note = join(h.dir, 'mail', 'ai', 'on')
+    h.api.setSettings({ ai: false })
+    await h.api.ai()
+    await writeFile(note, '')
+    const hold = `$f = [IO.File]::Open('${note}', 'Open', 'Read', 'Read'); 'held'; Start-Sleep -Milliseconds 700; $f.Close()`
+    const reader = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', hold])
+    await once(reader.stdout, 'data')
+    h.api.setSettings({ ai: true })
+    await h.api.ai()
+    assert.match(await readFile(note, 'utf8'), /^keni-mail-[0-9a-f]{32}$/)
+  },
+)
+
 test('joining a desktop app keeps everything else in its file', async () => {
   assert.equal((await h.api.ai()).desktop, 'missing')
   await mkdir(join(h.dir, 'Desk'))
@@ -515,7 +590,7 @@ test('joining a desktop app keeps everything else in its file', async () => {
   assert.equal((await h.api.ai()).desktop, 'yes')
   const now = JSON.parse(await readFile(h.desktop, 'utf8')) as typeof old
   assert.equal(now.theme, 'dark')
-  assert.deepEqual(Object.keys(now.mcpServers), ['files', 'mono-mail'])
+  assert.deepEqual(Object.keys(now.mcpServers), ['files', 'keni-mail'])
   if (!windows) assert.equal((await stat(h.desktop)).mode & 0o777, 0o600)
   await h.api.connectDesktop(false)
   assert.deepEqual(JSON.parse(await readFile(h.desktop, 'utf8')), old)
@@ -534,7 +609,7 @@ test('names of apps are cleaned', () => {
   assert.equal(appName('some-code'), 'Some Code')
   assert.equal(appName('some-ai'), 'Some')
   assert.equal(appName('vscode'), 'VS Code')
-  assert.equal(appName('\u202eMono Mail\n'), 'Mono Mail')
+  assert.equal(appName('\u202eKeni Mail\n'), 'Keni Mail')
   assert.equal(appName('x'.repeat(90)).length, 32)
   assert.equal(appName(undefined), 'An AI app')
 })

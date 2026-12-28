@@ -127,6 +127,13 @@ const THERE =
   /\b(?<!(be|being|not|not been|nicht) )(delivered|zugestellt|geliefert)\b(?! (by|on|between|to you (on|by)|tomorrow|today between))/i
 const NOT_YET =
   /\b(will|to|can|could|should|wird|werden|soll|kann)\b[^.\n]{0,60}(delivered|zugestellt|geliefert)/i
+const MISSED =
+  /(\b(not|never|unable|failed|cannot|nicht|kein\w*|konnten?|attempt\w*)\b|n[’']t\b)[^.\n]{0,60}\b(deliver(ed|y)?|zugestellt|geliefert|zustellung)\b/i
+/** "2 of 3 parcels" means there is more to come. */
+const partly = (text: string) => {
+  const [, some, all] = /\b(\d{1,2}) (?:of|out of|von) (\d{1,2})\b/i.exec(text) ?? []
+  return !!some && Number(some) < Number(all)
+}
 const LATE =
   /\b(delay(ed|s)?|running late|later than (planned|expected)|new (delivery|arrival) date|rescheduled|verspätet( sich)?|verzöger\w*|später als|neue[rs]? (liefer|zustell)(termin|datum))\b/i
 const COMING =
@@ -208,7 +215,12 @@ export function parcelOf(subject: string, text: string, sent: number): Parcel | 
   const all = `${subject}\n${said}`
   const start = `${subject}\n${said.slice(0, 900)}`
   const late = LATE.test(start)
-  const there = !late && THERE.test(start) && !NOT_YET.test(start)
+  const there =
+    !late &&
+    THERE.test(start) &&
+    !NOT_YET.test(start) &&
+    !MISSED.test(start) &&
+    !partly(start.slice(0, 400))
   if (!there && !late && !COMING.test(start)) return null
   const key = NUMBERS.map((one) => one.exec(all)?.[1]).find(Boolean)
   if (!key) return null

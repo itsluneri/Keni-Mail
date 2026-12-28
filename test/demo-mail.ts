@@ -1,8 +1,9 @@
 import { junk, letters, passed } from './demo-letters.ts'
+import { AGREEMENT, CAT, GARDEN, INTERVIEWS, MEETING } from './demo-files.ts'
 import type { Boxes, Seed } from './servers.ts'
 
 export const DEMO = [
-  { email: 'hello@monomail.test', name: 'Leni Sommer' },
+  { email: 'hello@keni.test', name: 'Leni Sommer' },
   { email: 'studio@lunicons.test', name: 'Leni Sommer' },
   { email: 'leni.sommer@mail.test', name: 'Leni Sommer' },
 ]
@@ -12,11 +13,6 @@ const now = Date.now()
 const mins = (n: number) => new Date(now - n * 60_000)
 const SEEN = ['\\Seen']
 const STAR = ['\\Flagged']
-
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64',
-)
 
 const people: Seed[] = [
   {
@@ -31,7 +27,7 @@ const people: Seed[] = [
     text: 'Great, I’ll set up the room.\n\nCould you bring the version with no toolbar? It grew on me overnight.',
     at: mins(41),
     id: '<tabs-4@example.com>',
-    parents: ['<tabs-1@monomail.test>', '<tabs-2@example.com>', '<tabs-3@monomail.test>'],
+    parents: ['<tabs-1@keni.test>', '<tabs-2@example.com>', '<tabs-3@keni.test>'],
   },
   {
     from: ['Marek Dvorak', 'marek@example.com'],
@@ -39,7 +35,7 @@ const people: Seed[] = [
     text: 'Two out of three people never open a second one. The rest use the same two.',
     at: mins(150),
     id: '<tabs-2@example.com>',
-    parents: ['<tabs-1@monomail.test>'],
+    parents: ['<tabs-1@keni.test>'],
     flags: SEEN,
   },
   {
@@ -75,6 +71,13 @@ const people: Seed[] = [
     flags: STAR,
   },
   {
+    from: ['Amara Nwosu', 'amara@example.com'],
+    subject: 'Invitation: Icons, second look',
+    text: 'Half an hour, so bring your favorites only.',
+    at: mins(250),
+    files: [{ filename: 'invite.ics', content: MEETING, contentType: 'text/calendar' }],
+  },
+  {
     from: ['Cloud Storage', 'billing@storage.example'],
     subject: 'Your receipt for December',
     text: 'Storage plan with 200 GB. €2.99, billed monthly.',
@@ -93,8 +96,13 @@ const people: Seed[] = [
     text: 'Hello you, I finally found the button for this. There are nine pictures of the garden and one of the cat, who did not want to be in any of them.',
     at: mins(380),
     files: [
-      { filename: 'garden.png', content: PNG, contentType: 'image/png' },
-      { filename: 'cat.png', content: PNG, contentType: 'image/png' },
+      { filename: 'garden.png', content: GARDEN, contentType: 'image/png' },
+      { filename: 'cat.png', content: CAT, contentType: 'image/png' },
+      {
+        filename: 'names.txt',
+        content: 'Beans, dill, three kinds of roses',
+        contentType: 'text/plain',
+      },
     ],
   },
   {
@@ -103,14 +111,14 @@ const people: Seed[] = [
     text: 'Nobody found the archive by themselves. Four of them went for search.',
     at: mins(1500),
     flags: SEEN,
-    files: [{ filename: 'interviews.pdf', content: 'notes', contentType: 'application/pdf' }],
+    files: [{ filename: 'interviews.pdf', content: INTERVIEWS, contentType: 'application/pdf' }],
   },
   {
     from: ['Lucia Conti', 'lucia@example.com'],
     subject: 'Agreement, ready for you',
     text: 'Please look at section 4 first. It covers who keeps the source files.',
     at: mins(1560),
-    files: [{ filename: 'agreement.pdf', content: 'terms', contentType: 'application/pdf' }],
+    files: [{ filename: 'agreement.pdf', content: AGREEMENT, contentType: 'application/pdf' }],
   },
   {
     from: ['Ida Holm', 'ida@example.com'],
@@ -216,7 +224,7 @@ const alerts: Seed[] = Array.from({ length: 11 }, (_, n) => ({
     n % 2
       ? ['Parcel Service', 'tracking@parcel.example']
       : ['Repo Host', 'notifications@github.com'],
-  subject: n % 2 ? `Parcel ${4100 + n} is on its way` : `[mono-mail] Build ${880 - n} passed`,
+  subject: n % 2 ? `Parcel ${4100 + n} is on its way` : `[keni-mail] Build ${880 - n} passed`,
   text: n % 2 ? 'It should reach you tomorrow between 9 and 12.' : 'All checks have passed.',
   at: mins(260 + n * 400),
   headers: {
@@ -272,7 +280,7 @@ const sent: Seed[] = [
     subject: 'Do we still want tabs?',
     text: 'Do we still want tabs? I always end up with one, and I doubt I’m alone.',
     at: mins(200),
-    id: '<tabs-1@monomail.test>',
+    id: '<tabs-1@keni.test>',
     flags: SEEN,
   },
   {
@@ -281,8 +289,8 @@ const sent: Seed[] = [
     subject: 'Re: Do we still want tabs?',
     text: 'Then they go. Those two can live in the search field.\n\nI drew two layouts last week. Are you around at ten tomorrow?',
     at: mins(95),
-    id: '<tabs-3@monomail.test>',
-    parents: ['<tabs-1@monomail.test>', '<tabs-2@example.com>'],
+    id: '<tabs-3@keni.test>',
+    parents: ['<tabs-1@keni.test>', '<tabs-2@example.com>'],
     flags: SEEN,
   },
   {

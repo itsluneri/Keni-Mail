@@ -34,14 +34,24 @@ export const isRole = (address: string) =>
 
 export const nameOf = (who: { name: string; address: string }) => who.name || who.address
 
+const FILE = /\.(pdf|docx?|xlsx?|pptx?|zip|png|jpe?g|gif|txt|csv|html?|[jt]sx?|md|ics)$/i
+
+/** The site a link’s text names, at its start or written out as an address. */
+export function shownHost(text: string) {
+  const clean = text
+    .replace(/\p{Cf}/gu, '')
+    .trim()
+    .slice(0, 300)
+  const found =
+    /(?:^|https?:\/\/|\bwww\.)((?:[\w-]+\.)+[a-z]{2,})(?=[/?#:\s]|$)/i.exec(clean)?.[1] ?? ''
+  return FILE.test(found) ? '' : found.toLowerCase()
+}
+
 export function claim(text: string, url: string) {
   let host = url
   try {
     host = new URL(url).hostname
   } catch {}
-  const shown = /^(?:https?:\/\/)?((?:[\w-]+\.)+[a-z]{2,})(?:[/?#:]|$)/i.exec(
-    text.trim().slice(0, 300),
-  )?.[1]
-  const says = shown?.toLowerCase() ?? ''
+  const says = shownHost(text)
   return { host, says: says && siteOf(says) !== siteOf(host) ? says : '' }
 }

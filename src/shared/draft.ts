@@ -6,12 +6,42 @@ import type { Account, Address, Draft, Message, Original, Thread } from './types
 export const SIGNATURE = 'lm-signature'
 export const ADDRESS = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/
 
-type From = Pick<Account, 'id' | 'email' | 'signature'>
+type From = Pick<Account, 'id' | 'email' | 'signature'> & { aliases?: Address[] }
 type Carried = { html: string; left: string[]; date: string }
 
+/** Cuts a list of people at commas, but not inside "Doe, John" or <…>. */
+function split(text: string) {
+  const parts: string[] = []
+  let part = ''
+  let quoted = false
+  let inside = false
+  const end = (by: string) => {
+    const before = parts.at(-1)
+    // Outlook copies names as Doe, John <john@example.com>
+    if (part.includes('<') && before?.endsWith(',') && !before.includes('@'))
+      parts[parts.length - 1] = before + part + by
+    else parts.push(part + by)
+    part = ''
+  }
+  for (const letter of text) {
+    if (letter === '\n') quoted = inside = false
+    else if (letter === '"') quoted = !quoted
+    else if (letter === '<' && !quoted) inside = true
+    else if (letter === '>') inside = false
+    if (/[,;\n]/.test(letter) && !quoted && !inside) end(letter)
+    else part += letter
+  }
+  end('')
+  return parts
+    .map((one) => one.replace(/[,;\s]+$/, ''))
+    .flatMap((one) => {
+      const words = one.trim().split(/\s+/)
+      return words.length > 1 && words.every((word) => ADDRESS.test(word)) ? words : [one]
+    })
+}
+
 export function people(text: string): Address[] {
-  return text
-    .split(/[,;\n]+/)
+  return split(text)
     .map((one) => {
       const full = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(one)
       return full
@@ -76,6 +106,7 @@ const origin = (message: Message): Original => ({
   logo: message.logo,
   snippet: message.snippet,
   images: message.images,
+  wary: !message.mine && message.verdict !== 'ok',
 })
 
 export function replyDraft(
@@ -87,17 +118,26 @@ export function replyDraft(
 ): Draft {
   const back = message.replyTo.length > 1 ? message.replyTo : [replyTarget(message)]
   const to = message.mine ? message.to : back
+  const own = [from.email, ...(from.aliases ?? []).map((one) => one.address)]
   const rest = all
-    ? unique([...message.to, ...message.cc], [from.email, ...to.map((one) => one.address)])
+    ? unique([...message.to, ...message.cc], [...own, ...to.map((one) => one.address)])
     : []
+  // Answers from the address they wrote to.
+  const seen = (message.mine ? [message.from] : [...message.to, ...message.cc]).map((one) =>
+    one.address.toLowerCase(),
+  )
+  const alias = seen.includes(from.email.toLowerCase())
+    ? undefined
+    : from.aliases?.find((one) => seen.includes(one.address))
   return blankDraft(from, {
+    ...(alias ? { from: alias } : {}),
     to: unique(to, []),
     cc: message.mine && all ? message.cc : rest,
     subject: prefixed('Re', message.subject),
     inReplyTo: message.messageId,
     references: chain(message),
     threadId: thread.id,
-    original: origin(message),
+    original: { ...origin(message), ...(thread.role === 'junk' ? { wary: true } : {}) },
     quote: `<div class="lm-quote"><br><div style="color:#666">On ${date}, ${escapeHtml(nameOf(message.from))} wrote:</div><blockquote type="cite" class="lm-mail" style="margin:8px 0 0;padding-left:12px;border-left:2px solid #ddd">${html}</blockquote></div>`,
   })
 }

@@ -24,7 +24,7 @@ async function take(address: string, limit: number, accept: string) {
     if (at.protocol !== 'https:' || at.port || !(await outside(at.hostname))) return null
     const answer = await fetch(at, {
       redirect: 'manual',
-      headers: { accept, 'user-agent': 'Mozilla/5.0 (compatible; MonoMail)' },
+      headers: { accept, 'user-agent': 'Mozilla/5.0 (compatible; KeniMail)' },
       signal: AbortSignal.timeout(7000),
     })
     const next = answer.headers.get('location')

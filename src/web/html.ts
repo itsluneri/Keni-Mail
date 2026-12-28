@@ -207,6 +207,32 @@ function withoutImages(content: string) {
   return page.body.innerHTML
 }
 
+/** The same mail for paper: always light, and closed off so its styles stay inside. */
+export function printBody(
+  it: Prepared,
+  { images, quote, inline }: { images: boolean; quote: boolean; inline: Record<string, string> },
+) {
+  const page = new DOMParser().parseFromString(
+    images || it.kind === 'simple' ? it.body : withoutImages(it.body),
+    'text/html',
+  )
+  for (const image of page.querySelectorAll('img[data-cid]')) {
+    const found = inline[image.getAttribute('data-cid') ?? '']
+    if (found) image.setAttribute('src', found)
+    else image.remove()
+  }
+  if (!quote) for (const one of page.querySelectorAll('[data-quote]')) one.remove()
+  const body = page.body.innerHTML
+  if (it.kind === 'simple') return `<div>${body}${quote ? it.quote : ''}</div>`
+  const css = it.css
+    .replace(/\(\s*prefers-color-scheme\s*:\s*dark\s*\)/gi, '(width<0px)')
+    .replace(/\(\s*prefers-color-scheme\s*:\s*light\s*\)/gi, '(min-width:0)')
+    // There is no page in here, only a box that stands for it.
+    .replace(/(^|[\s,{}>])(?:html|body|:root)(?=[\s,{.:#>[])/gi, '$1.lm-page')
+    .replace(/<\/style/gi, '')
+  return `<div><template shadowrootmode="open"><style>img{max-width:100%}a{color:#2454e6}blockquote{margin:0;padding-left:12px;border-left:2px solid #ccc}table{font-size:inherit}</style><style>${css}</style><div class="lm-page"><div${it.root}>${body}</div></div></template></div>`
+}
+
 export type FrameOptions = { images: boolean; quote: boolean; dark: boolean }
 
 export const hasDark = (it: Prepared) => /prefers-color-scheme\s*:\s*dark/i.test(it.css)

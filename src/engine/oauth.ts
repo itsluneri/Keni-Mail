@@ -51,7 +51,7 @@ export const ENDPOINTS: Record<'gmail' | 'outlook', Endpoints> = {
 export const GRAPH_SEND = 'offline_access https://graph.microsoft.com/Mail.Send'
 
 const DONE = (title: string, line: string) => `<!doctype html><meta charset="utf-8">
-<title>Mono Mail</title>
+<title>Keni Mail</title>
 <style>body{font:15px/24px -apple-system,Segoe UI,sans-serif;display:grid;place-content:center;height:100vh;margin:0;text-align:center;color:#111;background:#fff}p{color:#5a5a5a;margin:4px 0}@media(prefers-color-scheme:dark){body{background:#161616;color:#eee}p{color:#a0a0a0}}</style>
 <div><strong>${title}</strong><p>${line}</p></div>`
 
@@ -108,8 +108,8 @@ export async function signIn(
         response.writeHead(ok ? 200 : 400, { 'content-type': 'text/html; charset=utf-8' })
         response.end(
           ok
-            ? DONE('You’re signed in', 'You can close this tab and go back to Mono Mail.')
-            : DONE('That didn’t work', 'Go back to Mono Mail and try again.'),
+            ? DONE('You’re signed in', 'You can close this tab and go back to Keni Mail.')
+            : DONE('That didn’t work', 'Go back to Keni Mail and try again.'),
         )
         clearTimeout(timer)
         if (ok) resolve(url.searchParams.get('code') ?? '')

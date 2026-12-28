@@ -9,6 +9,8 @@ export type TextPart = {
   flowed: boolean
   delSp: boolean
   size: number
+  /** Plain text that stands on its own in a mail that also has HTML. */
+  plain?: boolean
 }
 
 export type FilePart = {
@@ -26,24 +28,31 @@ export type Structure = { text: TextPart[]; html: TextPart[]; files: FilePart[] 
 export function readStructure(root: MessageStructureObject | undefined): Structure {
   const out: Structure = { text: [], html: [], files: [] }
   if (!root) return out
-  const walk = (node: MessageStructureObject, parent: string) => {
+  const rich = (node: MessageStructureObject): boolean =>
+    node.type.toLowerCase() === 'text/html' ||
+    (node.type.toLowerCase() !== 'message/rfc822' && !!node.childNodes?.some(rich))
+  const walk = (node: MessageStructureObject, parent: string, twice = false) => {
     const type = node.type.toLowerCase()
     if (node.childNodes?.length && type !== 'message/rfc822') {
-      for (const child of node.childNodes) walk(child, type)
+      const both = twice || (type === 'multipart/alternative' && rich(node))
+      for (const child of node.childNodes) walk(child, type, both)
       return
     }
     const part = node.part ?? '1'
     const attached = node.disposition?.toLowerCase() === 'attachment'
     const name = node.dispositionParameters?.filename ?? node.parameters?.name ?? ''
     if (!attached && !name && (type === 'text/plain' || type === 'text/html')) {
-      out[type === 'text/html' ? 'html' : 'text'].push({
+      const text: TextPart = {
         part,
         encoding: node.encoding ?? '7bit',
         charset: node.parameters?.charset ?? 'utf-8',
         flowed: node.parameters?.format?.toLowerCase() === 'flowed',
         delSp: node.parameters?.delsp?.toLowerCase() === 'yes',
         size: node.size ?? 0,
-      })
+      }
+      if (type === 'text/plain') out.text.push(text)
+      if (type === 'text/html') out.html.push(text)
+      else if (!twice) out.html.push({ ...text, plain: true })
       return
     }
     if (/^application\/(pgp-signature|pkcs7-signature|x-pkcs7-signature)$/.test(type)) return
@@ -59,6 +68,7 @@ export function readStructure(root: MessageStructureObject | undefined): Structu
     })
   }
   walk(root, '')
+  if (out.html.every((one) => one.plain)) out.html = []
   return out
 }
 
@@ -104,11 +114,14 @@ export function addresses(list: MessageAddressObject[] | undefined): Address[] {
     }))
 }
 
-export function messageDate(message: FetchMessageObject) {
+/** `incoming` is mail in the inbox. If it took days to get here, it counts from today. */
+export function messageDate(message: FetchMessageObject, incoming = false) {
   const internal = message.internalDate ? new Date(message.internalDate).getTime() : NaN
   const sent = message.envelope?.date ? new Date(message.envelope.date).getTime() : NaN
   if (!Number.isFinite(sent)) return Number.isFinite(internal) ? internal : Date.now()
   if (Number.isFinite(internal) && sent > internal + 86_400_000) return internal
+  if (incoming && internal > Date.now() - 86_400_000 && sent < internal - 86_400_000)
+    return internal
   return sent
 }
 

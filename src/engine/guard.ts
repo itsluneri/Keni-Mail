@@ -15,7 +15,9 @@ export function createGuard(store: Store) {
     const it = store.evidence(id)
     if (!it || it.mine) return
     if (it.role === 'junk') {
-      if (it.trust <= 0 && !it.learned) teach(id, -1)
+      // Blocked people can write perfectly normal mail.
+      const blocked = store.isBlocked(it.accountId, it.from.address)
+      if (it.trust <= 0 && !it.learned && !blocked) teach(id, -1)
       return
     }
     const tokens = tokensOf({ ...it, from: it.from.address, name: it.from.name })

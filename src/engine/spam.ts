@@ -1,4 +1,4 @@
-import { FREE, hostOf, nameOfSite, siteOf } from '../shared/domain.ts'
+import { FREE, hostOf, nameOfSite, shownHost, siteOf } from '../shared/domain.ts'
 import type { Address, Verdict } from '../shared/types.ts'
 import { isPage, runs } from '../shared/files.ts'
 import type { FilePart } from './parse.ts'
@@ -108,6 +108,10 @@ export function readHead(headers: Record<string, string>, gate: string | null): 
     sensitive: mood === 'personal' ? 'personal' : /private|confidential/.test(mood) ? mood : '',
   }
 }
+
+/** The checks say it came from somewhere else. */
+export const forged = (head: Head | null) =>
+  !!head && (head.dmarc === 'fail' || (/^(soft)?fail$/.test(head.spf) && head.dkim !== 'pass'))
 
 export function verified(head: Head | null, from: string) {
   if (!head) return false
@@ -290,8 +294,7 @@ export function linksOf(html: string): Link[] {
       .replace(/<[^<>]+>/g, '')
       .replace(/&nbsp;/g, ' ')
       .trim()
-    const shown = /^(?:https?:\/\/)?((?:[\w-]+\.)+[a-z]{2,})(?:[/?#:]|$)/i.exec(text)?.[1] ?? ''
-    out.push({ shown: shown.toLowerCase(), host, raw })
+    out.push({ shown: shownHost(text), host, raw })
   }
   return out
 }
@@ -381,7 +384,8 @@ export function judge(it: Case): Judgement {
     add(2.4, 'It mixes alphabets to look like something else.')
   const back = it.replyTo[0]
   if (back && !it.known && !FREE.has(host) && FREE.has(hostOf(back.address)))
-    add(2, `Replies would go to a private address, ${back.address}.`)
+    // Small shops often do this, and their mail often fails the check too. That alone isn’t spam.
+    add(failed ? 1.5 : 2, `Replies would go to a private address, ${back.address}.`)
 
   const links = linksOf(it.html)
   let opened = 0

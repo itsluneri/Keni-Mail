@@ -1,4 +1,11 @@
-import type { EngineEvent, EngineMethod, NewAccount, Request, Response } from '../shared/types.ts'
+import type {
+  Cloud,
+  EngineEvent,
+  EngineMethod,
+  NewAccount,
+  Request,
+  Response,
+} from '../shared/types.ts'
 import { createEngine } from './engine.ts'
 
 type Port = {
@@ -21,38 +28,42 @@ function ask(kind: string, value: string) {
 }
 
 function emit(event: EngineEvent) {
-  if (['notify', 'badge', 'asks'].includes(event.type)) parent.postMessage({ event })
+  if (['notify', 'badge', 'asks', 'signins'].includes(event.type)) parent.postMessage({ event })
   const message: Response = { event }
   for (const page of pages) page.postMessage(message)
 }
 
 async function demoLogo(site: string) {
-  const known = JSON.parse(process.env.MONOMAIL_LOGOS ?? '{}') as Record<string, string>
+  const known = JSON.parse(process.env.KENI_LOGOS ?? '{}') as Record<string, string>
   return known[site] ?? ''
 }
 
 const ready = createEngine({
-  dir: process.env.MONOMAIL_DATA ?? '',
+  calm: 600,
+  dir: process.env.KENI_DATA ?? '',
   encrypt: (text) => ask('encrypt', text),
   decrypt: (text) => ask('decrypt', text),
   openExternal: (url) => void ask('openExternal', url).catch(() => {}),
   openPath: async (path) => void (await ask('openPath', path)),
   emit,
   ai: {
-    app: process.env.MONOMAIL_APP ?? '',
-    desktop: process.env.MONOMAIL_AI_DESKTOP ?? '',
-    downloads: process.env.MONOMAIL_DOWNLOADS ?? '',
+    app: process.env.KENI_APP ?? '',
+    desktop: process.env.KENI_AI_DESKTOP ?? '',
+    downloads: process.env.KENI_DOWNLOADS ?? '',
   },
-  ...(process.env.MONOMAIL_DEMO && process.env.MONOMAIL_OLLAMA
-    ? { ollama: { base: process.env.MONOMAIL_OLLAMA } }
+  ...(process.env.KENI_DEMO && process.env.KENI_OLLAMA
+    ? { ollama: { base: process.env.KENI_OLLAMA } }
     : {}),
-  ...(process.env.MONOMAIL_LOGOS ? { findLogo: demoLogo, leave: async () => true } : {}),
+  ...(process.env.KENI_DEMO && process.env.KENI_CLOUDS
+    ? { clouds: JSON.parse(process.env.KENI_CLOUDS) as Record<Cloud, string> }
+    : {}),
+  ...(process.env.KENI_LOGOS ? { findLogo: demoLogo, leave: async () => true } : {}),
 })
 
-if (process.env.MONOMAIL_DEMO)
+if (process.env.KENI_DEMO)
   void ready.then(async ({ api }) => {
     if (api.accounts().length) return
-    for (const input of JSON.parse(process.env.MONOMAIL_DEMO ?? '[]') as NewAccount[])
+    for (const input of JSON.parse(process.env.KENI_DEMO ?? '[]') as NewAccount[])
       await api.addAccount(input)
   })
 
@@ -74,7 +85,14 @@ async function answer(port: Port, request: Request) {
 }
 
 parent.on('message', ({ data, ports }) => {
-  const message = data as { page?: true; close?: true; id?: number; value?: string; error?: string }
+  const message = data as {
+    page?: true
+    close?: true
+    sync?: 'now' | 'again'
+    id?: number
+    value?: string
+    error?: string
+  }
   if (message.page && ports[0]) {
     const port = ports[0]
     pages.add(port)
@@ -84,6 +102,12 @@ parent.on('message', ({ data, ports }) => {
       if (!pages.size) void ready.then(({ api }) => api.editing(''))
     })
     port.start?.()
+  } else if (message.sync) {
+    void ready.then(({ api }) => {
+      // After sleep the old connections are dead, even if they don’t know it yet.
+      if (message.sync === 'again') for (const { id } of api.accounts()) void api.reconnect(id)
+      else void api.sync(0)
+    })
   } else if (message.close) {
     void ready
       .then((engine) => engine.close())

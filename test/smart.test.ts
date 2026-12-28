@@ -7,7 +7,7 @@ import { createEngine } from '../src/engine/engine.ts'
 import type { EngineEvent, ThreadRow } from '../src/shared/types.ts'
 import { startImap, startSmtp, type Seed } from './servers.ts'
 
-const ME = 'leni@monomail.test'
+const ME = 'leni@keni.test'
 const PASS = 'test-password'
 const DAY = 1440
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000)
@@ -24,7 +24,7 @@ async function until(check: () => unknown, label: string, ms = 8000) {
 async function start(INBOX: Seed[], Sent: Seed[] = []) {
   const imap = await startImap(ME, PASS, { INBOX, Sent })
   const smtp = await startSmtp(ME, PASS)
-  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'keni-mail-'))
   const events: EngineEvent[] = []
   const engine = await createEngine({
     dir,
@@ -108,6 +108,43 @@ test('“Needs you” shows questions, most urgent first, until they are done', 
   }
 })
 
+test('the sidebar sorts what needs you, what waits, what sleeps and what is done', async () => {
+  const one = await start([
+    person('Nora', 'Dinner', 'Are you free on Friday?', 10),
+    person('Theo', 'Contract', 'Could you sign this by tomorrow? It is one page.', 600),
+    person('Ida', 'Lamp', 'Do you still want the lamp?', 30),
+  ])
+  try {
+    await until(() => one.needs().length === 3, 'all questions')
+    const { api, id } = one
+    const names = () => {
+      const { needs, waits, snoozed, done } = api.shelves(id)
+      return [needs, waits, snoozed, done].map((rows) => rows.map((row) => row.subject))
+    }
+    const [contract, dinner, lamp] = one.needs()
+    assert.deepEqual(names(), [['Contract', 'Dinner', 'Lamp'], [], [], []])
+    assert.deepEqual(api.shelves(0).needs.length, 3, 'all accounts together')
+
+    const undo = api.finish([contract!.id])
+    api.snooze([lamp!.id], Date.now() + 86_400_000)
+    assert.deepEqual(names(), [['Dinner'], [], ['Lamp'], ['Contract']])
+
+    api.undo(undo)
+    assert.deepEqual(names(), [['Contract', 'Dinner'], [], ['Lamp'], []])
+
+    api.finish([contract!.id, dinner!.id])
+    assert.deepEqual(names()[0], [])
+    assert.equal(names()[3]!.length, 2)
+    api.reopen([dinner!.id])
+    assert.deepEqual(names(), [['Dinner'], [], ['Lamp'], ['Contract']])
+
+    api.act([contract!.id], 'trash')
+    assert.deepEqual(names()[3], [], 'nothing from the trash')
+  } finally {
+    await one.stop()
+  }
+})
+
 test('a sent mail comes back when nobody answers', async () => {
   const mine = (to: string, subject: string, text: string, days: number): Seed => ({
     from: ['Leni', ME],
@@ -115,7 +152,7 @@ test('a sent mail comes back when nobody answers', async () => {
     subject,
     text,
     at: ago(days * DAY),
-    id: `<${subject.toLowerCase()}@monomail.test>`,
+    id: `<${subject.toLowerCase()}@keni.test>`,
     flags: ['\\Seen'],
   })
   const one = await start(
@@ -156,7 +193,7 @@ test('a sent mail comes back when nobody answers', async () => {
     await one.imap.deliver({
       ...person('Hanna', 'Re: Paper', 'They are in the mail.', 0),
       id: '<answer@example.com>',
-      parents: ['<paper@monomail.test>'],
+      parents: ['<paper@keni.test>'],
     })
     await until(() => one.needs().length === 0, 'an answer ends the wait')
   } finally {
@@ -252,7 +289,8 @@ test('delivery mail hides until the parcel comes and is tidied up after', async 
 
     await one.imap.deliver(shop('Delivered: your order', 'It was delivered to your door.'))
     await until(() => one.find(one.inbox(), 'Delivered: your order'), 'the last mail shows')
-    const did = () => one.events.findLast((event) => event.type === 'did')
+    const did = () =>
+      one.events.findLast((event) => event.type === 'did' && event.text.startsWith('Delivered'))
     await until(did, 'it says so')
     assert.equal(back('Your order has shipped'), '')
     assert.deepEqual(
@@ -263,6 +301,26 @@ test('delivery mail hides until the parcel comes and is tidied up after', async 
     assert.ok(said?.type === 'did' && said.undo)
     one.api.undoAi(said.undo)
     await until(() => one.inbox().length === 4, 'undo brings them back')
+  } finally {
+    await one.stop()
+  }
+})
+
+test('what needs you is found again after every change, although it is kept for a moment', async () => {
+  const one = await start([person('Nora', 'Dinner', 'Are you free on Friday?', 10)])
+  try {
+    await until(() => one.needs().length === 1, 'the question')
+    const { api, id } = one
+    const [dinner] = one.needs()
+    for (let round = 0; round < 3; round++) {
+      const undo = api.finish([dinner!.id])
+      assert.equal(api.counts(id).unread['needs'], 0)
+      assert.equal(api.shelves(id).needs.length, 0)
+      assert.equal(api.shelves(0).needs.length, 0)
+      api.undo(undo)
+      assert.equal(api.shelves(id).needs.length, 1)
+      assert.equal(api.counts(id).unread['needs'], 1)
+    }
   } finally {
     await one.stop()
   }

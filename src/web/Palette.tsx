@@ -13,8 +13,11 @@ import {
   get,
   goAccount,
   goView,
+  mute,
+  readAll,
   openLabel,
   openMove,
+  openOwn,
   openPanel,
   openSearch,
   saveSettings,
@@ -25,20 +28,24 @@ import {
   useApp,
   type Panel,
 } from './store.ts'
+import { printMail } from './print.ts'
 import { Popover } from './ui.tsx'
 
 const WIDTH = 480
 
 const PAGES: [Panel, string, IconName][] = [
   ['main', 'Settings', 'settings'],
+  ['accounts', 'Account settings', 'at-sign'],
   ['list', 'Mail list settings', 'list'],
-  ['mail', 'Reading and sending settings', 'mail-open'],
+  ['mail', 'Reading and sending settings', 'send'],
   ['news', 'Notification settings', 'bell'],
   ['boxes', 'Mailboxes and categories', 'sort'],
   ['labels', 'Edit labels', 'tag'],
-  ['ai', 'AI settings', 'robot'],
-  ['keys', 'Keyboard shortcuts', 'keyboard'],
-  ['about', 'About Mono Mail', 'rocket'],
+  ['rules', 'Rules and blocked senders', 'filter'],
+  ['templates', 'Templates', 'clipboard'],
+  ['ai', 'AI settings', 'ask'],
+  ['keys', 'Keyboard shortcuts', 'bolt'],
+  ['about', 'About Keni Mail', 'rocket'],
 ]
 
 /** Runs after the palette is gone, so menus can find their place. */
@@ -88,7 +95,7 @@ function commands(): Find[] {
                     {
                       key: 'suggest',
                       label: 'Suggest a reply',
-                      icon: 'robot' as const,
+                      icon: 'ask' as const,
                       hint: 'I',
                       run: answer((it) => suggest(it)),
                     },
@@ -100,6 +107,26 @@ function commands(): Find[] {
                 icon: 'forward' as const,
                 hint: 'F',
                 run: answer((it) => forward(it)),
+              },
+              {
+                key: 'print',
+                label: 'Print',
+                icon: 'printer' as const,
+                hint: bridge.platform === 'darwin' ? '⌘P' : 'Ctrl P',
+                run: answer((it) => printMail('print', it)),
+              },
+              {
+                key: 'pdf',
+                label: 'Save as PDF',
+                icon: 'file-text' as const,
+                run: answer((it) => printMail('pdf', it)),
+              },
+              {
+                key: 'own',
+                label: 'Open in its own window',
+                icon: 'window' as const,
+                hint: '⇧O',
+                run: () => openOwn(ids[0]),
               },
             ]
           : []),
@@ -139,6 +166,7 @@ function commands(): Find[] {
           hint: 'U',
           run: () => void toggleRead(ids),
         },
+        { key: 'mute', label: 'Mute', icon: 'bell-off', hint: 'M', run: () => void mute(ids) },
         does('trash', 'Move to Trash', 'trash', '#'),
         does('junk', 'Move to Spam', 'octagon', '!'),
       ]
@@ -149,7 +177,7 @@ function commands(): Find[] {
     {
       key: 'ask',
       label: 'Ask about your mail',
-      icon: 'robot',
+      icon: 'ask',
       hint: bridge.platform === 'darwin' ? '⌘J' : 'Ctrl J',
       run: next(toggleAssist),
     },
@@ -202,6 +230,13 @@ function commands(): Find[] {
       icon: 'refresh',
       run: () => void engine.sync(accountId),
     },
+    {
+      key: 'read all',
+      label: 'Mark everything here as read',
+      icon: 'mail-open',
+      hint: '⇧U',
+      run: () => void readAll(),
+    },
     ...PAGES.map(([panel, label, icon]) => ({
       key: `page ${panel}`,
       label,
@@ -253,7 +288,7 @@ export function Palette() {
             {
               key: 'say',
               label: `Ask “${text}”`,
-              icon: 'robot' as const,
+              icon: 'ask' as const,
               run: () => ask(text),
             },
           ]

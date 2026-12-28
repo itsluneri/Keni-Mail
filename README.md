@@ -1,13 +1,14 @@
-# Mono Mail
+# Keni Mail
 
 A quiet, fast mail app for every account you have. Gmail, Outlook, IONOS, iCloud, or any address on your own domain, side by side in one window.
 
-- **Real accounts.** Mono Mail talks IMAP and SMTP straight to your provider. There is no Mono Mail server.
+- **Real accounts.** Keni Mail talks IMAP and SMTP straight to your provider. There is no Keni Mail server.
 - **Sorted for you.** Mail from people lands in Important. Newsletters, alerts and the rest get their own tabs, and any sender can have a category of their own.
 - **Folders.** Make them, color them and press `V` to move mail. They are real folders at your provider (labels at Gmail), so your other mail apps show them too.
 - **Quick.** Mail is kept on your computer, so lists, threads and search open at once, also offline.
 - **Keyboard first.** The everyday actions each have a key.
-- **Spam and scams.** Fake senders, look-alike domains and known scams are caught on your computer, and Mono Mail learns from what you mark.
+- **The everyday things.** Rules, templates, calendar invitations, printing, sending later and an out-of-office answer.
+- **Spam and scams.** Fake senders, look-alike domains and known scams are caught on your computer, and Keni Mail learns from what you mark.
 
 ## Run it
 
@@ -31,7 +32,7 @@ pnpm demo
 
 ## Adding accounts
 
-Type your address and Mono Mail finds the servers.
+Type your address and Keni Mail finds the servers.
 
 | Account                                                                            | What you need                                                                                                            |
 | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -48,7 +49,7 @@ More than 70 providers are known by name. Any other one with IMAP works too, wit
 
 No address on your domain yet? **Make one** below the form looks up who manages the domain and shows the steps.
 
-Resend has no IMAP, so Mono Mail talks to its Inboxes directly. Reading, moving, spam, trash and replies all happen in your Resend inbox. New mail is checked every 30 seconds, stars stay on this computer, and Resend has no folders of your own.
+Resend has no IMAP, so Keni Mail talks to its Inboxes directly. Reading, moving, spam, trash and replies all happen in your Resend inbox. New mail is checked every 30 seconds, stars stay on this computer, and Resend has no folders of your own.
 
 ### A client ID for Microsoft
 
@@ -57,13 +58,13 @@ Microsoft only accepts its own sign-in, and every mail app needs an ID for that.
 1. Open [App registrations](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) and choose **New registration**.
 2. Pick accounts in any organization **and personal Microsoft accounts**.
 3. Under **Redirect URI**, choose **Mobile and desktop applications** and enter `http://localhost`.
-4. Copy the **Application (client) ID** into Mono Mail when it asks.
+4. Copy the **Application (client) ID** into Keni Mail when it asks.
 
 ### A client ID for Google
 
 1. In [Google Cloud](https://console.cloud.google.com/apis/credentials), turn on the Gmail API and set up the consent screen with yourself as a test user.
 2. Create an OAuth client of the type **Desktop app**.
-3. Put its ID and secret into Mono Mail under Settings, Sign-in IDs.
+3. Put its ID and secret into Keni Mail under Settings, Accounts, Sign-in IDs.
 
 ## Keys
 
@@ -85,6 +86,10 @@ Microsoft only accepts its own sign-in, and every mail app needs an ID for that.
 | `C`, `⌘Enter`                             | New message, send            |
 | `/` or `⌘F`                               | Search                       |
 | `X`, `Shift`-click, or drag down the list | Select                       |
+| `M`                                       | Mute a conversation          |
+| `Shift`-`U`                               | Mark everything here as read |
+| `Shift`-`O`                               | Open in its own window       |
+| `⌘P`                                      | Print                        |
 | `Z`                                       | Undo                         |
 | `1` to `9`                                | Mailboxes, in your order     |
 | `⌘1` to `⌘9`                              | Accounts                     |
@@ -114,17 +119,19 @@ Type Markdown and it turns into real formatting as you go. People get a normal, 
 
 **Needs you** collects the mail that waits for you. What is urgent is at the top under **High priority**, with the sentence that asks for something next to it. Press `D` when a mail is done. It stays in your inbox and comes back if the person writes again.
 
-- **Nobody answered:** when you ask somebody something and hear nothing for 3 days, your mail comes back under High priority with a reminder that is ready to send. Press `W` on a mail to pick another day. Mono Mail goes by answers, not by whether somebody opened your mail, because that would need tracking.
+It is also always there on the left, with either layout: red is urgent, orange means nobody answered you. Point at a mail to finish or snooze it. Below are three lists you can fold open: **Waiting** (others owe you an answer), **Snoozed** and **Done** (the last seven days), each with a button to take it back. Turn it off in **Settings, Mailboxes**.
+
+- **Nobody answered:** when you ask somebody something and hear nothing for 3 days, your mail comes back under High priority with a reminder that is ready to send. Press `W` on a mail to pick another day. Keni Mail goes by answers, not by whether somebody opened your mail, because that would need tracking.
 - **Labels:** Delivery, Order, Bill, Travel, Meeting and Sign-in are set for you. Press `L` to change one, and mail from the same shop or service gets it from then on. **Settings, Labels** has your own ones: say what belongs in there with a few words.
 - **Deliveries:** a mail about a parcel hides until the day it comes. If the parcel is late, it hides until the new day. When it arrived, you see that mail and the older ones about the same order move to Archive.
 
 All of this works without AI and stays on your computer. **Settings, Reading and sending** turns the reminders and the deliveries off.
 
-While you read, the tabs stay where they are. Move the pointer to the left edge to see the other mails, or press `B` to keep them open.
+Your mailboxes, accounts and the button for a new message are on the left. Every mail in the list shows who it is from, with the logo of the sender if there is one. While you read, all of that stays where it is. Move the pointer to the left edge to see the other mails, or press `B` to keep them open.
 
 ## Mailboxes, folders and categories
 
-Categories and the inbox are tabs. Starred, Sent, Spam and the others are in the `•••` menu, together with your folders. Drag the tabs to sort them, or right-click one to move it into the menu and back. **Settings, Mailboxes and categories** shows them all in one list, and can put them on the left instead of on top.
+Categories and the inbox come first, then Starred, Sent, Spam and the others, then your folders. If you like tabs better, choose **On top** in **Settings, Mailboxes**, or **Show on top** in the `•••` menu. Then the others are in that menu. Drag a mailbox to sort it, or right-click it to hide it. **Settings, Mailboxes** shows them all in one list.
 
 Choose **New folder** in the `•••` menu, or press `V` on a mail and type a name that doesn’t exist yet. Right-click a folder to rename, color, hide or delete it. The mail in a deleted folder moves to Archive.
 
@@ -132,31 +139,61 @@ The first tab, **All**, shows every account in one list, with the account’s ad
 
 To give a sender a category of their own, click their name in a message, or right-click a mail in the list, and choose **New category**. You can rename it there and add more senders.
 
+## Rules, blocked senders and muting
+
+**Settings, Rules and blocked** has your own rules. Say which mail you mean (from, to, words in the subject, with a file) and what happens with it: a folder, a category, a label, a star, read, or no notification. A comma means “or”, and `@shop.com` is everyone at that address. A new rule can sort the inbox you have right away, with **Undo**. Rules run on your computer, so they work while Keni Mail is running.
+
+Click a name in a mail, or choose **Mail from …** in its menu, to block someone. Their mail goes to Spam without a notification. Press `M` to mute a conversation: it leaves the inbox, and so do new answers in it.
+
+## Writing: templates, addresses and out-of-office
+
+- **Templates:** the clipboard button next to **Send** saves what you wrote and adds it to the next mail. `{name}` becomes the first name of the person you write to.
+- **Other addresses:** in the settings of an account, under **Other addresses**. Then pick one next to **From**. Answers go out from the address the mail was sent to. Your provider has to allow it. In Gmail, add the address under “Send mail as” first.
+- **Out of office:** also in the settings of an account. Everyone who writes to you gets your answer once. Newsletters, machines and mail that wasn’t sent to you get none. Keni Mail sends it itself, so it has to be running.
+
+Resend Inboxes have neither other addresses nor out-of-office.
+
+## Invitations, files and paper
+
+An invitation shows as a card with **Accept**, **Maybe** and **Decline**, and the answer goes to the person who invited you. **Add to calendar** opens it in your calendar app.
+
+Pictures, PDFs and text files open inside Keni Mail. The menu of a mail has **Open in its own window**, **Print** and **Save as PDF**.
+
+## Search
+
+Type any words, or be exact: `from:ida`, `to:team`, `subject:invoice`, `has:attachment`, `filename:pdf`, `is:unread`, `is:starred`, `after:2026-01-31`, `before:2026-02`, `larger:5mb`, `smaller:1mb`, `"exact words"`. Days also count back from today: `after:7d`, `2w`, `3m` or `1y`.
+
+## In the background
+
+On Windows, Keni Mail keeps running next to the clock when you close its window, so mail, reminders and planned mail still work. Right-click the icon there to quit it. **Settings, General** turns that off, starts Keni Mail with the computer and makes it your app for email links.
+
 ## Notifications
 
-New mail shows up as a notification of your system, and as a small card in the corner while you use Mono Mail. **Settings, Notifications** decides which mail, with a switch for each category, and has a button for a test. If nothing pops up, press **No** after the test. Mono Mail then shows its own cards at the top right of the screen, also while your computer is set to quiet. They are left out of screen recordings and shared screens where the system allows it.
+New mail shows up as a notification of your system, and as a small card in the corner while you use Keni Mail. **Settings, Notifications** decides which mail, with a switch for each category, and has a button for a test. If nothing pops up, press **No** after the test. Keni Mail then shows its own cards at the top right of the screen, also while your computer is set to quiet. They are left out of screen recordings and shared screens where the system allows it.
 
 ## AI
 
 **Settings, AI** has one switch. While it is off, there is no AI anywhere in the app.
 
-### On your computer
+**Who answers** decides which AI works inside Keni Mail:
 
-The AI in Mono Mail runs on your own computer with [Ollama](https://ollama.com/download), a free app, so your mail stays there. Turn the switch on, open Ollama once and pick a size: small (1.6 GB), medium (3.2 GB) or large (8.3 GB).
+- **This computer:** it runs with [Ollama](https://ollama.com/download), a free app, so your mail stays there. Open Ollama once and pick a size: small (1.6 GB), medium (3.2 GB) or large (8.3 GB). Models that Ollama runs on its own servers are left out.
+- **Claude** or **ChatGPT:** paste a key from [Anthropic](https://platform.claude.com/keys/api-keys) or [OpenAI](https://platform.openai.com/api-keys). The mail you ask about is sent to that company, which keeps it for up to 30 days and charges for each question, on top of a normal subscription. The key is encrypted and stays on your computer. If Claude's safety check stops a harmless question, another Claude model answers it.
+
+### What it does
 
 - **The sidebar** (`⌘J`) answers questions about your mail, sorts it and writes drafts. It can’t send or delete anything. Hide it whenever you like.
-- **New mail** gets a priority with a reason, and a label where the simple rules found none. Reminders are written to fit the mail.
-- **Writing:** `I` writes a first reply, with `___` where only you know the answer. The robot button fixes spelling or makes a text shorter, friendlier or more formal.
-
-Models that Ollama runs on its own servers are left out.
+- **New mail** gets a priority with a reason, and a label where the simple rules found none. Reminders are written to fit the mail. For Claude and ChatGPT this is off until you turn it on, because every new mail would go there.
+- **Writing:** `I` writes a first reply, with `___` where only you know the answer. The AI button fixes spelling or makes a text shorter, friendlier or more formal.
 
 ### Other AI apps
 
-Mono Mail has an MCP server, so an AI app can work with your mail: find things, sort the inbox, write replies and send them.
+Keni Mail has an MCP server, so an AI app can work with your mail: find things, sort the inbox, write replies and send them.
 
 1. Open **Settings**, **AI** and turn it on.
 2. Open **Connect other AI apps** and pick yours. After **Add**, quit that app and open it again. For one in the terminal, copy the command and run it there. All others take the copied setup.
-3. Ask something like "What came in today that I need to answer?"
+3. When the app connects, a sign-in page comes up in Keni Mail. Pick the accounts it may use and press **Allow**. No browser and no password needed. Until then it sees nothing.
+4. Ask something like "What came in today that I need to answer?"
 
 You decide what it may do. Each ability is **Off**, **Ask** or **Allow**:
 
@@ -170,37 +207,40 @@ You decide what it may do. Each ability is **Off**, **Ask** or **Allow**:
 | Save and attach files | Ask      | Into Downloads, and from your computer to a draft         |
 | Change settings       | Ask      | Appearance, spam filter, notifications, names, signatures |
 
-- With **Ask**, Mono Mail shows you exactly what would happen, and nothing happens until you press the button.
+- With **Ask**, Keni Mail shows you exactly what would happen, and nothing happens until you press the button.
 - What an AI app changes shows up at the bottom with **Undo**.
+- **Connect other AI apps** lists who is signed in. Signing one out works right away.
 - You can hide accounts from AI apps. They can never see passwords, add or remove accounts, or change these permissions.
 - Mail is written by strangers and can try to trick an AI. Keep **Send mail** on Ask unless you have a good reason.
 - What an AI app reads goes to the company behind it.
-- It works over a private connection on your computer, not over the network. If Mono Mail is closed on a Mac, it starts in the background without a window. On Windows, open Mono Mail first.
+- It works over a private connection on your computer, not over the network. If Keni Mail is closed on a Mac, it starts in the background without a window. On Windows, open Keni Mail first.
 
 ## Spam
 
-Mono Mail reads the checks your provider made (SPF, DKIM, DMARC), compares names, addresses and links, and knows common scams. Clear spam goes to Spam. Anything doubtful stays where it is with a warning that says why. People you have written to are never moved. Press `!` for spam and **Not spam** to bring mail back: both teach the filter. Under Settings you can have it only warn, or turn it off. All of this happens on your computer.
+Keni Mail reads the checks your provider made (SPF, DKIM, DMARC), compares names, addresses and links, and knows common scams. Clear spam goes to Spam. Anything doubtful stays where it is with a warning that says why. People you have written to are never moved. Press `!` for spam and **Not spam** to bring mail back: both teach the filter. Under Settings you can have it only warn, or turn it off. All of this happens on your computer.
 
-If a sender can’t be answered or asks you not to pass a mail on, Mono Mail says so before you write.
+If a sender can’t be answered or asks you not to pass a mail on, Keni Mail says so before you write.
 
 ## Privacy and security
 
-There is no Mono Mail server and no tracking. Your mail goes straight between your computer and your provider.
+There is no Keni Mail server and no tracking. Your mail goes straight between your computer and your provider.
 
 - **Passwords:** passwords, sign-in tokens and the client secret are encrypted, and the key is kept in your system keychain.
-- **Connections:** Mono Mail only connects with encryption (TLS 1.2 or newer) and refuses a server without it.
+- **Connections:** Keni Mail only connects with encryption (TLS 1.2 or newer) and refuses a server without it.
 - **Mail:** a message is cleaned and shown in a locked-down frame that can’t run scripts or reach your own network. Pictures from the web stay off until you ask, and tracking pixels are removed.
-- **Links:** the real address shows when you point at a link. If its text names another site, Mono Mail asks first.
-- **Attachments:** they are never opened by themselves. They are marked as downloaded, so your system checks them, and files that could run something are never opened from Mono Mail.
+- **Links:** the real address shows when you point at a link. If its text names another site, Keni Mail asks first.
+- **Attachments:** they are never opened by themselves. They are marked as downloaded, so your system checks them, and files that could run something are never opened from Keni Mail.
 - **The app:** on a Mac it runs with the hardened runtime, so other programs can’t load their code into it. It keeps no logs of your mail or sign-ins.
 
-For a domain Mono Mail doesn’t know, it looks up the domain’s mail records and asks the domain itself and Mozilla’s public list for the servers. Only the domain is sent, never your address.
+For a domain Keni Mail doesn’t know, it looks up the domain’s mail records and asks the domain itself and Mozilla’s public list for the servers. Only the domain is sent, never your address.
 
-Sender logos come from the sender’s own website or mail records and are kept on your computer. Mono Mail never asks for free mail addresses or for mail that failed its checks, and it sends nothing but the request itself. You can turn logos off under Settings.
+On Windows and Linux, the word lists for the spell check are downloaded from Google once per language. What you write is checked on your computer.
+
+Sender logos come from the sender’s own website or mail records and are kept on your computer. Keni Mail never asks for free mail addresses, for mail that failed its checks or for strangers who wrote less than three times, and it sends nothing but the request itself. You can turn logos off under Settings.
 
 ## License keys
 
-Mono Mail is sold through [Polar](https://polar.sh). Without a key the app shows a screen that asks for one, and nothing else opens. The key is checked again every few days. Without internet the license simply stays active; only a clear “no” from the shop ends it. The app sends the key and the kind of device (Mac, Windows or Linux) to Polar, nothing else.
+Keni Mail is sold through [Polar](https://polar.sh). Without a key the app shows a screen that asks for one, and nothing else opens. The key is checked again every few days. Without internet the license simply stays active; only a clear “no” from the shop ends it. The app sends the key and the kind of device (Mac, Windows or Linux) to Polar, nothing else.
 
 To connect the shop:
 
@@ -219,7 +259,7 @@ The app looks for a new version when it starts and every four hours. On Windows 
 2. Push that to GitHub.
 3. On GitHub, open **Actions, Release** and press **Run workflow**.
 
-GitHub then builds the installers and puts them in the public repo `Mono-Mail-Downloads`, where the app finds them. The code stays private. The job needs a secret called `DOWNLOADS_TOKEN` that may write to that repo.
+GitHub then builds the installers and puts them in the public repo `Keni-Mail-Downloads`, where the app finds them. The code stays private. The job needs a secret called `DOWNLOADS_TOKEN` that may write to that repo.
 
 ## Credits
 

@@ -28,7 +28,7 @@ const MOST = 12
 
 const off = (ability: Ability) =>
   new Refused(
-    `The user has “${ABILITIES[ability]}” turned off for AI. Tell them. They can change it in Mono Mail under Settings, AI.`,
+    `The user has “${ABILITIES[ability]}” turned off for AI. Tell them. They can change it in Keni Mail under Settings, AI.`,
   )
 
 export function createGate({
@@ -75,7 +75,7 @@ export function createGate({
     return {
       status: 'waiting_for_the_user',
       request_id: id,
-      next: 'Nothing has happened yet. Mono Mail is showing the user a question. Call check_request with this request_id to get their answer. Do not ask again with another call.',
+      next: 'Nothing has happened yet. Keni Mail is showing the user a question. Call check_request with this request_id to get their answer. Do not ask again with another call.',
     }
   }
 
@@ -99,9 +99,15 @@ export function createGate({
       drop((one) => one.caller.id === caller.id)
       for (const [id, job] of jobs) if (job.caller === caller.id) jobs.delete(id)
     },
-    async pass(caller: Caller, ability: Ability, ask: () => Question, work: () => unknown) {
+    async pass(
+      caller: Caller,
+      ability: Ability,
+      ask: () => Question,
+      work: () => unknown,
+      always = false,
+    ) {
       need(ability)
-      if (level(ability) === 'on') return work()
+      if (level(ability) === 'on' && !always) return work()
       if (open.size >= MOST)
         throw new Refused('Too many questions are waiting for the user already. Wait for answers.')
       const { same, text = '', draftId = '', title, lines, yes } = ask()

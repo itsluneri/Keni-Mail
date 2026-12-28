@@ -17,7 +17,8 @@ import {
 } from './boxes.ts'
 import { count } from './format.ts'
 import { Icon } from './icons.tsx'
-import { Fold, Glide, Roll, Trail, Unfold, useShift } from './motion.tsx'
+import { Fold, Glide, Grow, Roll, Trail, Unfold, useShift } from './motion.tsx'
+import { Needs, useAbove } from './Needs.tsx'
 import { reach } from './Search.tsx'
 import { useSort } from './sort.ts'
 import {
@@ -28,6 +29,7 @@ import {
   sameView,
   saveSettings,
   set,
+  toggleNeeds,
   useAccount,
   useApp,
   type Panel,
@@ -68,6 +70,7 @@ function useMore(out: Box[], onEdit: (at: Spot, key: string) => void) {
     ...own.map(item),
   ]
   const every = useApp((s) => !s.accountId)
+  const needs = useApp((s) => !!s.settings?.needsSide)
   const up = useApp((s) => allUp(s.settings))
   const tools: MenuItem[] = [
     ...(every
@@ -96,6 +99,11 @@ function useMore(out: Box[], onEdit: (at: Spot, key: string) => void) {
           },
         ]),
     { label: 'Sort and hide', icon: 'sort', into: true, run: () => intoPanel('boxes') },
+    {
+      label: needs ? 'Hide “Needs you” on the left' : 'Show “Needs you” on the left',
+      icon: 'reply',
+      run: () => void toggleNeeds(),
+    },
     { label: side ? 'Show on top' : 'Show on the left', icon: 'sidebar', run: swap },
   ]
   return [rest, tools].filter((one) => one.length)
@@ -237,10 +245,7 @@ function More({ out }: { out: Box[] }) {
       label="More mailboxes"
       className="icon-button box-more"
       aria-expanded={open}
-      data-toggles
-      onClick={(event) =>
-        get().panel === null ? openPanel('more', event.currentTarget) : set({ panel: null })
-      }
+      onClick={(event) => openPanel('more', event.currentTarget)}
     />
   )
 }
@@ -293,7 +298,7 @@ function Tab({
   )
 }
 
-const SIDES = 16 + 12
+const SIDES = 16 + 8 + 12
 const ICON = 32
 
 /** The buttons on the right, one more with AI on. */
@@ -448,7 +453,10 @@ export function BoxTabs() {
 }
 
 export function BoxSide() {
-  const { shown, away: hidden, folders } = useBoxes()
+  const { shown: every, folders } = useBoxes()
+  const above = useAbove()
+  // What needs you has a place of its own above.
+  const shown = above ? every.filter((one) => one?.key !== 'needs') : every
   const view = useApp((s) => s.view)
   const away = useApp((s) => s.route.name === 'add')
   const totals = useNumbers()
@@ -504,60 +512,59 @@ export function BoxSide() {
     )
   }
   return (
-    <nav className="side" aria-label="Mailboxes">
-      <div className="side-scroll" ref={list}>
-        <div ref={boxes} className="side-list" onPointerDown={sort}>
-          <Glide jump />
-          <Trail />
-          {shown.map((box) =>
-            box ? row(box) : <i key="|" className="side-line" data-key="|" data-fixed="" />,
-          )}
-        </div>
-        {folders.length > 0 && (
-          <>
-            <header className="side-head">
-              <button
-                type="button"
-                className="side-fold"
-                aria-expanded={open}
-                onClick={() => void saveSettings({ foldersOpen: !open })}
-              >
-                <span>Folders</span>
-                <Icon name="chevron-right" size={12} />
-                {!open && unread > 0 && <small>{count(unread)}</small>}
-              </button>
-              <IconButton
-                icon="plus"
-                label="New folder"
-                data-toggles
-                onClick={(event) =>
-                  get().panel === null
-                    ? openPanel('folder', event.currentTarget)
-                    : set({ panel: null })
-                }
-              />
-            </header>
-            <Fold open={open}>
-              <div ref={own} className="side-list" onPointerDown={sort}>
-                <Glide jump />
-                <Trail />
-                {folders.map(row)}
-              </div>
-            </Fold>
-            <Unfold open={!open && here.length > 0}>
-              <div className="side-list">
-                <Glide jump />
-                {here.map(row)}
-              </div>
-            </Unfold>
-          </>
+    <nav className="side-scroll" aria-label="Mailboxes" ref={list}>
+      <Unfold open={above}>
+        <Grow>
+          <Needs />
+        </Grow>
+      </Unfold>
+      <div ref={boxes} className="side-list" onPointerDown={sort}>
+        <Glide jump />
+        <Trail />
+        {shown.map((box) =>
+          box ? row(box) : <i key="|" className="side-line" data-key="|" data-fixed="" />,
         )}
       </div>
-      <More out={hidden} />
+      {folders.length > 0 && (
+        <>
+          <header className="side-head">
+            <button
+              type="button"
+              className="side-fold"
+              aria-expanded={open}
+              onClick={() => void saveSettings({ foldersOpen: !open })}
+            >
+              <span>Folders</span>
+              <Icon name="chevron-right" size={12} />
+              {!open && unread > 0 && <small>{count(unread)}</small>}
+            </button>
+            <IconButton
+              icon="plus"
+              label="New folder"
+              onClick={(event) => openPanel('folder', event.currentTarget)}
+            />
+          </header>
+          <Fold open={open}>
+            <div ref={own} className="side-list" onPointerDown={sort}>
+              <Glide jump />
+              <Trail />
+              {folders.map(row)}
+            </div>
+          </Fold>
+          <Unfold open={!open && here.length > 0}>
+            <div className="side-list">
+              <Glide jump />
+              {here.map(row)}
+            </div>
+          </Unfold>
+        </>
+      )}
       {menu.node}
     </nav>
   )
 }
+
+export const SideMore = () => <More out={useBoxes().away} />
 
 export function BoxTitle() {
   const { shown, away, folders } = useBoxes()

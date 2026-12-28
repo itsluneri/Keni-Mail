@@ -1,5 +1,6 @@
 import type { LeaveResult, ListTarget } from '../shared/types.ts'
 import { bridge, engine } from './engine.ts'
+import { mailto } from './compose.ts'
 import { fail, hideToast, toast } from './store.ts'
 
 export { hasLeft } from '../shared/leave.ts'
@@ -20,6 +21,9 @@ export async function leaveSender(accountId: number, address: string, name: stri
         },
         30_000,
       )
+    } else if (how === 'write') {
+      mailto(url)
+      toast(`Send this mail to unsubscribe from ${name}`, undefined, 10_000)
     } else toast(how === 'mail' ? `Sent ${name} an unsubscribe email` : `Unsubscribed from ${name}`)
     return how
   } catch (error) {

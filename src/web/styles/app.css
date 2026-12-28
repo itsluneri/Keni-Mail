@@ -3,7 +3,7 @@
   --type: 13px;
   --face: 'Inter Variable', -apple-system, 'Segoe UI', sans-serif;
   --fg: 0 0 0;
-  --ground: #eceef1;
+  --ground: #eff0f3;
   --frame: #f6f7f9;
   --bg: #fff;
   --paper: #fff;
@@ -18,7 +18,7 @@
   --faint: #787878;
   --read: #333;
   --preview: #737373;
-  --account: #dcdfe4;
+  --account: #e0e2e7;
   --pill: #f3f4f6;
   --knob: #fff;
   --raised: #fff;
@@ -69,13 +69,14 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --fg: 255 255 255;
-    --ground: #090909;
-    --frame: #202023;
-    --bg: #131313;
-    --paper: #1c1c1e;
-    --tray: #171718;
-    --float: #2b2b2e;
-    --float-tray: #232326;
+    --ground: #0b0b0c;
+    --frame: #1a1a1c;
+    --bg: #151517;
+    --shade: 55%;
+    --paper: #1e1e20;
+    --tray: #19191b;
+    --float: #2a2a2d;
+    --float-tray: #222225;
     --float-edge: #48484c;
     --float-over: rgb(255 255 255 / 10%);
     --text: #f4f4f5;
@@ -84,11 +85,11 @@
     --faint: #7a7a7f;
     --read: #c6c6ca;
     --preview: #85858a;
-    --account: #232325;
-    --pill: #222224;
+    --account: #212124;
+    --pill: #232326;
     --knob: #38383b;
-    --raised: #313135;
-    --mine: #202022;
+    --raised: #2b2b2e;
+    --mine: #19191b;
     --over: rgb(255 255 255 / 7%);
     --edge: #2a2a2c;
     --seam: rgb(0 0 0 / 25%);
@@ -163,6 +164,8 @@ button {
 }
 
 :is(
+  .switcher,
+  .side-new,
   .account,
   .add-account,
   .tab,
@@ -170,9 +173,11 @@ button {
   .trail,
   .update-tag,
   .side-row,
-  .beside,
   .beside-row,
   .beside-here,
+  .settings-window,
+  .settings-body,
+  .settings-tab,
   .pick-from,
   .more,
   .person,
@@ -215,6 +220,7 @@ button {
   .follow,
   .assist-field,
   .assist-send,
+  .said-mail,
   .file-open,
   .news-tools,
   .trouble-line,
@@ -241,6 +247,8 @@ button {
   .link-hint,
   .news,
   .beside,
+  .settings-window,
+  .settings-body,
   .asking,
   .tray,
   .paper,
@@ -248,6 +256,7 @@ button {
   .original,
   .replies,
   .follow,
+  .assist-field,
   .mine .file,
   .unlock,
   .soft-button,
@@ -264,11 +273,13 @@ button {
   pointer-events: none;
 }
 
-:is(.popover, .tip, .bubble, .link-hint, .news, .beside)::after {
+:is(.popover, .tip, .bubble, .link-hint, .news, .beside, .settings-window)::after {
   border-color: var(--float-edge);
 }
 
 :is(
+  .switcher,
+  .side-new,
   .icon-button,
   .text-button,
   .account,
@@ -300,6 +311,8 @@ button {
 }
 
 :is(
+  .switcher,
+  .side-new,
   .icon-button,
   .text-button,
   .account,
@@ -357,6 +370,8 @@ button {
 }
 
 :is(
+    .switcher,
+    .side-new,
     .icon-button,
     .text-button,
     .account:not([aria-current]),
@@ -384,7 +399,7 @@ button {
   ):hover:not(:disabled)::before,
 .menu-line:hover > .menu-item::before,
 .menu-item[data-current]::before,
-.icon-button[aria-expanded='true']::before {
+:is(.icon-button, .switcher)[aria-expanded='true']::before {
   opacity: 1;
   scale: 1;
 }
@@ -507,8 +522,14 @@ main {
 
 .frame {
   border-radius: var(--r-page) var(--r-page) var(--r-foot) var(--r-foot);
-  background: var(--frame);
+  background: var(--bg);
   box-shadow: var(--page-shadow);
+}
+
+.frame .pane {
+  border-radius: 0 0 var(--r-foot) var(--r-foot);
+  background: none;
+  box-shadow: none;
 }
 
 :is(.frame, .pane) {
@@ -998,6 +1019,8 @@ main {
 
 .unfold {
   flex: none;
+  min-width: 0;
+  min-height: 0;
   display: flow-root;
   interpolate-size: allow-keywords;
 }
@@ -1033,7 +1056,7 @@ main {
 }
 
 .fold > .unfold > .panel-part {
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
 }
 
 /* What leaves a list fades inside it. */
@@ -1057,7 +1080,15 @@ main {
   opacity: 0;
 }
 
-.trouble-line svg {
+.trouble-line.calm {
+  background: var(--pill);
+}
+
+.trouble-line.calm svg {
+  color: var(--quiet);
+}
+
+.trouble-line:not(.calm) svg {
   color: color-mix(in srgb, var(--amber) 85%, var(--text));
 }
 
@@ -1087,21 +1118,22 @@ main {
   top: 0;
   left: 0;
   right: 0;
-  height: 36px;
+  height: 40px;
   padding-right: 11px;
   display: grid;
-  grid-template-columns: 40px 212px minmax(0, 1fr) 52px var(--time, 49px);
+  grid-template-columns: 28px clamp(112px, 21%, 196px) minmax(0, 1fr) auto auto;
   align-items: center;
   color: var(--preview);
+  contain: layout style;
   transition: transform 260ms var(--glide) 50ms;
 }
 
 .era {
   position: absolute;
   top: 0;
-  left: 40px;
-  height: 32px;
-  padding-bottom: 5px;
+  left: 28px;
+  height: 36px;
+  padding-bottom: 7px;
   display: flex;
   align-items: flex-end;
   color: var(--faint);
@@ -1176,26 +1208,23 @@ main {
   background: color-mix(in srgb, var(--blue) 9%, var(--bg));
 }
 
+/* The dot hangs in the margin, so faces, headings and the title share one line. */
 .lead {
-  width: 40px;
-  height: 36px;
-  padding-left: 8px;
-  display: grid;
-  place-items: center;
+  width: 28px;
+  height: 40px;
+  padding-left: 9px;
+  display: flex;
+  align-items: center;
 }
 
 .lead:focus-visible {
   outline-offset: -4px;
 }
 
-.mark {
-  color: var(--amber);
-}
-
 .dot {
   display: block;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--blue);
 }
@@ -1216,14 +1245,39 @@ main {
   color: #fff;
 }
 
-.lead:hover .tick,
-.lead[data-picking] .tick {
-  display: grid;
+.lead > .dot {
+  position: absolute;
+  top: 16px;
+  left: 13px;
+  width: 8px;
+  height: 8px;
 }
 
-.lead:hover .mark,
-.lead[data-picking] .mark {
-  display: none;
+.lead > .tick {
+  position: absolute;
+  top: 13px;
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  opacity: 0;
+  scale: 0.7;
+  transition:
+    opacity 120ms ease,
+    scale 220ms var(--glide);
+}
+
+.lead > .dot {
+  transition: opacity 120ms ease;
+}
+
+.lead:is(:hover, [data-picking], :focus-visible) > .tick {
+  opacity: 1;
+  scale: 1;
+}
+
+.lead:is(:hover, [data-picking], :focus-visible) > .dot {
+  opacity: 0;
 }
 
 .failed {
@@ -1237,14 +1291,6 @@ main {
   gap: 8px;
   min-width: 0;
   color: var(--read);
-}
-
-.face {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
 }
 
 .name {
@@ -1270,20 +1316,19 @@ main {
 
 .row .subject {
   color: var(--read);
-  font-weight: 450;
 }
 
 .row[data-unread] :is(.name, .subject) {
   color: var(--text);
-  font-weight: 620;
+  font-weight: 500;
 }
 
-.row[data-unread] time {
-  color: var(--text);
+.row[data-unread] .name {
+  font-weight: 600;
 }
 
 .clip {
-  padding-right: 4px;
+  padding-left: 12px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -1295,6 +1340,11 @@ main {
 }
 
 .row time {
+  min-width: 48px;
+  padding-left: 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  justify-self: end;
   text-align: right;
   white-space: nowrap;
 }
@@ -1327,6 +1377,7 @@ main {
 
 .page {
   flex: 1;
+  outline: none;
   min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
@@ -1357,9 +1408,10 @@ main {
 }
 
 h1 {
-  margin: 0 0 16px;
-  font-size: 20px;
-  line-height: 28px;
+  margin: 0 0 18px;
+  font-size: 22px;
+  line-height: 30px;
+  letter-spacing: -0.01em;
   font-weight: 600;
   user-select: text;
   text-wrap: pretty;
@@ -1381,10 +1433,6 @@ h1 {
   margin-bottom: 8px;
 }
 
-.turn[data-mine] {
-  margin-left: 48px;
-}
-
 .turn[data-turned] > .message {
   overflow: clip;
   interpolate-size: allow-keywords;
@@ -1400,11 +1448,10 @@ h1 {
 }
 
 .message.shut {
-  height: 36px;
-  padding: 8px 16px;
-  border-radius: var(--r-nest);
+  height: 44px;
+  padding: 0 16px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   color: var(--quiet);
   transition: background-color 160ms ease;
 }
@@ -1434,37 +1481,48 @@ h1 {
 .message time {
   margin-left: auto;
   color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.message header time {
+  align-self: flex-start;
 }
 
 .message header {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 24px;
-  margin-bottom: 14px;
+  gap: 12px;
+  min-height: 36px;
+  margin-bottom: 16px;
 }
 
-.by .avatar {
-  margin-right: 9px;
+.names {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  justify-items: start;
 }
 
 .message.shut .avatar {
-  margin-right: 8px;
+  margin-right: 12px;
 }
 
 .leave {
   flex: none;
-  margin-right: 24px;
+  margin-right: 12px;
   color: var(--quiet);
 }
 
 button.leave {
-  margin-right: 16px;
+  margin-right: 4px;
 }
 
 .message-quick {
   position: absolute;
+  top: -3px;
   right: -7px;
   display: flex;
   gap: 2px;
@@ -1486,15 +1544,14 @@ button.leave {
 }
 
 .message strong {
-  font-weight: 540;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .by {
-  flex: 0 1 auto;
-  min-width: 0;
-  height: 32px;
-  margin: -4px 0 -4px -8px;
+  max-width: calc(100% + 16px);
+  height: 22px;
+  margin: -1px -8px;
   padding: 0 8px;
   border-radius: var(--r-control);
   display: flex;
@@ -1603,8 +1660,8 @@ button.leave {
 }
 
 .to {
-  flex: 1 1 0;
-  margin: 0 16px 0 2px;
+  max-width: 100%;
+  line-height: 16px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1621,6 +1678,12 @@ button.leave {
 
 .prose.plain {
   white-space: pre-wrap;
+}
+
+/* Arabic and Hebrew start on the right, line by line. */
+.prose,
+.prose :is(p, div, li, td, blockquote, h1, h2, h3, h4) {
+  unicode-bidi: plaintext;
 }
 
 .prose.quiet {
@@ -1870,10 +1933,6 @@ kbd {
   gap: 2px;
   background: var(--tray);
   color: var(--quiet);
-}
-
-.replies[data-mine] {
-  margin-left: 48px;
 }
 
 .replies kbd {
@@ -2264,17 +2323,6 @@ h2 {
 }
 
 .setting small {
-  padding-right: 6px;
-}
-
-.setting.quiet {
-  min-height: 32px;
-  justify-content: flex-start;
-  gap: 8px;
-}
-
-.setting.quiet,
-.setting small {
   color: var(--quiet);
 }
 
@@ -2625,6 +2673,34 @@ button.setting:hover > span {
   margin: 2px 10px 6px;
 }
 
+.signature input {
+  display: block;
+  width: calc(100% - 20px);
+  margin: 2px 10px 6px;
+}
+
+.signature .help {
+  margin: 0 10px 6px;
+}
+
+.field:has(> .template-text) {
+  align-items: flex-start;
+}
+
+.field:has(> .template-text) > span {
+  line-height: 40px;
+}
+
+.template-text {
+  margin: 10px 0;
+  display: -webkit-box;
+  max-height: 120px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  color: var(--text-soft);
+}
+
 .signature-foot {
   display: flex;
   gap: 2px;
@@ -2881,13 +2957,6 @@ button.setting:hover > span {
 }
 
 @media (max-width: 860px) {
-  .row {
-    grid-template-columns: 40px 172px minmax(0, 1fr) 46px var(--time, 49px);
-  }
-  .turn[data-mine],
-  .replies[data-mine] {
-    margin-left: 24px;
-  }
   .form {
     padding-top: 44px;
   }
@@ -3114,6 +3183,16 @@ button.setting:hover > span {
   color: var(--faint);
 }
 
+.broken {
+  height: 100vh;
+  justify-content: center;
+  -webkit-app-region: drag;
+}
+
+.broken button {
+  -webkit-app-region: no-drag;
+}
+
 .empty strong {
   color: var(--text);
   font-size: 15px;
@@ -3192,7 +3271,7 @@ button.setting:hover > span {
 .sub {
   min-height: 56px;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto 76px 128px;
+  grid-template-columns: 32px minmax(0, 1fr) auto 76px 128px;
   align-items: center;
   column-gap: 14px;
   border-bottom: 1px solid var(--line);
@@ -3204,8 +3283,8 @@ button.setting:hover > span {
 }
 
 .sub > .face {
-  width: 24px;
-  height: 24px;
+  display: grid;
+  place-items: center;
 }
 
 .sub-who {
@@ -3285,11 +3364,11 @@ button.setting:hover > span {
 }
 
 .ghost-row {
-  height: 36px;
-  padding-left: 40px;
+  height: 40px;
+  padding-left: 28px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   opacity: calc(1 - var(--n) * 0.085);
 }
 
@@ -3302,9 +3381,16 @@ button.setting:hover > span {
   animation-delay: calc(var(--n, 0) * 70ms);
 }
 
+.ghost-row i:first-child {
+  width: 24px;
+  height: 24px;
+  border-radius: 40%;
+  corner-shape: squircle;
+}
+
 .ghost-row i:last-child {
   position: absolute;
-  left: 232px;
+  left: 260px;
 }
 
 .body-ghost {
@@ -3485,18 +3571,6 @@ button.setting:hover > span {
   border-top: 1px solid var(--line);
 }
 
-.panel-part.joined {
-  padding-top: 0;
-}
-
-.panel-part:has(+ .fold) {
-  transition: padding-bottom 320ms var(--glide);
-}
-
-.panel-part:has(+ .fold[data-open]):not(:has(+ .fold > .split)) {
-  padding-bottom: 0;
-}
-
 .slides {
   position: relative;
   overflow: clip;
@@ -3527,12 +3601,6 @@ button.setting:hover > span {
 
 .panel-head > strong + .icon-button {
   margin: 0 -8px 0 auto;
-}
-
-.panel-tools {
-  margin: 0 -8px 0 auto;
-  display: flex;
-  gap: 4px;
 }
 
 .panel-head .end {
@@ -3594,10 +3662,6 @@ button.setting:hover > span {
   min-height: 34px;
   padding: 0 10px;
   border-radius: var(--r-control);
-}
-
-.panel-part .link-row {
-  min-height: 32px;
 }
 
 .link-row {
@@ -3826,15 +3890,15 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
   display: flex;
   align-items: center;
   gap: 6px;
+  background: var(--pill);
   color: var(--quiet);
-  box-shadow: inset 0 0 0 1px var(--line);
   transition:
     background-color 140ms ease,
     color 140ms ease;
 }
 
 .frequent button:hover {
-  background: var(--pill);
+  background: var(--raised);
   color: var(--text);
 }
 
@@ -4076,14 +4140,18 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
 .box-title {
   flex: 1;
   min-width: 0;
-  padding-left: 12px;
+  padding-left: 16px;
   display: flex;
   align-items: baseline;
   gap: 8px;
 }
 
 .box-title strong {
+  overflow: hidden;
+  font-size: 16px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .box-title small {
@@ -4092,11 +4160,19 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
 
 .side {
   flex: none;
-  width: 188px;
-  padding: 8px 0 8px 8px;
+  width: 232px;
+  padding: 16px 8px 8px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  -webkit-app-region: drag;
+}
+
+.side.inset {
+  padding-top: 48px;
+}
+
+.side button {
+  -webkit-app-region: no-drag;
 }
 
 .side-scroll {
@@ -4106,6 +4182,179 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
   padding: 0 8px;
   overflow-y: auto;
   scrollbar-width: none;
+  -webkit-app-region: no-drag;
+  mask-image: linear-gradient(
+    transparent,
+    #000 var(--veil),
+    #000 calc(100% - var(--fade)),
+    transparent
+  );
+  animation:
+    veil linear both,
+    fade-end linear both;
+  animation-timeline: scroll(self), scroll(self);
+  animation-range:
+    0 28px,
+    normal;
+}
+
+.switcher {
+  --from: 0.96 0.9;
+  flex: none;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.switcher > span:not(.avatar) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switcher > svg {
+  flex: none;
+}
+
+.switcher > svg:last-child {
+  color: var(--faint);
+}
+
+.switcher > .trouble {
+  flex: none;
+}
+
+.side-new {
+  --wash: var(--over);
+  --from: 1;
+  flex: none;
+  height: 30px;
+  margin: 6px 0 10px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+  corner-shape: squircle;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 65%, transparent);
+  font-weight: 500;
+}
+
+.side-foot {
+  flex: none;
+  padding-top: 8px;
+}
+
+.accounts > .update-tag > svg {
+  display: none;
+}
+
+.side-foot > .update-tag {
+  width: 100%;
+  height: 32px;
+  margin-bottom: 4px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.side-foot > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.side-foot .side-row {
+  flex: 1;
+}
+
+/* The first tab starts where the faces in the list do. */
+.bar:has(> .tabs) {
+  padding-left: 16px;
+}
+
+.accounts:not(.inset) {
+  padding-left: 24px;
+}
+
+/* With the mailboxes on the left there is no strip on top: the page reaches the edge of the window. */
+.app[data-side] {
+  --room: 0px;
+}
+
+:root:not([data-os='darwin']) .app[data-side] {
+  --room: 108px;
+}
+
+.body > main {
+  transition: margin-top 280ms var(--glide);
+}
+
+.app[data-side] main {
+  margin-top: 8px;
+}
+
+.app[data-side] .bar,
+.app[data-side] .mail-bar {
+  height: 52px;
+  padding: 12px;
+}
+
+.app[data-side] .mail-bar {
+  -webkit-app-region: drag;
+}
+
+.app[data-side] .mail-bar button {
+  -webkit-app-region: no-drag;
+}
+
+.app[data-side] .mail-bar > div {
+  max-width: none;
+}
+
+.app[data-side] .mail-bar :is(.bar-left, .bar-right) {
+  margin: 0;
+}
+
+.app[data-side] .frame :is(.bar, .pane:first-child > .mail-bar) {
+  padding-right: calc(12px + var(--room));
+  transition: padding-right 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app[data-side] .body:has(> .assist[data-open]) .frame :is(.bar, .mail-bar) {
+  padding-right: 12px;
+}
+
+.app[data-side] > .window-buttons {
+  top: 20px;
+  right: 20px;
+}
+
+.app[data-side] .compose-back {
+  top: 12px;
+  left: 12px;
+}
+
+.app[data-side] .beside > header {
+  height: 52px;
+}
+
+.app[data-side] .assist > div {
+  height: calc(100% - 16px);
+  margin-top: 8px;
+}
+
+.app[data-side] .assist header {
+  height: 52px;
+  padding-right: calc(12px + var(--room));
 }
 
 .side-list {
@@ -4135,9 +4384,22 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
   white-space: nowrap;
 }
 
+.side-row > svg {
+  flex: none;
+}
+
 .side-row:hover,
 .side-row[aria-current] {
   color: var(--text);
+}
+
+.side-row[aria-current] {
+  font-weight: 500;
+}
+
+.side-row > small {
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .side-line {
@@ -4152,10 +4414,6 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
   border-radius: var(--r-control);
   corner-shape: squircle;
   background: var(--account);
-}
-
-.side .box-more {
-  margin: 8px 0 0 4px;
 }
 
 [data-sorting] {
@@ -4197,7 +4455,7 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
 }
 
 .panel-part .box-row {
-  min-height: 30px;
+  min-height: 34px;
   justify-content: flex-start;
   gap: 10px;
 }
@@ -4317,7 +4575,45 @@ body:has(> .suggest:not([data-leaving])) .frequent > * {
 
 @media (max-width: 820px) {
   .side {
-    width: 48px;
+    width: 56px;
+  }
+
+  .switcher,
+  .side-new {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .switcher > span:not(.avatar),
+  .switcher > svg:last-child,
+  .side-new > span {
+    display: none;
+  }
+
+  .switcher > .trouble {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+  }
+
+  .side-foot > div {
+    flex-direction: column;
+  }
+
+  .side-foot .side-row {
+    flex: none;
+    height: 32px;
+  }
+
+  .side-foot > .update-tag {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .side-foot > .update-tag > span {
+    display: none;
   }
 
   .side-row > span,
@@ -4600,6 +4896,198 @@ button.folder-tag:hover {
   }
 }
 
+/* What needs you, in the sidebar. */
+.needs {
+  position: relative;
+  padding-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.needs-head > .side-row {
+  width: 100%;
+}
+
+.needs-head > .icon-button {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-small);
+  opacity: 0;
+}
+
+.needs-head:is(:hover, :focus-within) > .icon-button {
+  opacity: 1;
+}
+
+.needs-head:is(:hover, :focus-within) small {
+  opacity: 0;
+}
+
+.need {
+  position: relative;
+  flex: none;
+}
+
+/* The dot sits where the icons are, and the words where the names of the mailboxes are. */
+.need > button {
+  width: 100%;
+  padding: 5px 10px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  line-height: 18px;
+}
+
+.need > button > i {
+  width: 6px;
+  height: 6px;
+  justify-self: center;
+  border-radius: 50%;
+  background: var(--tone, var(--faint));
+}
+
+.need [data-color='red'] {
+  --tone: var(--c-red);
+}
+
+.need [data-color='orange'] {
+  --tone: var(--c-orange);
+}
+
+.need :is(strong, button > span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.need strong {
+  font-weight: 500;
+}
+
+.need [data-unread] strong {
+  font-weight: 600;
+}
+
+.need time {
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.need button > span {
+  grid-column: 2 / -1;
+  color: var(--quiet);
+}
+
+.need-tools {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: flex;
+  opacity: 0;
+}
+
+.need-tools > .icon-button {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-small);
+}
+
+.need:is(:hover, :focus-within, [data-open]) > .need-tools {
+  opacity: 1;
+}
+
+.need:is(:hover, :focus-within, [data-open]) time {
+  visibility: hidden;
+}
+
+.need:is(:hover, :focus-within, [data-open]) strong {
+  margin-right: 28px;
+}
+
+.needs-none {
+  margin: 0;
+  padding: 0 10px 4px 36px;
+  color: var(--faint);
+}
+
+.need-more {
+  align-self: flex-start;
+  height: 28px;
+  padding: 0 10px 0 36px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.need-more:hover {
+  color: var(--text);
+}
+
+.needs .side-head {
+  margin: 0;
+}
+
+.put {
+  padding: 0;
+}
+
+.put > button:first-child {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px 0 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.put > button > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.put small {
+  flex: none;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* Room for the button that comes up here. */
+.put small:empty {
+  width: 14px;
+}
+
+.put > .icon-button {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-small);
+  opacity: 0;
+}
+
+.put:is(:hover, :focus-within) > .icon-button {
+  opacity: 1;
+}
+
+.put:is(:hover, :focus-within) small {
+  visibility: hidden;
+}
+
+/* With the tabs on top, it stands alone. */
+.needs-side {
+  height: 100%;
+  padding: 8px 0 8px 8px;
+}
+
 .file-open {
   border-radius: var(--r-control);
 }
@@ -4765,7 +5253,9 @@ form:has(+ .panel-foot) > .field:has(+ .help),
 }
 
 .rows[data-every] .row {
-  grid-template-columns: 40px 212px minmax(0, 1fr) minmax(0, 178px) 52px var(--time, 49px);
+  grid-template-columns: 28px clamp(112px, 21%, 196px) minmax(0, 1fr) minmax(0, 164px) 46px calc(
+      var(--time, 49px) + 7px
+    );
 }
 
 .from {
@@ -4866,7 +5356,7 @@ form:has(+ .panel-foot) > .field:has(+ .help),
   height: 32px;
   display: grid;
   place-items: center;
-  border-radius: 40%;
+  border-radius: var(--r-small);
   corner-shape: squircle;
   background: var(--float-over);
   color: var(--quiet);
@@ -4950,9 +5440,14 @@ form:has(+ .panel-foot) > .field:has(+ .help),
   padding: 4px 16px 8px;
 }
 
+/* A new mail gets a page to write on, an answer only as much as it needs. */
 .letter .editor {
   min-height: 124px;
   padding-bottom: 8px;
+}
+
+.writer:last-child .letter .editor {
+  min-height: clamp(124px, 100vh - 440px, 420px);
 }
 
 /* Files and the bar below sit 8px from the edge, so their corners follow the card. */
@@ -4991,8 +5486,7 @@ form:has(+ .panel-foot) > .field:has(+ .help),
 }
 
 .dots {
-  width: 460px;
-  height: 240px;
+  flex: none;
   margin-bottom: 6px;
 }
 
@@ -5214,7 +5708,9 @@ html[data-desk] #root {
 
 @media (width < 880px) {
   .rows[data-every] .row {
-    grid-template-columns: 40px 212px minmax(0, 1fr) minmax(0, 124px) 52px var(--time, 49px);
+    grid-template-columns: 28px clamp(112px, 21%, 196px) minmax(0, 1fr) minmax(0, 110px) 46px calc(
+        var(--time, 49px) + 7px
+      );
   }
 }
 
@@ -5256,6 +5752,292 @@ html[data-desk] #root {
   padding-top: 10px;
 }
 
+/* Settings have a window of their own: the pages on the left, the open one on the right. */
+.settings {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  /* Leaves the buttons of the window free. */
+  padding: 52px 24px 24px;
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+  animation: signin-in 180ms ease;
+}
+
+.settings-window {
+  position: relative;
+  width: min(808px, 100vw - 48px);
+  height: min(600px, 100vh - 76px);
+  border-radius: var(--r-panel);
+  display: flex;
+  background: var(--frame);
+  box-shadow: var(--float-shadow);
+  animation: settings-in 240ms var(--glide);
+  -webkit-app-region: no-drag;
+}
+
+.settings[data-leaving] {
+  pointer-events: none;
+  animation: fade-away 140ms ease both;
+}
+
+.settings[data-leaving] .settings-window {
+  animation: settings-out 140ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes fade-away {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes settings-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+@keyframes settings-out {
+  to {
+    scale: 0.985;
+  }
+}
+
+.settings-side {
+  flex: none;
+  width: 212px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-find {
+  flex: none;
+  height: 52px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: text;
+}
+
+.settings-find > svg {
+  flex: none;
+  color: var(--faint);
+  transition: color 120ms ease;
+}
+
+.settings-find:is(:hover, [data-on]) > svg {
+  color: var(--text);
+}
+
+.settings-find > input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Not in use, it is simply the title of the window. */
+.settings-find:not([data-on]) > input {
+  font-size: calc(var(--type) + 2px);
+  font-weight: 600;
+  caret-color: transparent;
+}
+
+.settings-find:not([data-on]) > input::placeholder {
+  color: var(--text);
+}
+
+.settings-tabs {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.settings-tabs > .glide {
+  bottom: auto;
+  background: var(--over);
+}
+
+.settings-tabs > p {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--faint);
+}
+
+.settings-tab {
+  position: relative;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--r-control);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--quiet);
+  transition: color 120ms ease;
+}
+
+.settings-tab[data-first]:not(:nth-child(3)) {
+  margin-top: 12px;
+}
+
+.settings-tab > svg {
+  flex: none;
+}
+
+/* The flat card behind an icon. */
+.icon-card {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid color-mix(in srgb, #fff 30%, var(--card));
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: var(--card);
+  color: #fff;
+}
+
+@supports (corner-shape: squircle) {
+  .icon-card {
+    border-radius: 10px;
+    corner-shape: squircle;
+  }
+}
+
+.settings-tab > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-tab:is(:hover, [aria-current], [data-current]) {
+  color: var(--text);
+}
+
+.settings-tab[aria-current] {
+  font-weight: 500;
+}
+
+.settings-tab > small {
+  color: var(--faint);
+}
+
+.settings-tab > .new {
+  color: var(--blue);
+}
+
+.settings-tab > .bad {
+  color: var(--red);
+}
+
+.settings-hit {
+  height: 46px;
+  color: var(--text-soft);
+}
+
+.settings-hit em {
+  display: block;
+  margin-top: -2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-style: normal;
+  color: var(--faint);
+}
+
+.settings-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin: 8px 8px 8px 0;
+  border-radius: var(--r-nest);
+  overflow: clip;
+  background: var(--bg);
+}
+
+.settings-page {
+  width: auto;
+  height: 100%;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(#000 calc(100% - var(--fade)), transparent);
+  animation: fade-end linear both;
+  animation-timeline: scroll(self);
+}
+
+.settings-page .slide {
+  width: auto;
+}
+
+.settings-page .slides {
+  min-height: 100%;
+}
+
+.settings-page .panel-head {
+  height: 52px;
+  padding: 0 54px 0 16px;
+  background: var(--bg);
+}
+
+.settings-page .panel-head:has(> button:first-child) {
+  padding-left: 8px;
+}
+
+.settings-page .panel-head strong {
+  font-size: calc(var(--type) + 2px);
+}
+
+.settings-page .panel-foot {
+  padding: 8px 16px;
+}
+
+.settings-page .panel-foot > .text-button:first-child {
+  margin-left: -8px;
+}
+
+.settings-page .panel-foot > .text-button:last-child:not(:first-child) {
+  margin-right: -8px;
+}
+
+.settings-page .panel-foot > .help:first-child {
+  margin-left: 0;
+}
+
+.settings-page .field.wide > span {
+  width: 100px;
+}
+
+.settings-page .panel-part .setting {
+  min-height: 40px;
+}
+
+.settings-page .panel-part .setting:has(em) {
+  min-height: 52px;
+}
+
+.settings-body > .settings-close {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+}
+
+[data-found] {
+  animation: found 1.5s ease;
+}
+
+@keyframes found {
+  15%,
+  60% {
+    background-color: color-mix(in srgb, var(--blue) 16%, transparent);
+  }
+}
+
 /* The strip at the left edge that brings the other mails out. */
 .beside-edge {
   position: absolute;
@@ -5283,51 +6065,42 @@ html[data-desk] #root {
   opacity: 1;
 }
 
+.beside-edge[data-open] > i {
+  opacity: 0;
+}
+
+/* It comes out of the edge in one solid piece. Fading would show the mail through its text. */
 .beside {
   position: absolute;
   z-index: 4;
-  top: 8px;
-  bottom: 8px;
-  left: 8px;
+  inset: 0 auto 0 0;
   width: 288px;
-  border-radius: var(--r-panel);
   display: flex;
   flex-direction: column;
-  overflow: clip;
-  background: var(--float);
-  box-shadow: var(--float-shadow);
-  opacity: 0;
-  translate: -14px 0;
+  background: var(--bg);
+  box-shadow: 0 0 0 0 transparent;
+  translate: -100% 0;
   visibility: hidden;
   transition:
-    opacity 130ms ease,
-    translate 200ms var(--glide),
-    visibility 0s 200ms,
-    background-color 200ms ease;
+    translate 220ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 220ms ease,
+    visibility 0s 220ms;
 }
 
 .beside[data-open] {
-  opacity: 1;
   translate: 0;
   visibility: visible;
   transition:
-    opacity 130ms ease,
-    translate 280ms var(--glide),
-    background-color 200ms ease;
+    translate 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease;
 }
 
-.beside[data-docked] {
-  top: 0;
-  bottom: 0;
-  left: 0;
-  border-radius: 0;
-  background: var(--bg);
-  box-shadow: none;
+.beside[data-open]:not([data-docked]) {
+  box-shadow: 16px 0 40px -8px rgb(0 0 0 / var(--shade, 14%));
 }
 
-.beside[data-docked]::after {
+.beside::after {
   border-width: 0 0.5px 0 0;
-  border-color: var(--line-strong);
 }
 
 .beside > header {
@@ -5340,7 +6113,12 @@ html[data-desk] #root {
 }
 
 .beside > header > strong {
+  font-size: 16px;
   font-weight: 600;
+}
+
+.beside[data-docked]::after {
+  border-color: var(--edge);
 }
 
 .beside > header > small {
@@ -5354,10 +6132,19 @@ html[data-desk] #root {
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
-  mask-image: linear-gradient(transparent, #000 var(--veil));
-  animation: veil linear both;
-  animation-timeline: scroll(self);
-  animation-range: 0 28px;
+  mask-image: linear-gradient(
+    transparent,
+    #000 var(--veil),
+    #000 calc(100% - var(--fade)),
+    transparent
+  );
+  animation:
+    veil linear both,
+    fade-end linear both;
+  animation-timeline: scroll(self), scroll(self);
+  animation-range:
+    0 28px,
+    normal;
 }
 
 .beside-list > div {
@@ -5382,7 +6169,7 @@ html[data-desk] #root {
   left: 0;
   right: 0;
   height: 52px;
-  padding: 0 10px 0 22px;
+  padding: 0 8px;
   border-radius: var(--r-control);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -5391,10 +6178,11 @@ html[data-desk] #root {
   color: var(--quiet);
 }
 
+/* The dot sits under the time, so all text starts at the same line as the title. */
 .beside-row > .dot {
   position: absolute;
-  top: 14px;
-  left: 8px;
+  right: 8px;
+  bottom: 13px;
   width: 7px;
   height: 7px;
   scale: 0;
@@ -5403,6 +6191,10 @@ html[data-desk] #root {
 
 .beside-row[data-unread] > .dot {
   scale: 1;
+}
+
+.beside-row[data-unread] > .subject {
+  margin-right: 20px;
 }
 
 .beside-row > .name {
@@ -5497,17 +6289,11 @@ html[data-desk] #root {
 .follow {
   position: relative;
   z-index: 1;
-  margin: 0 0 8px 48px;
+  margin: 0 0 8px;
   padding: 16px;
   border-radius: var(--r-panel);
   background: var(--paper);
   animation: arrive 220ms ease-out backwards;
-}
-
-@media (max-width: 860px) {
-  .follow {
-    margin-left: 24px;
-  }
 }
 
 .follow > header {
@@ -5562,7 +6348,7 @@ html[data-desk] #root {
   border-radius: var(--r-page) var(--r-page) var(--r-foot) var(--r-foot);
   display: flex;
   flex-direction: column;
-  background: var(--paper);
+  background: var(--bg);
   box-shadow: var(--page-shadow);
 }
 
@@ -5580,67 +6366,170 @@ html[data-desk] #root {
   font-weight: 560;
 }
 
+.assist-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0 0 var(--r-foot) var(--r-foot);
+  container-type: size;
+}
+
 .assist-list {
   flex: 1;
   min-height: 0;
-  padding: 4px 16px 12px;
+  padding: 16px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
   overflow-wrap: anywhere;
 }
 
-.assist-ideas {
-  margin: auto -8px 0;
-  display: grid;
+.assist-list[data-blank] {
+  padding: 16px 8px 8px;
+  gap: 16px;
 }
 
-.assist-ideas button {
-  min-height: 32px;
-  padding: 0 8px;
-  border-radius: var(--r-control);
+.assist-blank {
+  flex: 1;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   color: var(--quiet);
+}
+
+.assist-blank strong {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 560;
+  line-height: 20px;
+}
+
+.assist-blank p {
+  max-width: 230px;
+  margin: 4px 0 0;
+  line-height: 20px;
+  text-wrap: balance;
+}
+
+/* The setup stays together in the middle. */
+.assist-start {
+  padding-bottom: 32px;
+  gap: 4px;
+}
+
+.assist-start::before,
+.assist-start::after {
+  content: '';
+  margin: auto;
+}
+
+.assist-start .assist-blank {
+  flex: none;
+}
+
+.assist-start .setup {
+  padding: 0;
+  gap: 16px;
+  justify-items: center;
+  text-align: center;
+}
+
+.assist-start .setup > p {
+  max-width: 260px;
+  text-wrap: balance;
+}
+
+.assist-start .setup > div:not(.grow-box) {
+  flex-direction: column;
+}
+
+.assist-start .setup > .grow-box {
+  width: 100%;
+}
+
+.assist-start .setup .text-button {
+  margin: 0;
+}
+
+.assist-start .load {
+  width: 200px;
+}
+
+.assist-start .models {
+  width: 100%;
   text-align: left;
 }
 
-.assist-ideas button:hover {
-  background: var(--pill);
-  color: var(--text);
+.assist-start .models .text-button {
+  margin-right: -8px;
 }
 
-.said-mine {
-  align-self: flex-end;
-  max-width: 88%;
+@container (max-height: 440px) {
+  .assist-blank .dots {
+    display: none;
+  }
+}
+
+.assist-ideas {
+  flex: none;
+  position: relative;
+  padding: 0;
+}
+
+.assist-ideas .menu-item {
+  height: 32px;
+  padding: 0 8px;
+  color: var(--text-soft);
+  text-align: left;
+}
+
+.asked {
   margin: 0;
-  padding: 7px 12px;
-  border-radius: var(--r-nest);
-  background: var(--pill);
+  font-size: inherit;
+  font-weight: 560;
+  line-height: 20px;
   white-space: pre-wrap;
+  animation: rise 260ms var(--glide);
+}
+
+.asked:not(:first-child) {
+  margin-top: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
 }
 
 .said {
-  display: grid;
-  justify-items: start;
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  color: var(--text-soft);
 }
 
 .said .prose {
   max-width: 100%;
   font-size: inherit;
-  line-height: 1.5;
+  line-height: 20px;
 }
 
 .said .prose > * {
   margin-block: 0 8px;
 }
 
-.said .prose > :first-child {
-  margin-top: 0;
-}
-
 .said .prose > :last-child {
   margin-bottom: 0;
+}
+
+.said .prose :is(ul, ol) {
+  padding-left: 18px;
+}
+
+.said .prose li + li {
+  margin-top: 4px;
 }
 
 .said-bad {
@@ -5650,67 +6539,114 @@ html[data-desk] #root {
 
 .said-doing {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--quiet);
-  animation: breathe 1.7s ease-in-out infinite;
+  line-height: 20px;
+  animation: arrive 200ms ease;
 }
 
+.said-doing span {
+  display: flex;
+  gap: 3px;
+}
+
+.said-doing i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: wait 1.2s ease-in-out infinite;
+}
+
+.said-doing i:nth-child(2) {
+  animation-delay: 140ms;
+}
+
+.said-doing i:nth-child(3) {
+  animation-delay: 280ms;
+}
+
+@keyframes wait {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+/* As wide as the page, so the text in the rows lines up with the answer. */
 .said-mails {
-  width: 100%;
-  border-radius: var(--r-nest);
-  box-shadow: inset 0 0 0 1px var(--line);
-  overflow: hidden;
+  position: relative;
+  margin: 8px -8px 0;
+  animation: rise 260ms var(--glide);
 }
 
-.said-mails button {
+.said-mail {
+  position: relative;
   width: 100%;
-  padding: 7px 12px;
-  display: grid;
+  height: 48px;
+  padding: 0 8px;
+  border-radius: var(--r-control);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   text-align: left;
+  line-height: 18px;
 }
 
-.said-mails button + button {
-  border-top: 1px solid var(--line);
-}
-
-.said-mails button:hover {
-  background: var(--pill);
-}
-
-.said-mails :is(strong, span) {
+.said-mail > * {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.said-mails strong {
-  font-weight: 500;
+.said-mail strong {
+  color: var(--text);
+  font-weight: 540;
 }
 
-.said-mails span {
+.said-mail span {
   color: var(--quiet);
 }
 
-.assist-field {
-  flex: none;
-  margin: 0 8px 8px;
-  padding: 5px 5px 5px 8px;
-  border-radius: var(--r-nest);
+.said-foot {
+  margin: 8px 0 0 -8px;
   display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  background: var(--pill);
+  align-items: center;
+  gap: 4px;
+  color: var(--faint);
+  animation: arrive 200ms ease;
 }
 
-.assist-field:focus-within {
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+.said-foot .soft-button {
+  margin-left: 8px;
+}
+
+.assist-field {
+  position: relative;
+  flex: none;
+  margin: 0 8px 8px;
+  border-radius: var(--r-nest);
+  background: var(--paper);
+  cursor: text;
+}
+
+.assist-field:focus-within::after {
+  border-color: var(--line-strong);
 }
 
 .assist-field textarea {
-  flex: 1;
-  min-width: 0;
-  padding: 4px 0;
+  width: 100%;
+  padding: 10px 8px 4px;
   border: 0;
   outline: 0;
+  display: block;
   background: none;
   color: inherit;
   font: inherit;
@@ -5722,20 +6658,38 @@ html[data-desk] #root {
   color: var(--quiet);
 }
 
+.assist-foot {
+  padding: 0 4px 4px 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--quiet);
+}
+
+.assist-foot small {
+  color: var(--faint);
+  font-size: var(--type);
+  white-space: nowrap;
+}
+
 .assist-send {
   flex: none;
   width: 28px;
   height: 28px;
+  margin-left: auto;
   border-radius: var(--r-small);
   display: grid;
   place-items: center;
   background: var(--ink);
   color: var(--on-ink);
-  transition: opacity 160ms ease;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
 }
 
 .assist-send:disabled {
-  opacity: 0.25;
+  background: var(--pill);
+  color: var(--faint);
 }
 
 .assist-send i {
@@ -5767,10 +6721,23 @@ html[data-desk] #root {
   font-variant-numeric: tabular-nums;
 }
 
-.setup > div {
+.setup > div:not(.grow-box) {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.key {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+  corner-shape: squircle;
+  background: var(--pill);
+}
+
+.key ~ .problem {
+  padding-top: 8px;
 }
 
 .setup small {
@@ -5833,8 +6800,8 @@ html[data-desk] #root {
   margin: 0 -8px 0 0;
 }
 
-.panel-part > .setup {
-  padding: 10px 10px 12px;
+.panel-part .setup {
+  padding: 6px 10px 14px;
 }
 
 [data-busy] {
@@ -5848,15 +6815,449 @@ html[data-desk] #root {
     top: 0;
     right: 0;
     bottom: 0;
+    width: calc(var(--wide) + 8px);
+    overflow: visible;
+    translate: 24px 0;
+    transition:
+      translate 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 160ms ease;
   }
 
+  .assist[data-open] {
+    translate: 0;
+  }
+
+  /* It lies on top of the mail here, so it needs an edge you can see. */
   .assist > div {
     box-shadow:
-      0 0 0 0.5px var(--edge),
-      var(--float-shadow);
+      0 0 0 1px var(--float-edge),
+      -16px 0 40px -8px rgb(0 0 0 / var(--shade, 14%));
   }
 
   .body {
     position: relative;
+    overflow-x: clip;
   }
+}
+
+/* An AI app signs in on a page of its own. */
+.signin {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  overflow-y: auto;
+  background: var(--bg);
+  outline: 0;
+  display: flex;
+  animation: signin-in 260ms var(--glide);
+}
+
+.signin::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: 52px;
+  -webkit-app-region: drag;
+}
+
+.signin[data-leaving] {
+  pointer-events: none;
+  animation: signin-out 200ms ease-in both;
+}
+
+@keyframes signin-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes signin-out {
+  to {
+    opacity: 0;
+    scale: 0.985;
+  }
+}
+
+.signin .form {
+  width: calc(100% - 48px);
+  max-width: 460px;
+  margin: auto;
+  padding: 52px 0 40px;
+  -webkit-app-region: no-drag;
+}
+
+.signin h1 {
+  margin: 20px 0 6px;
+  font-size: 22px;
+  line-height: 30px;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.signin .intro {
+  margin: 0 0 24px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.signin-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.signin-pair > span {
+  width: 44px;
+  height: 44px;
+  margin-right: 5px;
+  border-radius: var(--r-nest);
+  background: var(--pill);
+  color: var(--quiet);
+  display: grid;
+  place-items: center;
+}
+
+.signin-pair > img {
+  margin-left: 3px;
+}
+
+.signin-pair > i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.signin .paper .setting {
+  min-height: 36px;
+}
+
+.signin-may {
+  margin: 4px 0 0;
+  padding: 10px 0 8px 12px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.signin-may > div {
+  flex: 1;
+}
+
+.signin-may p {
+  margin: 2px 0;
+  color: var(--quiet);
+  text-wrap: pretty;
+}
+
+.signin-may b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.signin .form-foot {
+  padding-left: 8px;
+  gap: 4px;
+}
+
+.signin .form-foot > span {
+  flex: 1;
+  text-align: center;
+}
+
+.signin .form-foot .text-button {
+  height: 32px;
+  border-radius: var(--r-control);
+}
+
+/* Opens a menu to pick one thing. */
+.pick {
+  min-width: 0;
+  max-width: 230px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--r-control);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--pill);
+  color: var(--text);
+  transition: background-color 140ms ease;
+}
+
+.pick:hover,
+.pick[aria-expanded='true'] {
+  background: var(--float-over);
+}
+
+.pick > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pick > svg {
+  flex: none;
+  color: var(--quiet);
+}
+
+.pick > svg[data-color] {
+  color: var(--mark);
+}
+
+.rule-row span[data-off] {
+  opacity: 0.5;
+}
+
+.label-row.rule-row > .label-open > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label-row.rule-row > .label-open em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* An invitation in a mail. */
+.invite {
+  margin: 0 0 16px;
+  padding: 16px;
+  border-radius: var(--r-nest);
+  background: var(--pill);
+}
+
+.invite-what {
+  display: flex;
+  gap: 16px;
+}
+
+.invite-what > div {
+  min-width: 0;
+}
+
+.invite-day {
+  flex: none;
+  width: 48px;
+  height: 52px;
+  padding-top: 7px;
+  border-radius: var(--r-control);
+  background: var(--paper);
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.invite-day small {
+  color: var(--c-red);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 540;
+}
+
+.invite-day b {
+  font-size: 19px;
+  line-height: 24px;
+  font-weight: 560;
+}
+
+.invite strong {
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+
+.invite p {
+  margin: 2px 0 0;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+.invite p i {
+  margin-left: 8px;
+  color: var(--quiet);
+  font-style: normal;
+}
+
+.invite p + p {
+  color: var(--quiet);
+}
+
+.invite[data-off] strong {
+  text-decoration: line-through;
+}
+
+.invite-foot {
+  padding-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.invite-foot > span:not(.end) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-soft);
+}
+
+.invite-foot > span[data-bad] {
+  color: var(--c-red);
+}
+
+.invite-foot .end {
+  margin-left: auto;
+}
+
+.invite-foot .primary {
+  height: 28px;
+  padding: 0 11px;
+}
+
+.invite-foot .text-button:last-child {
+  margin-right: -8px;
+}
+
+.invite .invite-wary {
+  padding-top: 12px;
+}
+
+/* A file on top of the mail. */
+.preview {
+  position: fixed;
+  inset: 0;
+  z-index: 23;
+  outline: 0;
+  background: var(--ground);
+  display: flex;
+  flex-direction: column;
+  animation: signin-in 180ms var(--glide);
+}
+
+.preview[data-leaving] {
+  pointer-events: none;
+  animation: signin-out 160ms ease-in both;
+}
+
+.preview > header {
+  flex: none;
+  height: 52px;
+  padding: 0 16px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  -webkit-app-region: drag;
+}
+
+.preview > header > .icon-button {
+  -webkit-app-region: no-drag;
+}
+
+:root:not([data-os='darwin']) .preview > header {
+  padding-right: 128px;
+}
+
+:root[data-os='darwin'] .preview > header {
+  padding-left: 88px;
+}
+
+.preview > header > svg {
+  flex: none;
+  color: var(--quiet);
+}
+
+.preview strong {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview small {
+  flex: none;
+  color: var(--quiet);
+  font-size: var(--type);
+}
+
+.preview > header > span {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  -webkit-app-region: no-drag;
+}
+
+.preview > header i {
+  width: 8px;
+}
+
+.preview-room {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 8px;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+}
+
+.preview-room > :is(img, pre, iframe) {
+  animation: signin-in 200ms var(--glide);
+}
+
+.preview-room img {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  border-radius: var(--r-small);
+  object-fit: contain;
+  background: #fff;
+}
+
+.preview-room img[data-near] {
+  max-width: none;
+  max-height: none;
+}
+
+.preview-room iframe {
+  width: min(100%, 960px);
+  height: 100%;
+  border: 0;
+  border-radius: var(--r-page);
+}
+
+.preview-room pre {
+  align-self: stretch;
+  width: min(100%, 860px);
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--r-page);
+  background: var(--bg);
+  box-shadow: var(--seam-shadow);
+  font:
+    13px/20px ui-monospace,
+    'Cascadia Mono',
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* A mail in its own window. */
+.alone-title > span {
+  color: var(--quiet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-left[hidden] {
+  display: flex;
+  visibility: hidden;
 }

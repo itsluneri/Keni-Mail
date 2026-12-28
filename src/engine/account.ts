@@ -1,7 +1,7 @@
-import { ImapFlow, type FetchMessageObject, type ListResponse, type MailboxObject } from 'imapflow'
+import type { FetchMessageObject, ImapFlow, ListResponse, MailboxObject } from 'imapflow'
 import type { Role, Server, SyncState } from '../shared/types.ts'
 import { encryption } from './server.ts'
-import type { AccountRow, FolderRow, Incoming, Store } from './db.ts'
+import { ownAddresses, type AccountRow, type FolderRow, type Incoming, type Store } from './db.ts'
 import {
   HEADERS,
   addresses,
@@ -16,13 +16,15 @@ import {
 import type { SmtpAuth } from './send.ts'
 import { gateIn, gateOf, readHead, verified } from './spam.ts'
 import { hostOf, siteOf } from '../shared/domain.ts'
-import { decodeText, htmlToText, unflow } from './text.ts'
+import { readQuery } from '../shared/search.ts'
+import { decodeText, htmlToText, plainHtml, unflow } from './text.ts'
 
 const PAGE = 200
 const BODY_BATCH = 20
 const MAX_TEXT = 2_000_000
 const BACKFILL: Partial<Record<Role, number>> = { inbox: 5000, sent: 1000, archive: 1000 }
 const POLL = 4 * 60_000
+const SIGN_IN_AGAIN = 30 * 60_000
 
 const ROLES: Record<string, Role> = {
   '\\Inbox': 'inbox',
@@ -41,6 +43,8 @@ export type AccountHooks = {
   arrived(id: number, messages: Arrival[]): void
   loaded(ids: number[]): void
   caught(id: number, messages: Arrival[]): Arrival[]
+  /** The server didn’t take a move, so the mail is back where it was. */
+  refused(id: number, count: number, folder: string): void
 }
 
 export type Arrival = {
@@ -50,10 +54,14 @@ export type Arrival = {
   category: string
   seen: boolean
   id: number
+  /** A rule already took care of it. */
+  quiet?: boolean
 }
 
-export function imapClient(server: Server, auth: SmtpAuth, watching = false) {
-  const client = new ImapFlow({
+/** Loads what talks to mail servers only now, so your mail is on the screen before that. */
+export async function imapClient(server: Server, auth: SmtpAuth, watching = false) {
+  const { ImapFlow: Flow } = await import('imapflow')
+  const client = new Flow({
     host: server.host,
     port: server.port,
     secure: server.security === 'tls',
@@ -62,7 +70,7 @@ export function imapClient(server: Server, auth: SmtpAuth, watching = false) {
       ? { user: auth.user, accessToken: auth.accessToken }
       : { user: auth.user, pass: auth.pass ?? '' },
     tls: encryption(server),
-    clientInfo: { name: 'Mono Mail' },
+    clientInfo: { name: 'Keni Mail' },
     logger: false,
     ...(watching ? { autoIdleDelay: 300 } : { disableAutoIdle: true }),
     connectionTimeout: 20_000,
@@ -74,6 +82,12 @@ export function imapClient(server: Server, auth: SmtpAuth, watching = false) {
   return client
 }
 
+/** The server can’t sign anyone in right now. The password is fine. */
+const isBusy = (error: unknown) =>
+  /^(UNAVAILABLE|INUSE|LIMIT|SERVERBUG)$/i.test(
+    (error as { serverResponseCode?: string }).serverResponseCode ?? '',
+  )
+
 export function explain(error: unknown, host = '') {
   const it = error as {
     message?: string
@@ -81,6 +95,7 @@ export function explain(error: unknown, host = '') {
     authenticationFailed?: boolean
     responseText?: string
   }
+  if (isBusy(error)) return `${host} is busy right now.`
   if (it.authenticationFailed || it.code === 'EAUTH')
     return 'The server didn’t accept that email and password.'
   if (it.code === 'ENOTFOUND' || it.code === 'EDNS') return `There’s no server at ${host}.`
@@ -198,7 +213,7 @@ export class AccountSync {
   async #connect(server: Server, watching = false) {
     for (const fresh of [false, true]) {
       const auth = await Promise.race([this.#hooks.auth(this.id, fresh), this.#halt.promise])
-      const client = imapClient(server, auth, watching)
+      const client = await imapClient(server, auth, watching)
       try {
         await Promise.race([client.connect(), this.#halt.promise])
         return client
@@ -283,13 +298,24 @@ export class AccountSync {
     } catch (error) {
       if (this.#stopped) return
       const it = error as { authenticationFailed?: boolean; expired?: boolean }
-      const auth = !!it.authenticationFailed || !!it.expired
+      const auth = (!!it.authenticationFailed && !isBusy(error)) || !!it.expired
       const host = this.#store.account(this.id)?.imap.host ?? ''
       this.#hooks.state(this.id, auth ? 'auth' : 'offline', explain(error, host))
-      if (auth) return
-      const wait = Math.min(5 * 60_000, 4000 * 2 ** this.#retry++)
+      if (it.expired) return
+      const wait = auth ? SIGN_IN_AGAIN : Math.min(5 * 60_000, 4000 * 2 ** this.#retry++)
       this.#timer = setTimeout(() => void this.sync(), wait)
     }
+  }
+
+  /** Opens a folder, but not if the server numbered its mail anew since the last look. */
+  async #enter(client: ImapFlow, folder: FolderRow) {
+    const box =
+      client.mailbox && client.mailbox.path === folder.path
+        ? client.mailbox
+        : await client.mailboxOpen(folder.path)
+    if (!folder.uidvalidity || String(box.uidValidity) === folder.uidvalidity) return
+    if (!this.#round) void this.sync()
+    throw new Error('This folder changed on the server. Try again in a moment.')
   }
 
   async #folders(client: ImapFlow) {
@@ -323,7 +349,7 @@ export class AccountSync {
   #own(folderId: number) {
     const folder = this.#store.folder(folderId)
     if (!folder) throw new Error('This folder is gone.')
-    if (folder.role) throw new Error('Mono Mail needs this mailbox.')
+    if (folder.role) throw new Error('Keni Mail needs this mailbox.')
     return folder
   }
 
@@ -589,7 +615,8 @@ export class AccountSync {
     const to = addresses(envelope.to)
     const cc = addresses(envelope.cc)
     const head = readHead(headers, gate)
-    const own = from.address === me.email.toLowerCase()
+    const mineAll = ownAddresses(me)
+    const own = mineAll.includes(from.address)
     const written = folder.role === 'sent' || folder.role === 'drafts'
     const filed = folder.role !== 'inbox' && folder.role !== 'junk'
     const unmarked = !headers['authentication-results'] && !headers['received-spf']
@@ -604,7 +631,7 @@ export class AccountSync {
       : classify({
           from: from.address,
           to: [...to, ...cc].map((one) => one.address),
-          me: me.email.toLowerCase(),
+          me: mineAll.find((one) => [...to, ...cc].some((who) => who.address === one)) ?? me.email,
           subject: envelope.subject ?? '',
           headers,
           known: this.#store.knows(this.id, from.address),
@@ -623,7 +650,7 @@ export class AccountSync {
       to,
       cc,
       replyTo: addresses(envelope.replyTo),
-      date: messageDate(message),
+      date: messageDate(message, folder.role === 'inbox'),
       seen: !!message.flags?.has('\\Seen'),
       starred: !!message.flags?.has('\\Flagged'),
       answered: !!message.flags?.has('\\Answered'),
@@ -640,11 +667,13 @@ export class AccountSync {
 
   async loadBodies(folderId: number, limit: number) {
     const rows = this.#store.missingBodies(folderId, limit)
+    let got = 0
     for (let at = 0; at < rows.length; at += BODY_BATCH) {
       const batch = rows.slice(at, at + BODY_BATCH)
-      await this.#bodies(folderId, batch)
+      got += await this.#bodies(folderId, batch)
       this.#hooks.changed(this.id)
     }
+    return got
   }
 
   async loadThread(threadId: string) {
@@ -662,11 +691,12 @@ export class AccountSync {
     urgent = false,
   ) {
     const folder = this.#store.folder(folderId)
-    if (!folder || !rows.length) return
+    let done = 0
+    if (!folder || !rows.length) return done
     const groups = new Map<string, { id: number; uid: number; parts: Structure; tries: number }[]>()
     for (const row of rows) {
       const parts = JSON.parse(row.structure) as Structure
-      const key = [...parts.text, ...parts.html].map((one) => one.part).join(',')
+      const key = [...new Set([...parts.text, ...parts.html].map((one) => one.part))].join(',')
       groups.set(key, [
         ...(groups.get(key) ?? []),
         { id: row.id, uid: row.srv_uid, parts, tries: row.tries },
@@ -676,8 +706,7 @@ export class AccountSync {
       const got = new Map<number, FetchMessageObject>()
       if (key)
         await this.run(async (client) => {
-          if (!client.mailbox || client.mailbox.path !== folder.path)
-            await client.mailboxOpen(folder.path)
+          await this.#enter(client, folder)
           for (const one of await client.fetchAll(
             list.map((item) => item.uid).join(','),
             {
@@ -690,12 +719,23 @@ export class AccountSync {
           ))
             got.set(one.uid, one)
         }, urgent)
-      if (this.#stopped) return
+      if (this.#stopped) return done
       const arrived = key ? list.filter((item) => got.has(item.uid)) : list
+      done += arrived.length
       const calm = arrived.filter((item) => !item.tries)
       const odd = arrived.filter((item) => item.tries)
-      for (const some of [calm, ...odd.map((item) => [item])]) this.#read(some, got)
+      for (const some of [calm, ...odd.map((item) => [item])])
+        try {
+          this.#read(some, got)
+        } catch {
+          // One of them can’t be read. The others still can.
+          for (const item of some.length > 1 ? some : [])
+            try {
+              this.#read([item], got)
+            } catch {}
+        }
     }
+    return done
   }
 
   #read(
@@ -709,20 +749,21 @@ export class AccountSync {
         for (const item of list) {
           const found = got.get(item.uid)
           if (this.#store.tries(item.id) > 2) {
-            this.#store.setBody(item.id, '', 'Mono Mail couldn’t read this message.')
+            this.#store.setBody(item.id, '', 'Keni Mail couldn’t read this message.')
             continue
           }
-          const read = (part: TextPart) =>
-            decodeText(
+          const read = (part: TextPart) => {
+            const text = decodeText(
               found?.bodyParts?.get(part.part.toLowerCase()) ?? Buffer.alloc(0),
               part.encoding,
               part.charset,
             )
-          const html = item.parts.html.map(read).join('\n')
-          const text = item.parts.text
-            .map((part) => (part.flowed ? unflow(read(part), part.delSp) : read(part)))
+            return part.flowed ? unflow(text, part.delSp) : text
+          }
+          const html = item.parts.html
+            .map((part) => (part.plain ? plainHtml(read(part)) : read(part)))
             .join('\n')
-            .replace(/\r\n/g, '\n')
+          const text = item.parts.text.map(read).join('\n').replace(/\r\n/g, '\n')
           this.#store.setBody(item.id, html, text.trim() ? text : htmlToText(html))
         }
       })
@@ -738,8 +779,7 @@ export class AccountSync {
         const rows = this.#store.missingHeads(folder.id, PAGE)
         if (!rows.length) break
         const list = await this.run(async (client) => {
-          if (!client.mailbox || client.mailbox.path !== folder.path)
-            await client.mailboxOpen(folder.path)
+          await this.#enter(client, folder)
           return client.fetchAll(
             rows.map((row) => row.srv_uid).join(','),
             { uid: true, headers: HEADERS, envelope: true },
@@ -765,8 +805,7 @@ export class AccountSync {
     const folder = this.#store.folder(folderId)
     if (!folder) return {}
     return this.run(async (client) => {
-      if (!client.mailbox || client.mailbox.path !== folder.path)
-        await client.mailboxOpen(folder.path)
+      await this.#enter(client, folder)
       const [found] = await client.fetchAll(
         String(uid),
         { uid: true, headers: HEADERS },
@@ -774,6 +813,21 @@ export class AccountSync {
       )
       return readHeaders(found?.headers)
     })
+  }
+
+  /** Who is in Bcc of a draft. Only the server knows for one from another device. */
+  async bccOf(folderId: number, uid: number) {
+    const folder = this.#store.folder(folderId)
+    if (!folder) return null
+    return this.run(async (client) => {
+      await this.#enter(client, folder)
+      const [found] = await client.fetchAll(
+        String(uid),
+        { uid: true, envelope: true },
+        { uid: true },
+      )
+      return found ? addresses(found.envelope?.bcc) : null
+    }, true)
   }
 
   async older(folderId: number) {
@@ -804,16 +858,62 @@ export class AccountSync {
         while (!this.#stopped && this.#store.uids(folder.id).length < target)
           if (!(await this.older(folder.id))) break
         while (!this.#stopped && this.#store.missingBodies(folder.id, 1).length)
-          await this.loadBodies(folder.id, 100)
+          if (!(await this.loadBodies(folder.id, 100))) break
       } catch {
         return
       }
     }
   }
 
+  /** Deletes everything in Trash or Spam on the server, also what isn’t downloaded here. */
+  async emptyFolder(folderId: number) {
+    const folder = this.#store.folder(folderId)
+    if (!folder) return
+    // Mail that was just taken out again has to leave first.
+    await this.#push(true)
+    await this.run(async (client) => {
+      const box = await client.mailboxOpen(folder.path)
+      if (!box.exists) return
+      const stays = new Set(this.#store.leaving(folderId))
+      const all = (await client.search({ all: true }, { uid: true })) || []
+      const gone = all.filter((uid) => !stays.has(uid))
+      for (let at = 0; at < gone.length; at += 500)
+        await client.messageDelete(gone.slice(at, at + 500).join(','), { uid: true })
+    }, true)
+    await this.syncFolder(folderId)
+  }
+
   async searchServer(query: string) {
-    const text = query.replace(/\w+:\S+/g, '').trim()
-    if (text.length < 2) return 0
+    const it = readQuery(query)
+    const words = [...it.words, ...it.from, ...it.to, ...it.subject].join('')
+    if (words.length < 2 && !it.after && !it.before && !it.larger) return 0
+    const day = (at: number) => {
+      const date = new Date(at)
+      return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('/')
+    }
+    const said = (key: string, list: string[]) => list.map((one) => `${key}"${one}"`)
+    const gmraw = [
+      ...it.words.map((one) => (one.includes(' ') ? `"${one}"` : one)),
+      ...said('from:', it.from),
+      ...said('to:', it.to),
+      ...said('subject:', it.subject),
+      ...said('filename:', it.names),
+      it.after ? `after:${day(it.after)}` : '',
+      it.before ? `before:${day(it.before)}` : '',
+      it.larger ? `larger:${it.larger}` : '',
+      it.files ? 'has:attachment' : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+    const plain = {
+      ...(it.words.length ? { text: it.words.join(' ') } : {}),
+      ...(it.from[0] ? { from: it.from[0] } : {}),
+      ...(it.to[0] ? { to: it.to[0] } : {}),
+      ...(it.subject[0] ? { subject: it.subject[0] } : {}),
+      ...(it.after ? { sentSince: new Date(it.after) } : {}),
+      ...(it.before ? { sentBefore: new Date(it.before) } : {}),
+      ...(it.larger ? { larger: it.larger } : {}),
+    }
     let added = 0
     for (const role of ['inbox', 'archive'] as const) {
       const folder = this.#store.role(this.id, role)
@@ -821,7 +921,7 @@ export class AccountSync {
       added += await this.run(async (client) => {
         await client.mailboxOpen(folder.path)
         const gmail = client.capabilities.has('X-GM-EXT-1')
-        const found = await client.search(gmail ? { gmraw: text } : { text }, { uid: true })
+        const found = await client.search(gmail ? { gmraw } : plain, { uid: true })
         const known = new Set(this.#store.uids(folder.id))
         const wanted = (found || []).filter((uid) => !known.has(uid)).slice(-60)
         if (wanted.length) await this.#fetch(client, folder, wanted.join(','), true)
@@ -836,8 +936,7 @@ export class AccountSync {
     return this.run(async (client) => {
       const folder = this.#store.folder(folderId)
       if (!folder) throw new Error('This message is gone.')
-      if (!client.mailbox || client.mailbox.path !== folder.path)
-        await client.mailboxOpen(folder.path)
+      await this.#enter(client, folder)
       const file = await client.download(String(uid), part, {
         uid: true,
         decodeText: false,
@@ -875,7 +974,14 @@ export class AccountSync {
       for (const [sourceId, list] of bySource) {
         const source = this.#store.folder(sourceId)
         if (!source) continue
-        await client.mailboxOpen(source.path)
+        const box = await client.mailboxOpen(source.path)
+        // The numbers mean other mail now. The next look sorts that out.
+        if (source.uidvalidity && String(box.uidValidity) !== source.uidvalidity) continue
+        /** False when the server said no. A lost connection throws, so it’s tried again. */
+        const took = (answer: unknown) => {
+          if (!answer && !client.usable) throw new Error('The connection was lost.')
+          return !!answer
+        }
         for (const [column, server, flag] of [
           ['seen', 'srv_seen', '\\Seen'],
           ['starred', 'srv_starred', '\\Flagged'],
@@ -885,8 +991,11 @@ export class AccountSync {
             const some = list.filter((row) => row[column] !== row[server] && row[column] === value)
             if (!some.length) continue
             const range = some.map((row) => row.srv_uid).join(',')
-            if (value) await client.messageFlagsAdd(range, [flag], { uid: true })
-            else await client.messageFlagsRemove(range, [flag], { uid: true })
+            took(
+              value
+                ? await client.messageFlagsAdd(range, [flag], { uid: true })
+                : await client.messageFlagsRemove(range, [flag], { uid: true }),
+            )
             this.#store.pushedFlags(
               some.map((row) => row.id),
               column,
@@ -900,15 +1009,24 @@ export class AccountSync {
         )
         for (const [targetId, some] of moving) {
           const range = some.map((row) => row.srv_uid).join(',')
+          const giveBack = (where: string) => {
+            this.#store.putBack(some.map((row) => row.id))
+            this.#hooks.refused(this.id, some.length, where)
+            this.#hooks.changed(this.id)
+          }
           if (targetId === null) {
-            await client.messageDelete(range, { uid: true })
-            this.#store.pushedDelete(some.map((row) => row.id))
+            if (took(await client.messageDelete(range, { uid: true })))
+              this.#store.pushedDelete(some.map((row) => row.id))
+            else giveBack('')
             continue
           }
           const target = this.#store.folder(targetId)
           if (!target) continue
           const done = await client.messageMove(range, target.path, { uid: true })
-          if (!done) throw new Error(`Couldn’t move mail to ${target.name}`)
+          if (!took(done) || !done) {
+            giveBack(target.name)
+            continue
+          }
           for (const row of some)
             this.#store.pushedMove(row.id, targetId, done.uidMap?.get(row.srv_uid) ?? null)
           if (target.low_uid === null || some.some((row) => !done.uidMap?.has(row.srv_uid)))

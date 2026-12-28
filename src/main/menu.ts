@@ -85,19 +85,19 @@ export function buildMenu(state: MenuState, send: (command: string) => void, sho
     ...(MAC
       ? [
           {
-            label: 'Mono Mail',
+            label: 'Keni Mail',
             submenu: [
-              role('about', 'info.circle', 'About Mono Mail'),
+              role('about', 'info.circle', 'About Keni Mail'),
               LINE,
               settings,
               LINE,
               role('services', 'gearshape.2'),
               LINE,
-              role('hide', 'eye.slash', 'Hide Mono Mail'),
+              role('hide', 'eye.slash', 'Hide Keni Mail'),
               role('hideOthers', 'square.stack.3d.up'),
               role('unhide', 'eye'),
               LINE,
-              role('quit', 'power', 'Quit Mono Mail'),
+              role('quit', 'power', 'Quit Keni Mail'),
             ],
           },
         ]
@@ -111,6 +111,9 @@ export function buildMenu(state: MenuState, send: (command: string) => void, sho
         run('Add Account…', 'add-account', 'person.badge.plus', '', true),
         run('New Folder…', 'new-folder', 'folder.badge.plus'),
         run('New Category…', 'new-category', 'tag'),
+        LINE,
+        run('Save as PDF…', 'pdf', 'arrow.down.document', '', one),
+        run('Print…', 'print', 'printer', 'CmdOrCtrl+P', one),
         LINE,
         ...(MAC ? [role('close', 'xmark')] : [settings, LINE, role('quit', 'power')]),
       ],
@@ -269,7 +272,7 @@ export function buildMenu(state: MenuState, send: (command: string) => void, sho
           ? [
               role('zoom', 'arrow.up.left.and.down.right.magnifyingglass'),
               LINE,
-              { label: 'Mono Mail', ...symbol('macwindow'), click: show },
+              { label: 'Keni Mail', ...symbol('macwindow'), click: show },
               role('front', 'macwindow.on.rectangle'),
             ]
           : []),

@@ -3,7 +3,7 @@ import type { EngineApi, EngineEvent, EngineMethod, Response } from '../shared/t
 
 declare global {
   interface Window {
-    monomail: Bridge
+    keni: Bridge
   }
 }
 
@@ -13,7 +13,13 @@ type Remote = {
   ) => Promise<Awaited<ReturnType<EngineApi[K]>>>
 }
 
-export const bridge = window.monomail
+export const bridge = window.keni
+
+/** Set when this window only shows one mail. */
+const only = /^#mail=(\d+):(.+)$/.exec(location.hash)
+export const alone = only
+  ? { accountId: Number(only[1]), threadId: decodeURIComponent(only[2] ?? '') }
+  : null
 
 const waiting = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>()
 const listeners = new Set<(event: EngineEvent) => void>()

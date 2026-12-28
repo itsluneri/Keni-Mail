@@ -1,20 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import type { Address, Draft, DraftFile, Rewrite } from '../shared/types.ts'
+import { flushSync } from 'react-dom'
+import type { Address, Draft, DraftFile, Rewrite, Template } from '../shared/types.ts'
 import { textToHtml } from '../shared/escape.ts'
 import type { ReplyNote } from '../shared/notes.ts'
 import { useReady } from './Assist.tsx'
 import { Avatar, siteFor } from './Avatar.tsx'
 import { ADDRESS, SIGNATURE, people as parse, signatureHtml } from '../shared/draft.ts'
-import { closeCompose, doubts, isEmpty, send } from './compose.ts'
+import { closeCompose, doubts, isEmpty, isPlanned, send } from './compose.ts'
 import { bridge, engine } from './engine.ts'
+import { filled } from './fill.ts'
 import { Format, FormatBubble } from './Format.tsx'
-import { nameOf, size } from './format.ts'
+import { nameOf, size, when } from './format.ts'
 import { cleanSimple } from './html.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { insertPlain, pasteText, tidy, useMarks } from './marks.ts'
 import { Original } from './Original.tsx'
 import { Grow, Shift, Unfold, useLeave, useShift } from './motion.tsx'
 import { fail, hideToast, set, toast, useApp } from './store.ts'
+import { SaveTemplate, TemplateMenu } from './Templates.tsx'
 import { tip } from './Tip.tsx'
 import { IconButton, Menu, Popover, Suggest, WhenMenu } from './ui.tsx'
 
@@ -97,6 +100,7 @@ export function People({
   }
 
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return
     const { length } = found.list
     if (event.key === 'ArrowDown' && length) {
       event.preventDefault()
@@ -209,7 +213,8 @@ function SignatureEditor({
   return (
     <Popover
       anchor={anchor}
-      onClose={onClose}
+      stay
+      onClose={() => (text === (account?.signature ?? '') ? onClose() : use())}
       tray={
         <div className="signature-foot">
           <button type="button" className="text-button strong" onClick={use}>
@@ -275,15 +280,21 @@ function Frequent({
 export function ComposeView({
   draft: first,
   note,
+  template = '',
 }: {
   draft: Draft
+  /** The template it started with. */
+  template?: string | undefined
   note?: ReplyNote | undefined
 }) {
   const accounts = useApp((s) => s.accounts)
   const [draft, setDraft] = useState(first)
   const [more, setMore] = useState(first.cc.length > 0 || first.bcc.length > 0)
   const forwarding = first.quote.includes('lm-forward')
-  const [menu, setMenu] = useState<'from' | 'later' | 'signature' | 'rewrite' | null>(null)
+  const [menu, setMenu] = useState<
+    'from' | 'later' | 'signature' | 'rewrite' | 'template' | 'save' | null
+  >(null)
+  const [used, setUsed] = useState(template)
   const [rewriting, setRewriting] = useState(false)
   const ready = useReady()
   const [dropping, setDropping] = useState(false)
@@ -295,12 +306,15 @@ export function ComposeView({
   const from = useRef<HTMLButtonElement>(null)
   const later = useRef<HTMLSpanElement>(null)
   const pen = useRef<HTMLSpanElement>(null)
+  const clip = useRef<HTMLSpanElement>(null)
   const robot = useRef<HTMLSpanElement>(null)
   const latest = useRef(first)
+  const unsaved = useRef(0)
   const done = useRef(false)
   const sent = useRef(false)
   const box = useRef<HTMLDivElement>(null)
   latest.current = draft
+  const planned = draft === first && isPlanned(first)
   useLeave(box, { pinned: true, when: () => sent.current })
 
   const change = (patch: Partial<Draft>) => {
@@ -314,6 +328,10 @@ export function ComposeView({
   }
   useMarks(editor, typed)
   const account = accounts.find((one) => one.id === draft.accountId)
+  const senders = accounts.flatMap((one) => [
+    { account: one, from: undefined },
+    ...one.aliases.map((from) => ({ account: one, from })),
+  ])
 
   useLayoutEffect(() => {
     const it = editor.current
@@ -333,27 +351,58 @@ export function ComposeView({
 
   useEffect(() => {
     if (draft === first) return
+    unsaved.current ||= Date.now()
+    // Someone who types without a pause is still saved every two seconds.
+    const wait = Date.now() - unsaved.current > 2000 ? 0 : 400
     const timer = setTimeout(() => {
+      unsaved.current = 0
       if (!done.current && !isEmpty(draft))
         void engine.saveDraft(draft).then(
           () => setSaved(true),
           () => setSaved(false),
         )
-    }, 400)
+    }, wait)
     return () => clearTimeout(timer)
   }, [draft, first])
+
+  useEffect(() => {
+    const keep = () => {
+      const it = latest.current
+      if (!done.current && it !== first && !isEmpty(it)) void engine.saveDraft(it)
+    }
+    addEventListener('pagehide', keep)
+    return () => removeEventListener('pagehide', keep)
+  }, [first])
 
   useEffect(
     () => () => {
       if (done.current) return
       const it = latest.current
       if (isEmpty(it)) void engine.deleteDraft(it.id)
-      else if (it !== first) void engine.saveDraft(it)
+      else if (it !== first) {
+        const saving = engine.saveDraft(it)
+        if (isPlanned(first) && first.sendAt > Date.now())
+          toast(
+            `Not planned for ${when(first.sendAt)} anymore`,
+            {
+              label: 'Plan again',
+              run: () => {
+                hideToast()
+                void saving.then(() => send(it, first.sendAt))
+              },
+            },
+            12_000,
+          )
+      }
     },
     [first],
   )
 
   const sendNow = (at = 0, sure = false) => {
+    const field = document.activeElement
+    // Takes an address along that is still being typed.
+    if (field instanceof HTMLInputElement && box.current?.contains(field))
+      flushSync(() => field.blur())
     const it = latest.current
     const people = [...it.to, ...it.cc, ...it.bcc]
     const bad = people.find((one) => !ADDRESS.test(one.address))
@@ -410,6 +459,41 @@ export function ComposeView({
     typed()
   }
 
+  /** Everything above the signature. */
+  const body = (it: HTMLElement) => {
+    const range = document.createRange()
+    const end = it.querySelector(`.${SIGNATURE}`)
+    range.selectNodeContents(it)
+    if (end) range.setEndBefore(end)
+    return range
+  }
+
+  const insert = (it: Template) => {
+    const box = editor.current
+    const picked = getSelection()
+    if (!box || !picked) return
+    const { subject, html } = filled(it, latest.current.to[0])
+    const here = picked.rangeCount > 0 && box.contains(picked.anchorNode)
+    const range = blank || !here ? body(box) : picked.getRangeAt(0).cloneRange()
+    if (!blank && !here) range.collapse(false)
+    box.focus()
+    picked.removeAllRanges()
+    picked.addRange(range)
+    document.execCommand('insertHTML', false, html)
+    typed()
+    setUsed(it.name)
+    if (subject && !latest.current.subject.trim()) change({ subject })
+  }
+
+  const own = () => {
+    const copy = editor.current?.cloneNode(true) as HTMLElement | undefined
+    if (!copy) return ''
+    copy.querySelectorAll(`.${SIGNATURE}`).forEach((one) => one.remove())
+    while (copy.lastElementChild && isBlank(copy.lastElementChild as HTMLElement))
+      copy.lastElementChild.remove()
+    return tidy(copy.innerHTML)
+  }
+
   /** Changes the selected words, or everything above the signature. Ctrl Z brings them back. */
   const rewrite = async (how: Rewrite) => {
     const it = editor.current
@@ -464,7 +548,7 @@ export function ComposeView({
   const discard = () => {
     done.current = true
     const it = latest.current
-    void engine.deleteDraft(it.id)
+    void engine.deleteDraft(it.id, it.serverId)
     closeCompose()
     if (!isEmpty(it))
       toast('Draft deleted', {
@@ -516,8 +600,8 @@ export function ComposeView({
         </div>
         <div className="bar-right">
           <span className="saved" data-on={saved || undefined}>
-            <Icon name="check" size={16} />
-            Draft saved
+            <Icon name={planned ? 'schedule' : 'check'} size={16} />
+            {planned ? `Sends ${when(first.sendAt)}` : 'Draft saved'}
           </span>
         </div>
       </div>
@@ -561,11 +645,11 @@ export function ComposeView({
                       ref={from}
                       type="button"
                       className="pick-from"
-                      disabled={accounts.length < 2}
+                      disabled={senders.length < 2}
                       onClick={() => setMenu('from')}
                     >
-                      {account?.email}
-                      {accounts.length > 1 && <Icon name="chevron-down" size={14} />}
+                      {draft.from?.address ?? account?.email}
+                      {senders.length > 1 && <Icon name="chevron-down" size={14} />}
                     </button>
                   </div>
                   <Shift className="field" now={String(more)}>
@@ -725,7 +809,7 @@ export function ComposeView({
                   <Unfold side open={ready}>
                     <span ref={robot}>
                       <IconButton
-                        icon="robot"
+                        icon="ask"
                         label={rewriting ? 'Rewriting' : 'Fix or rewrite'}
                         data-busy={rewriting || undefined}
                         disabled={blank || rewriting}
@@ -735,6 +819,14 @@ export function ComposeView({
                     </span>
                   </Unfold>
                   <IconButton icon="paperclip" label="Attach files" data-attach onClick={pick} />
+                  <span ref={clip}>
+                    <IconButton
+                      icon="clipboard"
+                      label="Templates"
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={() => setMenu('template')}
+                    />
+                  </span>
                   <span ref={pen}>
                     <IconButton
                       icon="signature"
@@ -758,12 +850,14 @@ export function ComposeView({
         <Menu
           anchor={from.current}
           onClose={() => setMenu(null)}
-          items={accounts.map((one) => ({
-            label: one.email,
+          items={senders.map(({ account: one, from }) => ({
+            label: from?.address ?? one.email,
+            current: one.id === draft.accountId && from?.address === draft.from?.address,
             run: () => {
-              change({ accountId: one.id })
+              const moved = one.id !== draft.accountId
+              change({ accountId: one.id, from })
               const mine = editor.current?.querySelector(`.${SIGNATURE}`)
-              if (mine || one.signature) setTimeout(() => applySignature(one.signature))
+              if (moved && (mine || one.signature)) setTimeout(() => applySignature(one.signature))
             },
           }))}
         />
@@ -786,6 +880,24 @@ export function ComposeView({
           anchor={later.current}
           onClose={() => setMenu(null)}
           onPick={sendNow}
+        />
+      )}
+      {menu === 'template' && clip.current && (
+        <TemplateMenu
+          anchor={clip.current}
+          empty={blank}
+          onClose={() => setMenu(null)}
+          onPick={insert}
+          onSave={() => setMenu('save')}
+        />
+      )}
+      {menu === 'save' && clip.current && (
+        <SaveTemplate
+          anchor={clip.current}
+          first={used}
+          subject={draft.subject}
+          html={own()}
+          onClose={() => setMenu(null)}
         />
       )}
       {menu === 'signature' && pen.current && (

@@ -112,7 +112,7 @@ export class Resend {
         headers: {
           authorization: `Bearer ${this.#key}`,
           accept: 'application/json',
-          'user-agent': 'MonoMail/1.0',
+          'user-agent': 'KeniMail/1.0',
           ...(body ? { 'content-type': 'application/json' } : {}),
           ...extra,
         },
@@ -486,7 +486,7 @@ export class ResendSync {
     }
   }
 
-  async send(draft: Draft, html: string, files: { name: string; data: Buffer }[]) {
+  async send(draft: Draft, html: string, files: { name: string; data: Buffer; type?: string }[]) {
     const api = await this.#open()
     const parent = draft.inReplyTo ? this.#store.uidOf(this.id, draft.inReplyTo) : undefined
     const mail = parent === undefined ? undefined : this.#store.remoteById(parent)
@@ -502,13 +502,18 @@ export class ResendSync {
             attachments: files.map((file) => ({
               filename: file.name,
               content: file.data.toString('base64'),
-              content_type: typeOf(file.name),
+              content_type: file.type ?? typeOf(file.name),
             })),
           }
         : {}),
       ...(mail?.parent ? { thread_id: mail.parent, reply_to_email_id: mail.key } : {}),
     })
-    await api.ask('POST', this.#at(`/drafts/${id}/send`), {}, { 'idempotency-key': `mono-${id}` })
+    await api
+      .ask('POST', this.#at(`/drafts/${id}/send`), {}, { 'idempotency-key': `keni-${id}` })
+      .catch((error: unknown) => {
+        // From here on nobody knows whether it went out.
+        throw Object.assign(error as Error, { begun: true })
+      })
     setTimeout(() => void this.sync(), 1500)
   }
 

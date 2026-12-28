@@ -16,7 +16,16 @@ export type ImapServer = {
   getMailbox(path: string): Folder
   getUser(name: string): object
   appendMessage(mailbox: Folder, flags: string[], date: string, raw: string): void
+  getCommandHandler(name: string): Command
+  setCommandHandler(name: string, run: Command): void
 }
+
+type Command = (
+  connection: { send(answer: object, ...about: unknown[]): void },
+  parsed: { tag: string },
+  data: unknown,
+  done: () => void,
+) => void
 
 export type Seed = {
   from: [string, string]
@@ -131,9 +140,21 @@ export async function startImap(
       '': { separator: '/', folders },
     },
   })
+  let full = false
+  for (const name of ['MOVE', 'UID MOVE']) {
+    const run = server.getCommandHandler(name)
+    if (run)
+      server.setCommandHandler(name, (connection, parsed, data, done) => {
+        if (!full) return run(connection, parsed, data, done)
+        const attributes = [{ type: 'TEXT', value: 'Over quota' }]
+        connection.send({ tag: parsed.tag, command: 'NO', attributes }, 'FULL', parsed, data)
+        done()
+      })
+  }
   await new Promise<void>((resolve) => server.listen(options.port ?? 0, resolve))
   return {
     server,
+    refuseMoves: (value: boolean) => (full = value),
     port: server.address().port,
     setToken: (accessToken: string) => {
       Object.assign(server.getUser(me), { xoauth2: { accessToken } })
@@ -141,9 +162,10 @@ export async function startImap(
     count: (path: string) => server.getMailbox(path).messages.length,
     has: (path: string) => !!server.getMailbox(path),
     flags: (path: string) => server.getMailbox(path).messages.map((one) => [...one.flags].sort()),
-    async deliver(seed: Seed) {
+    raws: (path: string) => server.getMailbox(path).messages.map((one) => one.raw),
+    async deliver(seed: Seed, path = 'INBOX') {
       const raw = await rawMessage(seed, me)
-      server.appendMessage(server.getMailbox('INBOX'), seed.flags ?? [], imapDate(seed.at), raw)
+      server.appendMessage(server.getMailbox(path), seed.flags ?? [], imapDate(seed.at), raw)
     },
     stop: () =>
       Promise.race([
@@ -163,6 +185,11 @@ export async function startSmtp(me: string, password: string, port = 0) {
     onAuth(auth, _session, done) {
       if (auth.username === me && auth.password === password) done(null, { user: me })
       else done(new Error('Invalid login'))
+    },
+    onRcptTo({ address }, _session, done) {
+      if (address.startsWith('gone@'))
+        done(Object.assign(new Error('No such user'), { responseCode: 550 }))
+      else done()
     },
     onData(stream, session, done) {
       const chunks: Buffer[] = []

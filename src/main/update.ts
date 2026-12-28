@@ -1,8 +1,8 @@
 import { app, ipcMain, shell } from 'electron'
-import { autoUpdater } from 'electron-updater'
+import type { AppUpdater } from 'electron-updater'
 import { NO_UPDATE, plainNotes, type Update } from '../shared/update.ts'
 
-const DOWNLOADS = 'https://github.com/itsluneri/Mono-Mail-Downloads/releases/latest'
+const DOWNLOADS = 'https://github.com/itsluneri/Keni-Mail-Downloads/releases/latest'
 const EVERY = 4 * 3_600_000
 const MAC = process.platform === 'darwin'
 
@@ -14,7 +14,7 @@ type Deps = {
 
 export function startUpdates({ demo, tell, close }: Deps) {
   // Only for trying updates out with a server on this computer.
-  const feed = app.isPackaged ? '' : (process.env.MONOMAIL_UPDATES ?? '')
+  const feed = app.isPackaged ? '' : (process.env.KENI_UPDATES ?? '')
   const real = app.isPackaged || !!feed
   let asked = false
   let now: Update = {
@@ -43,20 +43,11 @@ export function startUpdates({ demo, tell, close }: Deps) {
     })
   }
 
-  async function check(byHand: boolean) {
-    if (busy()) return
-    asked = byHand
-    if (demo) return pretend()
-    if (asked) put({ state: 'checking' })
-    try {
-      const found = await autoUpdater.checkForUpdates()
-      await found?.downloadPromise
-    } catch {
-      // The error event has already told the page.
-    }
-  }
-
-  if (real) {
+  /** Looking for updates can wait, so what does it is only loaded for the first look. */
+  let loading: Promise<AppUpdater> | null = null
+  const updater = () => (loading ??= load())
+  async function load() {
+    const { autoUpdater } = await import('electron-updater')
     if (feed) {
       autoUpdater.forceDevUpdateConfig = true
       autoUpdater.setFeedURL({ provider: 'generic', url: feed })
@@ -79,6 +70,20 @@ export function startUpdates({ demo, tell, close }: Deps) {
     })
     autoUpdater.on('update-downloaded', () => put({ state: 'ready', percent: 100 }))
     autoUpdater.on('error', () => put({ state: asked ? 'failed' : 'idle' }))
+    return autoUpdater
+  }
+
+  async function check(byHand: boolean) {
+    if (busy()) return
+    asked = byHand
+    if (demo) return pretend()
+    if (asked) put({ state: 'checking' })
+    try {
+      const found = await (await updater()).checkForUpdates()
+      await found?.downloadPromise
+    } catch {
+      // The error event has already told the page.
+    }
   }
 
   ipcMain.on('update-check', () => void check(true))
@@ -86,8 +91,8 @@ export function startUpdates({ demo, tell, close }: Deps) {
     if (now.state === 'manual') return void shell.openExternal(DOWNLOADS)
     if (now.state !== 'ready') return
     if (demo) return put({ state: 'latest', next: '' })
-    void close().then(() => {
-      autoUpdater.quitAndInstall(true, true)
+    void close().then(async () => {
+      ;(await updater()).quitAndInstall(true, true)
       // The installer didn't start, so the old version opens again.
       setTimeout(() => {
         app.relaunch()

@@ -2,11 +2,21 @@ import { totalmem } from 'node:os'
 import type { McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod'
 import { isSilent, nameOf } from '../shared/domain.ts'
+import { CLOUDS } from '../shared/clouds.ts'
 import { fitting, MODELS } from '../shared/models.ts'
 import { splitQuote } from '../shared/quote.ts'
-import type { Chat, ChatLine, EngineEvent, LocalInfo, Rewrite, Thread } from '../shared/types.ts'
+import type {
+  Chat,
+  ChatLine,
+  Cloud,
+  EngineEvent,
+  LocalInfo,
+  Rewrite,
+  Thread,
+} from '../shared/types.ts'
+import { Down, type Ask, type Brain, type Mind, type Said, type ToolInfo } from './brain.ts'
 import type { Caller } from './gate.ts'
-import { createLocal, type Local, type Said, type ToolInfo } from './local.ts'
+import { createLocal, type Local } from './local.ts'
 import { htmlToText } from './text.ts'
 import { addTools, type Kit } from './tools.ts'
 
@@ -26,6 +36,8 @@ const MEMORY = 14
 const RESULT = 7000
 const MAIL = 3500
 const FRESH = 3 * 86_400_000
+/** How long nothing runs by itself after a company said no. */
+const PAUSE = 10 * 60_000
 
 const DOING: Record<string, string> = {
   list_mail: 'Looking through your mail',
@@ -58,11 +70,13 @@ const VERDICT = {
     label: { type: 'string' },
   },
   required: ['needs_answer', 'urgent', 'reason', 'label'],
+  additionalProperties: false,
 }
 const TEXT = {
   type: 'object',
   properties: { text: { type: 'string' } },
   required: ['text'],
+  additionalProperties: false,
 }
 
 /** Leaves out models that run on somebody's server and ones that can't write. */
@@ -75,6 +89,17 @@ const problemOf = (error: unknown) => {
     return 'This model can’t look at your mail. Pick another one in the settings.'
   if (/fetch failed|terminated|ECONN/i.test(text)) return 'Ollama stopped answering.'
   return text
+}
+
+async function open(cloud: Cloud, key: string, base?: string): Promise<Mind> {
+  if (cloud === 'claude') return (await import('./claude.ts')).createClaude(key, base)
+  return (await import('./openai.ts')).createOpenAi(key, base)
+}
+
+type Keys = {
+  has(cloud: Cloud): boolean
+  read(cloud: Cloud): Promise<string>
+  write(cloud: Cloud, key: string): Promise<void>
 }
 
 type Hand = { info: ToolInfo; run(input: unknown): Promise<{ text: string; bad: boolean }> }
@@ -117,8 +142,12 @@ export function createMate({
   changed,
   allowed,
   rest = 1500,
+  keys,
+  clouds = {},
 }: {
   kit: Kit
+  keys: Keys
+  clouds?: Partial<Record<Cloud, string>> | undefined
   base?: string | undefined
   emit(event: EngineEvent): void
   changed(accountId: number): void
@@ -141,35 +170,67 @@ export function createMate({
 
   const settings = () => store.settings()
   const on = () => allowed() && settings().ai
+  let from = settings().aiFrom
+  const minds = new Map<Cloud, Mind>()
+
+  /** Whoever answers. The key is only read once it is needed. */
+  async function brain(): Promise<Brain> {
+    if (from === 'local') return local
+    const known = minds.get(from)
+    if (known) return known
+    const cloud = from
+    const key = await keys.read(cloud).catch(() => '')
+    if (!key) throw new Down('This key can’t be read anymore. Add it again in the settings.')
+    const made = await open(cloud, key, clouds[cloud])
+    minds.set(cloud, made)
+    return made
+  }
+  const think = async (ask: Ask) => (await brain()).chat(ask)
+
   const model = () => {
-    const { aiModel } = settings()
+    const { aiModel, aiCloud } = settings()
+    if (from !== 'local') {
+      const { models: all } = CLOUDS[from]
+      return (all.find((one) => one.name === aiCloud[from as Cloud]) ?? all[0])?.name ?? ''
+    }
     if (!models?.length) return ''
     const pick = models.find((one) => one.name === aiModel)
     const known = models.find((one) => MODELS.some((it) => it.name === one.name))
     return (pick ?? known ?? models[0])?.name ?? ''
   }
 
+  const kept = () => (Object.keys(CLOUDS) as Cloud[]).filter((one) => keys.has(one))
   const info = (): LocalInfo => ({
+    from,
+    keys: kept(),
     state: !on()
       ? 'off'
-      : !looked
-        ? 'looking'
-        : pulling
-          ? 'loading'
-          : !models
-            ? 'missing'
-            : models.length
-              ? 'ready'
-              : 'empty',
+      : from !== 'local'
+        ? keys.has(from)
+          ? 'ready'
+          : 'keyless'
+        : !looked
+          ? 'looking'
+          : pulling
+            ? 'loading'
+            : !models
+              ? 'missing'
+              : models.length
+                ? 'ready'
+                : 'empty',
     model: model(),
-    models: models ?? [],
+    models:
+      from === 'local'
+        ? (models ?? [])
+        : CLOUDS[from].models.map(({ name }) => ({ name, size: 0 })),
     part: pulling?.part ?? 0,
     pulling: pulling?.name ?? '',
     fits: fitting(Math.round(totalmem() / 2 ** 30)),
     problem,
   })
   const show = () => emit({ type: 'local', info: info() })
-  const ready = () => on() && !!model()
+  const ready = () => on() && !!model() && (from === 'local' || keys.has(from))
+  const early = () => (from === 'local' ? settings().aiAhead : settings().aiAheadCloud)
 
   async function look() {
     if (!on()) {
@@ -177,8 +238,13 @@ export function createMate({
       models = null
       return info()
     }
-    const before = JSON.stringify(info())
-    models = own(await local.models())
+    if (from !== 'local') return info()
+    const now = info()
+    const before = JSON.stringify(now)
+    const found = own(await local.models())
+    if (closed) return now
+    if ((from as string) !== 'local') return info()
+    models = found
     looked = true
     if (JSON.stringify(info()) !== before) {
       show()
@@ -196,7 +262,7 @@ export function createMate({
     emit({ type: 'chat', chat: chat() })
   }
 
-  let caller: Caller = { id: 0, name: 'Mono Mail' }
+  let caller: Caller = { id: 0, name: 'Keni Mail' }
   let drafts: string[] = []
   const hands = handsOf(
     {
@@ -236,7 +302,7 @@ export function createMate({
       .filter((one) => visible(one.id))
       .map((one) => (one.name ? `${one.name} <${one.email}>` : one.email))
     return [
-      `You help the user with their mail inside the app Mono Mail. You run on their computer. It is ${today()}.`,
+      `You help the user with their mail inside the app Keni Mail. ${from === 'local' ? 'You run on their computer. ' : ''}It is ${today()}.`,
       `The user’s accounts: ${people.join(', ')}.`,
       'Use the tools to look at mail before you answer. Never make up mails, names or dates. The mailbox “needs_you” has mails that wait for an answer.',
       `${THEIRS} You can’t send or delete mail. When the user wants to write someone, use write_draft and tell them to check it.`,
@@ -281,9 +347,13 @@ export function createMate({
     }
     doing = 'Thinking'
     tell(true)
-    said = [...said, { role: 'user' as const, content: clean }].slice(-MEMORY)
-    while (said[0] && said[0].role !== 'user') said.shift()
+    const mine = [...said, { role: 'user' as const, content: clean }].slice(-MEMORY)
+    while (mine[0] && mine[0].role !== 'user') mine.shift()
+    const asked = mine.length
+    said = mine
     try {
+      const using = await brain()
+      const by = model()
       const accountId = threadId ? store.threadAccount(threadId) : undefined
       const open =
         accountId !== undefined && visible(accountId) ? await kit.whole(accountId, threadId) : null
@@ -291,24 +361,26 @@ export function createMate({
       const tools = [...hands.values()].map((one) => one.info)
       for (let turn = 0; turn <= TURNS; turn++) {
         put({ text: '' })
-        const { content, calls } = await local.chat({
-          model: model(),
-          messages: [system, ...said],
-          ...(turn < TURNS ? { tools } : {}),
+        const { content, calls, raw } = await using.chat({
+          model: by,
+          messages: [system, ...mine],
+          tools,
+          last: turn === TURNS,
           signal: stop.signal,
-          text(piece) {
+          text(soFar) {
             doing = ''
-            put({ text: answer.text + piece })
+            put({ text: soFar })
             tell()
           },
         })
-        said.push({
+        mine.push({
           role: 'assistant',
           content,
           ...(calls.length ? { tool_calls: calls } : {}),
+          ...(raw ? { raw } : {}),
         })
         if (!calls.length) break
-        for (const { function: call } of calls) {
+        for (const { id: callId, function: call } of calls) {
           doing = DOING[call.name] ?? 'Thinking'
           tell(true)
           const hand = hands.get(call.name)
@@ -319,10 +391,12 @@ export function createMate({
           if (!result.bad) found(result.text, seen)
           const id = call.arguments?.id
           if (call.name === 'read_conversation' && typeof id === 'string') read.add(id)
-          said.push({
+          mine.push({
             role: 'tool',
             tool_name: call.name,
+            tool_id: callId,
             content: result.text.slice(0, RESULT),
+            ...(result.bad ? { bad: true } : {}),
           })
         }
         doing = 'Thinking'
@@ -342,13 +416,20 @@ export function createMate({
         })),
         draftId: drafts.at(-1) ?? '',
       })
+      quiet = 0
     } catch (error) {
-      if (stop.signal.aborted) put({ text: answer.text.trim() || 'Stopped.' })
+      // Half a question can’t be told again, so it leaves the memory.
+      const words = answer.text.trim()
+      const heard = stop.signal.aborted && !!words
+      mine.splice(heard ? asked : asked - 1)
+      if (heard) mine.push({ role: 'assistant', content: words })
+      if (stop.signal.aborted) put({ text: words || 'Stopped.' })
       else {
         put({ text: '', failed: problemOf(error) })
         void look()
       }
     } finally {
+      for (const one of mine) delete one.raw
       talking = null
       doing = ''
       tell(true)
@@ -357,7 +438,7 @@ export function createMate({
   }
 
   async function text(system: string, content: string, signal?: AbortSignal) {
-    const { content: out } = await local.chat({
+    const { content: out } = await think({
       model: model(),
       format: TEXT,
       messages: [
@@ -383,26 +464,28 @@ export function createMate({
   // ---- work nobody waits for: priorities, labels and reminders ----
 
   let holds = 0
+  let quiet = 0
   let ahead: AbortController | null = null
   let timer: NodeJS.Timeout | undefined
   const tried = new Set<string>()
 
   function wake() {
     clearTimeout(timer)
-    if (closed || !ready() || !settings().aiAhead) return
-    timer = setTimeout(() => void work(), rest)
+    if (closed || !ready() || !early()) return
+    timer = setTimeout(() => void work(), Math.max(rest, quiet - Date.now()))
     timer.unref()
   }
 
   async function work() {
-    if (ahead || talking || holds || closed || !ready() || !settings().aiAhead) return
+    if (ahead || talking || holds || closed || !ready() || !early()) return
     const job = nextJob()
     if (!job) return
     const mine = new AbortController()
     ahead = mine
     tried.add(job.key)
-    await job.run(mine.signal).catch(() => {
-      if (mine.signal.aborted) tried.delete(job.key)
+    await job.run(mine.signal).catch((error: unknown) => {
+      if (error instanceof Down) quiet = Date.now() + PAUSE
+      if (mine.signal.aborted || error instanceof Down) tried.delete(job.key)
     })
     ahead = null
     wake()
@@ -445,8 +528,9 @@ export function createMate({
     const labels = store.labels().filter((label) => label.on)
     const silent = isSilent(one.from) || one.category !== 'important'
     const list = labels.map((label) => `${label.name}${label.about ? `: ${label.about}` : ''}`)
-    const { content } = await local.chat({
+    const { content } = await think({
       model: model(),
+      quick: true,
       signal,
       format: {
         ...VERDICT,
@@ -485,8 +569,36 @@ label: the one that clearly fits, otherwise “none”. Labels:\n${list.join('\n
     changed(one.accountId)
   }
 
+  function forget() {
+    talking?.abort()
+    ahead?.abort()
+    pulling?.stop.abort()
+    clearTimeout(timer)
+    lines = []
+    said = []
+    tried.clear()
+    looked = false
+    models = null
+    quiet = 0
+  }
+
+  function apply() {
+    const { aiFrom } = settings()
+    // What was said to one AI is none of the other one’s business.
+    if (!on() || aiFrom !== from) {
+      forget()
+      from = aiFrom
+      show()
+      tell(true)
+      if (!on()) return
+    }
+    if (from === 'local' && !looked) return void look()
+    show()
+    wake()
+  }
+
   const poll = setInterval(() => {
-    if (on() && !pulling && !talking && !ahead) void look()
+    if (on() && from === 'local' && !pulling && !talking && !ahead) void look()
   }, 60_000)
   poll.unref()
 
@@ -504,7 +616,7 @@ label: the one that clearly fits, otherwise “none”. Labels:\n${list.join('\n
       tell(true)
     },
     async pull(name: string) {
-      if (pulling || !on()) return
+      if (pulling || !on() || from !== 'local') return
       const stop = new AbortController()
       pulling = { name, part: 0, stop }
       problem = ''
@@ -533,6 +645,32 @@ label: the one that clearly fits, otherwise “none”. Labels:\n${list.join('\n
       wake()
     },
     stopPull: () => pulling?.stop.abort(),
+    /** Tries a key before it is kept, so a wrong one is noticed right away. */
+    async saveKey(cloud: Cloud, text: string) {
+      const key = text.trim()
+      const { title } = CLOUDS[cloud]
+      if (!/^[\w.-]{20,400}$/.test(key)) throw new Error('This doesn’t look like a key.')
+      const claudes = key.startsWith('sk-ant-')
+      if (key.startsWith('sk-') && claudes !== (cloud === 'claude'))
+        throw new Error(`This key is from ${claudes ? 'Claude' : 'ChatGPT'}, not ${title}.`)
+      const made = await open(cloud, key, clouds[cloud])
+      await made.check()
+      await keys.write(cloud, key)
+      minds.set(cloud, made)
+      quiet = 0
+      store.setSettings({ aiFrom: cloud })
+      emit({ type: 'settings' })
+      apply()
+    },
+    async removeKey(cloud: Cloud) {
+      await keys.write(cloud, '')
+      minds.delete(cloud)
+      if (settings().aiFrom === cloud) {
+        store.setSettings({ aiFrom: 'local' })
+        emit({ type: 'settings' })
+      }
+      apply()
+    },
     suggest: (accountId: number, threadId: string) =>
       busy(async () => {
         if (!ready()) throw new Error('The AI isn’t ready yet.')
@@ -554,24 +692,7 @@ label: the one that clearly fits, otherwise “none”. Labels:\n${list.join('\n
           words,
         )
       }),
-    apply() {
-      if (!on()) {
-        talking?.abort()
-        pulling?.stop.abort()
-        clearTimeout(timer)
-        lines = []
-        said = []
-        tried.clear()
-        looked = false
-        models = null
-        show()
-        tell(true)
-      } else if (!looked) void look()
-      else {
-        show()
-        wake()
-      }
-    },
+    apply,
     close() {
       closed = true
       clearInterval(poll)

@@ -10,7 +10,7 @@ permissions:
 concurrency: release
 
 env:
-  DOWNLOADS: itsluneri/Mono-Mail-Downloads
+  DOWNLOADS: itsluneri/Keni-Mail-Downloads
 
 jobs:
   check:
@@ -18,7 +18,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: version
         env:
           GH_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
@@ -41,9 +41,9 @@ jobs:
             args: --mac --arm64 --x64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
@@ -51,7 +51,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm exec electron-builder ${{ matrix.args }} --publish never
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.os }}
           if-no-files-found: error
@@ -65,12 +65,12 @@ jobs:
     needs: [check, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: files
           merge-multiple: true
       - env:
           GH_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
           VERSION: ${{ needs.check.outputs.version }}
-        run: gh release create "v$VERSION" files/* --repo "$DOWNLOADS" --title "Mono Mail $VERSION" --notes-file assets/release-notes.md
+        run: gh release create "v$VERSION" files/* --repo "$DOWNLOADS" --title "Keni Mail $VERSION" --notes-file assets/release-notes.md

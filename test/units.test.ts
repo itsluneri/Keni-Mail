@@ -5,8 +5,9 @@ import { plainNotes } from '../src/shared/update.ts'
 import { nameLists } from '../src/web/listNames.ts'
 import { eras } from '../src/shared/eras.ts'
 import { claim } from '../src/shared/domain.ts'
+import { people } from '../src/shared/draft.ts'
 import { classify, readStructure } from '../src/engine/parse.ts'
-import { isOneClick, postOneClick, readMailto, waysOut } from '../src/engine/leave.ts'
+import { isOneClick, isPlainLeave, postOneClick, readMailto, waysOut } from '../src/engine/leave.ts'
 import {
   cleanDomain,
   closedTo,
@@ -212,6 +213,72 @@ test('a link that shows one site and opens another is called out', () => {
   says('a-'.repeat(500_000), 'https://evil.test/')
   says('a.'.repeat(500_000), 'https://evil.test/')
   assert.ok(performance.now() - start < 200)
+})
+
+test('hidden letters and words around it don’t hide a wrong link', () => {
+  const says = (text: string) => claim(text, 'https://evil.example/login').says
+  assert.equal(says('pay\u200bpal.com'), 'paypal.com')
+  assert.equal(says('Sign in at https://www.paypal.com/login'), 'www.paypal.com')
+  assert.equal(says('paypal.com – sign in'), 'paypal.com')
+  assert.equal(says('Invoice.pdf'), '')
+  assert.equal(says('Open your account'), '')
+  assert.equal(claim('www.shop.de/sale', 'https://news.shop.de/x').says, '')
+})
+
+test('unsubscribe mail only goes out unseen when it says nothing else', () => {
+  const plain = (link: string) => isPlainLeave(readMailto(link)!, 'news@shop.example')
+  assert.ok(plain('mailto:off@mail.shop.example'))
+  assert.ok(plain('mailto:unsub-91@list.example?subject=unsubscribe%2091'))
+  assert.ok(!plain('mailto:boss@work.example?subject=I%20quit&body=Today%20is%20my%20last%20day'))
+  assert.ok(!plain('mailto:off@shop.example?body=I%20agree%20to%20pay%20500%20euros'))
+})
+
+test('typed addresses are read the way people write them', () => {
+  const read = (text: string) => people(text).map((one) => [one.name, one.address])
+  assert.deepEqual(read('Müller, Hans <hans@a.example>'), [['Müller, Hans', 'hans@a.example']])
+  assert.deepEqual(read('"Doe, Jane" <jane@a.example>, bo@b.example'), [
+    ['Doe, Jane', 'jane@a.example'],
+    ['', 'bo@b.example'],
+  ])
+  assert.deepEqual(read('a@a.example; b@b.example c@c.example'), [
+    ['', 'a@a.example'],
+    ['', 'b@b.example'],
+    ['', 'c@c.example'],
+  ])
+})
+
+test('text next to HTML isn’t lost, and Japanese mail is readable', () => {
+  const leaf = (type: string, part: string) => ({ type, part, size: 10, encoding: '7bit' })
+  const shown = (node: object) =>
+    readStructure(node as Parameters<typeof readStructure>[0]).html.map((one) => [
+      one.part,
+      !!one.plain,
+    ])
+  const both = {
+    type: 'multipart/alternative',
+    childNodes: [leaf('text/plain', '1.1'), leaf('text/html', '1.2')],
+  }
+  assert.deepEqual(
+    shown({
+      type: 'multipart/mixed',
+      childNodes: [leaf('text/plain', '1'), leaf('text/html', '2')],
+    }),
+    [
+      ['1', true],
+      ['2', false],
+    ],
+  )
+  assert.deepEqual(shown(both), [['1.2', false]])
+  assert.deepEqual(
+    shown({ type: 'multipart/mixed', childNodes: [both, leaf('text/plain', '2')] }),
+    [
+      ['1.2', false],
+      ['2', true],
+    ],
+  )
+  assert.deepEqual(shown({ type: 'multipart/mixed', childNodes: [leaf('text/plain', '1')] }), [])
+  const japanese = Buffer.from('1b2442242224241b2842', 'hex')
+  assert.equal(decodeText(japanese, '7bit', 'iso-2022-jp'), 'あい')
 })
 
 test('mail is grouped by day, week and month', () => {

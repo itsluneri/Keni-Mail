@@ -1,6 +1,6 @@
 {
-  "name": "mono-mail",
-  "productName": "Mono Mail",
+  "name": "keni-mail",
+  "productName": "Keni Mail",
   "version": "0.1.0",
   "description": "A quiet, fast mail app for every account you have",
   "author": "Luneri.dev",
@@ -15,7 +15,7 @@
     "dev": "node scripts/dev.js",
     "demo": "node scripts/demo.js",
     "build": "node scripts/build.js",
-    "start": "pnpm build && node scripts/brand.js && electron .",
+    "start": "node scripts/stop.js && pnpm build && node scripts/brand.js && electron .",
     "dist": "pnpm build && electron-builder",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
@@ -23,6 +23,7 @@
     "format": "prettier --write ."
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/inter": "^6.0.0",
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/server": "^2.6.0",
@@ -41,6 +42,7 @@
     "iconv-lite": "^0.7.3",
     "imapflow": "^2.15.2",
     "nodemailer": "^11.4.0",
+    "openai": "^7.82.1",
     "oxlint": "^1.99.0",
     "prettier": "^3.10.3",
     "react": "^19.3.1",

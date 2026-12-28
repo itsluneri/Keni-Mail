@@ -19,7 +19,7 @@ import { splitQuote } from '../src/shared/quote.ts'
 import type { EngineEvent, Message } from '../src/shared/types.ts'
 import { startImap, startSmtp, type Boxes } from './servers.ts'
 
-const ME = 'leni@monomail.test'
+const ME = 'leni@keni.test'
 const PASS = 'test-password'
 
 async function until(check: () => unknown, what: string, wait = 8000) {
@@ -33,7 +33,7 @@ async function until(check: () => unknown, what: string, wait = 8000) {
 async function setup(boxes: Boxes = { INBOX: [], Sent: [] }) {
   const imap = await startImap(ME, PASS, boxes)
   const smtp = await startSmtp(ME, PASS)
-  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'keni-mail-'))
   const events: EngineEvent[] = []
   const opened: string[] = []
   const engine = await createEngine({
@@ -311,14 +311,14 @@ test('files stay with their mail and carry the download mark', async () => {
     if (process.platform === 'darwin') {
       const mark = (path: string) =>
         execFileSync('/usr/bin/xattr', ['-p', 'com.apple.quarantine', path]).toString()
-      assert.match(mark(one.opened[0]!), /^0081;[0-9a-f]+;Mono Mail;/)
-      assert.match(mark(await one.api.saveAttachment(old.id, one.dir)), /Mono Mail/)
+      assert.match(mark(one.opened[0]!), /^0081;[0-9a-f]+;Keni Mail;/)
+      assert.match(mark(await one.api.saveAttachment(old.id, one.dir)), /Keni Mail/)
     }
     await one.api.removeAccount(first)
     assert.ok(!existsSync(one.opened[0]!))
     assert.deepEqual(await readdir(join(one.dir, 'files')), [])
 
-    const second = await one.add('second@monomail.test')
+    const second = await one.add('second@keni.test')
     await one.ready()
     assert.ok(fileIn(second).id > old.id)
 
@@ -393,8 +393,8 @@ async function plainServer(answer: (line: string) => string, hello: string) {
 
 test('no connection without encryption, except to this computer', async () => {
   const away = { host: 'imap.example.test', port: 143, security: 'none' as const }
-  assert.throws(() => imapClient(away, { user: ME, pass: PASS }), /without encryption/)
-  assert.throws(() => smtpTransport(away, { user: ME, pass: PASS }), /without encryption/)
+  await assert.rejects(() => imapClient(away, { user: ME, pass: PASS }), /without encryption/)
+  await assert.rejects(() => smtpTransport(away, { user: ME, pass: PASS }), /without encryption/)
   const h = await setup()
   await assert.rejects(
     h.api.addAccount({
@@ -423,11 +423,14 @@ test('a server that hides its encryption never gets the password', async () => {
     '220 ready\r\n',
   )
   const auth = { user: ME, pass: PASS }
-  const client = imapClient({ host: '127.0.0.1', port: imap.port, security: 'starttls' }, auth)
+  const client = await imapClient(
+    { host: '127.0.0.1', port: imap.port, security: 'starttls' },
+    auth,
+  )
   client.on('error', () => {})
   await assert.rejects(client.connect())
   client.close()
-  const transport = smtpTransport(
+  const transport = await smtpTransport(
     { host: '127.0.0.1', port: smtp.port, security: 'starttls' },
     auth,
   )
@@ -443,7 +446,7 @@ test('a server that hides its encryption never gets the password', async () => {
 })
 
 test('the client secret is encrypted, also one saved by an older version', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'keni-mail-'))
   await chmod(dir, 0o755)
   const old = new Store(join(dir, 'mail.db'))
   old.setSettings({ googleClientSecret: 'old-and-readable', googleClientId: 'some-id' })

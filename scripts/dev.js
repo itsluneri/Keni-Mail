@@ -16,7 +16,7 @@ const launch = () => {
     const start = () => {
       app = spawn(electron, ['.', ...process.argv.slice(2)], {
         stdio: 'inherit',
-        env: { ...process.env, MONOMAIL_DEV_URL: url },
+        env: { ...process.env, KENI_DEV_URL: url },
       })
       const mine = app
       app.on('exit', () => {

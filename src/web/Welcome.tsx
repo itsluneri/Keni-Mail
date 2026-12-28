@@ -35,7 +35,7 @@ function Hello({ onNext }: { onNext(): void }) {
   return (
     <section className="hello">
       <img src={icon} alt="" width={104} height={104} draggable={false} />
-      <h1>Welcome to Mono Mail</h1>
+      <h1>Welcome to Keni Mail</h1>
       <p>All your email accounts in one app.</p>
       <button type="button" className="primary" onClick={onNext}>
         Get started
