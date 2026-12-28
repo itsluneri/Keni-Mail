@@ -959,6 +959,134 @@ test('newsletters are listed and can be left', async () => {
   }
 })
 
+const issue = (name: string, minutes: number, link = name, click = true) => ({
+  from: [name, `${name}@lists.example`] as [string, string],
+  subject: link,
+  text: 'Latest issue',
+  at: ago(minutes),
+  headers: {
+    'List-Unsubscribe': `<https://lists.example/${link}>`,
+    ...(click ? { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : {}),
+  },
+})
+
+test('bulk unsubscribe uses only selected list messages, once per sender and account', async () => {
+  const calls: string[] = []
+  const one = await setup(
+    {},
+    {
+      INBOX: [
+        issue('daily', 1, 'unselected'),
+        issue('Daily', 2, 'selected'),
+        issue('daily', 3, 'older'),
+        { ...issue('weekly', 4), id: '<weekly@lists.example>' },
+        { ...issue('monthly', 5), parents: ['<weekly@lists.example>'] },
+        { ...issue('friend', 6), headers: {} },
+        {
+          ...issue('notice', 7),
+          headers: { ...issue('notice', 7).headers, 'Auto-Submitted': 'auto-generated' },
+        },
+        { ...issue('invalid', 8), headers: { 'List-Unsubscribe': '<mailto:bad>' } },
+        issue('past', 9),
+      ],
+      Spam: [issue('junk', 1)],
+      Sent: [issue('sent', 1)],
+    },
+    {
+      leave: async (link) => {
+        calls.push(link)
+        return true
+      },
+    },
+  )
+  const email = 'second@monomail.test'
+  const second = await startImap(email, PASS, { INBOX: [issue('daily', 10, 'second')] })
+  const smtp = await startSmtp(email, PASS)
+  try {
+    const { api, account } = one
+    const me = await api.addAccount(account)
+    const other = await api.addAccount({
+      ...account,
+      email,
+      username: email,
+      imap: { ...account.imap, port: second.port },
+      smtp: { ...account.smtp, port: smtp.port },
+    })
+    await until(() => api.accounts().every((it) => it.state === 'ready'))
+    const rows = api.threads(0, { kind: 'role', role: 'inbox' }, 30).rows
+    assert.ok(rows.some((row) => row.count === 2))
+    const ids = rows.filter((row) => row.subject !== 'unselected').map((row) => row.id)
+    for (const role of ['junk', 'sent'] as const) {
+      ids.push(...api.threads(me, { kind: 'role', role }, 10).rows.map((row) => row.id))
+    }
+    await api.leaveList(me, 'PAST@lists.example')
+    api.markLeft(me, 'monthly@lists.example')
+    const lists = api.listsToLeave(ids)
+    assert.deepEqual(
+      lists.map((it) => [it.accountId, it.address]),
+      [
+        [me, 'daily@lists.example'],
+        [me, 'weekly@lists.example'],
+        [other, 'daily@lists.example'],
+      ],
+    )
+    const batch = api.leaveLists(lists)
+    assert.deepEqual(api.listsToLeave(ids), [])
+    await assert.rejects(api.leaveList(other, 'DAILY@lists.example'), /Already/)
+    assert.equal((await api.leaveLists(lists)).skipped, 3)
+    assert.deepEqual(await batch, { sent: 3, skipped: 0, manual: [], failed: [] })
+    assert.deepEqual(api.listsToLeave(ids), [])
+    assert.equal((await api.leaveLists(lists)).skipped, 3)
+    assert.deepEqual(
+      calls.map((link) => new URL(link).pathname),
+      ['/past', '/selected', '/weekly', '/second'],
+    )
+  } finally {
+    await one.stop()
+    await second.stop()
+    await smtp.stop()
+  }
+})
+
+test('bulk unsubscribe keeps web-only lists manual and retries only failed requests', async () => {
+  const calls: string[] = []
+  const one = await setup(
+    {},
+    {
+      INBOX: [
+        issue('broken', 1),
+        issue('web', 2, 'page', false),
+        { ...issue('mail', 3), headers: { 'List-Unsubscribe': '<mailto:stop@lists.example>' } },
+        issue('single', 4),
+      ],
+    },
+    {
+      leave: async (link) => {
+        calls.push(link)
+        return calls.length > 1
+      },
+    },
+  )
+  try {
+    const { api } = one
+    const me = await api.addAccount(one.account)
+    await until(() => api.accounts()[0]?.state === 'ready')
+    const ids = api.threads(me, { kind: 'role', role: 'inbox' }, 20).rows.map((row) => row.id)
+    const lists = api.listsToLeave(ids)
+    assert.equal(lists.length, 4)
+    api.markLeft(me, 'single@lists.example')
+    const result = await api.leaveLists(lists)
+    assert.deepEqual(result, { sent: 1, skipped: 1, manual: [lists[1]], failed: [lists[0]] })
+    assert.deepEqual(api.listsToLeave(ids), lists.slice(0, 2))
+    assert.equal((await api.leaveLists(result.failed)).sent, 1)
+    assert.deepEqual(api.listsToLeave(ids), [lists[1]])
+    assert.deepEqual(calls, Array(2).fill('https://lists.example/broken'))
+    assert.equal(one.smtp.received.length, 1)
+  } finally {
+    await one.stop()
+  }
+})
+
 test('mail that is already here is sorted by the new rules once', async () => {
   const one = await setup(
     {},

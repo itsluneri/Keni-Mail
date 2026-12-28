@@ -1,4 +1,4 @@
-import type { Sort } from '../shared/types.ts'
+import type { LeaveResult, ListTarget, Sort } from '../shared/types.ts'
 import { useEffect, useRef, useState } from 'react'
 import { UpdateTag } from './About.tsx'
 import { BoxTabs, BoxTitle } from './Boxes.tsx'
@@ -10,6 +10,8 @@ import { Glide, Roll, Unfold } from './motion.tsx'
 import { Search } from './Search.tsx'
 import {
   act,
+  fail,
+  toast,
   get,
   goAccount,
   openMove,
@@ -184,6 +186,90 @@ function SortButton() {
   )
 }
 
+function Unsubscribe() {
+  const button = useRef<HTMLButtonElement>(null)
+  const selected = useApp((s) => s.selected)
+  const [lists, setLists] = useState<ListTarget[]>([])
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setLists([]), [selected])
+
+  const preview = async () => {
+    if (lists.length) return setLists([])
+    try {
+      const found = await engine.listsToLeave([...selected])
+      if (selected !== get().selected) return
+      if (!found.length) return toast('No new mailing lists in this selection')
+      setLists(found)
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  const leave = async (targets: ListTarget[], previous?: LeaveResult) => {
+    setBusy(true)
+    toast('Unsubscribing…')
+    try {
+      const result = await engine.leaveLists(targets)
+      if (previous) {
+        result.sent += previous.sent
+        result.skipped += previous.skipped
+        result.manual.push(...previous.manual)
+      }
+      const { sent, manual, failed, skipped } = result
+      const summary = [
+        sent && `${sent} unsubscribe request${sent === 1 ? '' : 's'} sent`,
+        manual.length === 1
+          ? `${manual[0]!.address.length < 42 ? manual[0]!.address : '1 list'} needs a browser`
+          : manual.length && `${manual.length} lists need a browser`,
+        skipped && `${skipped} skipped`,
+        failed.length && `${failed.length} failed`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      toast(
+        summary,
+        failed.length
+          ? { label: 'Retry failed', run: () => void leave(failed, result) }
+          : undefined,
+        failed.length || manual.length ? 30_000 : 5000,
+      )
+    } catch (error) {
+      fail(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="text-button"
+        disabled={busy}
+        aria-expanded={!!lists.length}
+        onClick={() => void preview()}
+      >
+        {busy ? 'Unsubscribing…' : 'Unsubscribe'}
+      </button>
+      {lists.length > 0 && button.current && (
+        <Menu
+          anchor={button.current}
+          align="end"
+          onClose={() => setLists([])}
+          items={[
+            {
+              label: `Unsubscribe from ${lists.length} list${lists.length === 1 ? '' : 's'}`,
+              run: () => void leave(lists),
+            },
+            { label: 'Cancel', run: () => {} },
+          ]}
+        />
+      )}
+    </>
+  )
+}
+
 export function ListHeader() {
   const side = useApp((s) => s.settings?.layout === 'side')
   const searching = useApp((s) => s.searching)
@@ -206,6 +292,7 @@ export function ListHeader() {
           </span>
         </div>
         <div className="bar-right">
+          <Unsubscribe />
           <IconButton
             icon={unread ? 'check-circle' : 'mail-unread'}
             label={unread ? 'Mark as read  U' : 'Mark as unread  U'}

@@ -116,6 +116,13 @@ export type Subscription = {
   left: number
 }
 
+export type ListTarget = { accountId: number; address: string; messageId: number }
+export type LeaveResult = {
+  sent: number
+  manual: ListTarget[]
+  failed: ListTarget[]
+  skipped: number
+}
 export type Leaving = { how: 'done' | 'mail' | 'page'; url: string }
 
 export type ThreadPage = { rows: ThreadRow[]; total: number; more: boolean }
@@ -350,6 +357,8 @@ export type EngineApi = {
   snooze(threadIds: string[], until: number): void
   categorize(accountId: number, address: string, category: Category | null): void
   subscriptions(accountId: number): Subscription[]
+  listsToLeave(threadIds: string[]): ListTarget[]
+  leaveLists(lists: ListTarget[]): Promise<LeaveResult>
   leaveList(accountId: number, address: string, messageId?: number): Promise<Leaving>
   markLeft(accountId: number, address: string): void
   addFolder(accountId: number, name: string, color?: Color, icon?: string): Promise<number>

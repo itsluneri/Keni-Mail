@@ -1,9 +1,7 @@
 import { bridge, engine } from './engine.ts'
 import { fail, hideToast, toast } from './store.ts'
 
-const WEEK = 7 * 86_400_000
-
-export const hasLeft = (left: number, last: number) => left > 0 && last < left + WEEK
+export { hasLeft } from '../shared/leave.ts'
 
 export async function leaveSender(accountId: number, address: string, name: string, mail = 0) {
   try {
