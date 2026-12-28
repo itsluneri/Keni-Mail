@@ -2474,6 +2474,60 @@ button.setting:hover > span {
   opacity: 0;
 }
 
+.menu-line:has(> .submenu) {
+  display: flex;
+  align-items: center;
+  padding-right: 2px;
+}
+
+.menu-line > .menu-more.submenu {
+  position: relative;
+  inset: auto;
+  flex: none;
+  width: auto;
+  min-width: 38px;
+  padding-inline: 8px;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 1;
+}
+
+.menu-item[role='menuitemcheckbox'] {
+  height: auto;
+  min-height: 28px;
+  padding-block: 5px;
+}
+
+.menu-item[role='menuitemcheckbox'] > span:not(.avatar) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.popover:has(.menu-item[role='menuitemcheckbox']) {
+  width: min(380px, 100vw - 16px);
+}
+
+.menu:has([role='menuitemcheckbox']) {
+  max-height: min(460px, 100vh - 210px);
+}
+
+.menu-item > .tick {
+  display: grid;
+  flex: none;
+}
+
+.menu-item > .tick svg {
+  color: inherit;
+}
+
+.menu-item:disabled {
+  color: var(--faint);
+}
+
 .menu-item.danger,
 .menu-item.danger svg {
   color: var(--red);

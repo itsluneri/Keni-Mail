@@ -11,6 +11,7 @@ import type {
   Folder,
   Group,
   Label,
+  ListTarget,
   Message,
   ProviderId,
   Role,
@@ -34,6 +35,10 @@ import { answers, asked, kindOf, matches, nudge, wants, type Parcel } from '../s
 import { sortMail, type Structure } from './parse.ts'
 import { borrows, isBrand, verified, type Case, type Count, type Head } from './spam.ts'
 import { preview } from './text.ts'
+
+const BULK_LIST = `m.draft = 0 AND m.from_addr <> '' AND m.verdict <> 'spam'
+  AND COALESCE(f.role, '') NOT IN ('junk', 'sent', 'drafts', 'trash')
+  AND COALESCE(NULLIF(m.sorted, ''), m.category) <> 'notifications'`
 
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -879,17 +884,36 @@ export class Store {
     }))
   }
 
+  selectedLists(threadIds: string[]) {
+    return this.#all<ListTarget & { unsubscribe: string; date: number; left: number }>(
+      `SELECT m.account_id AS accountId, m.from_addr AS address, m.id AS messageId,
+        m.unsubscribe, m.date, COALESCE(s.left_at, 0) AS "left"
+       FROM messages m JOIN folders f ON f.id = m.folder_id
+       LEFT JOIN senders s ON s.account_id = m.account_id AND s.address = m.from_addr
+       WHERE m.thread_id IN (SELECT value FROM json_each(?))
+         AND m.mine = 0 AND m.unsubscribe <> '' AND ${BULK_LIST}
+       ORDER BY m.date DESC, m.id DESC`,
+      JSON.stringify(threadIds),
+    )
+  }
+
   listMail(accountId: number, address: string, id = 0) {
     return this.#get<{
       unsubscribe: string
       verdict: string
       notice: number
+      date: number
+      left: number
+      eligible: number
       srv_uid: number | null
       srv_folder_id: number | null
     }>(
-      `SELECT m.unsubscribe, m.verdict, m.srv_uid, m.srv_folder_id,
+      `SELECT m.unsubscribe, m.verdict, m.srv_uid, m.srv_folder_id, m.date,
+        COALESCE(s.left_at, 0) AS "left",
+        (${BULK_LIST}) AS eligible,
         COALESCE(NULLIF(m.sorted, ''), m.category) = 'notifications' AS notice
        FROM messages m JOIN folders f ON f.id = m.folder_id
+       LEFT JOIN senders s ON s.account_id = m.account_id AND s.address = m.from_addr
        WHERE m.account_id = ? AND m.from_addr = ? AND m.mine = 0 AND m.unsubscribe <> ''
          AND (? = 0 OR m.id = ?) AND COALESCE(f.role, '') <> 'junk'
        ORDER BY notice, m.date DESC LIMIT 1`,

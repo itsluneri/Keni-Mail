@@ -1,9 +1,8 @@
+import type { LeaveResult, ListTarget } from '../shared/types.ts'
 import { bridge, engine } from './engine.ts'
 import { fail, hideToast, toast } from './store.ts'
 
-const WEEK = 7 * 86_400_000
-
-export const hasLeft = (left: number, last: number) => left > 0 && last < left + WEEK
+export { hasLeft } from '../shared/leave.ts'
 
 export async function leaveSender(accountId: number, address: string, name: string, mail = 0) {
   try {
@@ -26,5 +25,37 @@ export async function leaveSender(accountId: number, address: string, name: stri
   } catch (error) {
     fail(error)
     return ''
+  }
+}
+
+export async function leaveSelected(targets: ListTarget[], previous?: LeaveResult) {
+  toast('Unsubscribing…')
+  try {
+    const result = await engine.leaveLists(targets)
+    if (previous) {
+      result.sent += previous.sent
+      result.skipped += previous.skipped
+      result.manual.push(...previous.manual)
+    }
+    const { sent, manual, failed, skipped } = result
+    const summary = [
+      sent && `${sent} unsubscribe request${sent === 1 ? '' : 's'} sent`,
+      manual.length === 1
+        ? `${manual[0]!.address.length < 42 ? manual[0]!.address : '1 list'} needs a browser`
+        : manual.length && `${manual.length} lists need a browser`,
+      skipped && `${skipped} skipped`,
+      failed.length && `${failed.length} failed`,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    toast(
+      summary,
+      failed.length
+        ? { label: 'Retry failed', run: () => void leaveSelected(failed, result) }
+        : undefined,
+      failed.length || manual.length ? 30_000 : 5000,
+    )
+  } catch (error) {
+    fail(error)
   }
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { tellAbout, tells } from '../src/shared/notify.ts'
 import { plainNotes } from '../src/shared/update.ts'
+import { nameLists } from '../src/web/listNames.ts'
 import { eras } from '../src/shared/eras.ts'
 import { claim } from '../src/shared/domain.ts'
 import { classify, readStructure } from '../src/engine/parse.ts'
@@ -115,6 +116,29 @@ test('mail from shops is sorted by what it says', () => {
     'notifications',
   )
   assert.equal(sort('ana@example.com', 'Your order of coffee'), 'important')
+})
+
+test('unsubscribe choices use sender addresses, adding the receiving account only for duplicates', () => {
+  const accounts = new Map([
+    [1, 'home@example.test'],
+    [2, 'work@example.test'],
+  ])
+  const lists = nameLists(
+    [
+      { address: 'a@example.test', accountId: 1, messageId: 1 },
+      { address: 'b@example.test', accountId: 1, messageId: 2 },
+      { address: 'b@example.test', accountId: 2, messageId: 3 },
+    ],
+    accounts,
+  )
+  assert.deepEqual(
+    lists.map((one) => one.label),
+    [
+      'a@example.test',
+      'b@example.test to home@example.test',
+      'b@example.test to work@example.test',
+    ],
+  )
 })
 
 test('ways to unsubscribe are read from the header', async () => {
