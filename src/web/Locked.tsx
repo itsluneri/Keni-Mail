@@ -27,7 +27,7 @@ export function Locked() {
         <p>
           {ended
             ? 'The key on this device was refunded or turned off. Your mail is still here.'
-            : 'You find it in the email you got after buying Mono Mail.'}
+            : 'You find it in the email you got after buying Keni Mail.'}
         </p>
         <form className="unlock" onSubmit={submit}>
           <input
@@ -37,7 +37,7 @@ export function Locked() {
             aria-label="License key"
             maxLength={220}
             value={key}
-            placeholder="MONO-…"
+            placeholder="KENI-…"
             onChange={(event) => {
               setKey(event.target.value)
               setError('')

@@ -9,7 +9,7 @@ import {
   type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { choices, FIRST_DAY, when } from './format.ts'
+import { day as dayName, choices, FIRST_DAY, when } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { Glide, Slides, Trail, useLeave } from './motion.tsx'
 import { tip } from './Tip.tsx'
@@ -53,7 +53,7 @@ export function Popover({
 }: {
   anchor: HTMLElement | { x: number; y: number }
   onClose(): void
-  align?: 'start' | 'end' | 'edge'
+  align?: 'start' | 'end'
   over?: boolean | undefined
   tray?: ReactNode
   stay?: boolean
@@ -79,19 +79,20 @@ export function Popover({
         : new DOMRect(anchor.x, anchor.y, 0, 0)
     // A page that is still sliding in hasn't got its full height yet.
     const slides = it.querySelector<HTMLElement>('.slides')
-    const page = slides?.firstElementChild
-    const late = slides && page instanceof HTMLElement ? page.offsetHeight - slides.offsetHeight : 0
+    const slide = slides?.firstElementChild
+    const late =
+      slides && slide instanceof HTMLElement ? slide.offsetHeight - slides.offsetHeight : 0
     const height = it.offsetHeight + late
-    const wider = slides && page instanceof HTMLElement ? page.offsetWidth - slides.offsetWidth : 0
+    const wider =
+      slides && slide instanceof HTMLElement ? slide.offsetWidth - slides.offsetWidth : 0
     const width = it.offsetWidth + wider
     const foot = anchor instanceof HTMLElement ? under(anchor) : at.bottom
-    const left =
-      align === 'edge' ? innerWidth : align === 'end' ? at.right - width + 6 : at.left - 6
+    const left = align === 'end' ? at.right - width + 6 : at.left - 6
     const up = foot + 6 + height > innerHeight - 8 && at.top - 6 - height > 8
     const below = innerHeight - foot - 14
     const cap = up ? at.top - 14 : anchor instanceof HTMLElement && below > 260 ? below : undefined
     setPlace({
-      left: Math.max(8, Math.min(left, innerWidth - width - (align === 'edge' ? 14 : 8))),
+      left: Math.max(8, Math.min(left, innerWidth - width - 8)),
       top: up
         ? undefined
         : cap
@@ -108,7 +109,7 @@ export function Popover({
       if (to.closest('.suggest')) return
       if (box.current?.contains(to)) return
       if (!over && to.closest('.popover[data-over]')) return
-      if (anchor instanceof HTMLElement && anchor.contains(to) && !strict(anchor)) return
+      if (mine(to)) return
       onClose()
       if (event.button || !to.closest('.rows, .message, .related')) return
       event.stopPropagation()
@@ -123,23 +124,69 @@ export function Popover({
     }
     const inFrame = () =>
       setTimeout(() => document.activeElement instanceof HTMLIFrameElement && onClose())
-    const strict = (it: HTMLElement) => stay && !it.matches('[data-toggles]')
+    // A tab goes somewhere when you click it. Any other button only closes what it opened.
+    const mine = (to: Node) =>
+      anchor instanceof HTMLElement &&
+      anchor.contains(to) &&
+      !anchor.matches('.account, .tab, .side-row')
+    const again = (event: globalThis.MouseEvent) => {
+      if (!mine(event.target as Node)) return
+      event.stopPropagation()
+      event.preventDefault()
+      onClose()
+    }
     const key = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') return walk(event)
       if (event.key !== 'Escape' || document.querySelector('.suggest:not([data-leaving])')) return
       if (!over && document.querySelector('.popover[data-over]:not([data-leaving])')) return
       event.stopPropagation()
       event.preventDefault()
       onClose()
     }
+    const walk = (event: KeyboardEvent) => {
+      const at = event.target as Element
+      if (at.closest?.('input, textarea, select, [contenteditable=true], .calendar')) return
+      if (!over && document.querySelector('.popover[data-over]:not([data-leaving])')) return
+      const list = [
+        ...(box.current?.querySelectorAll<HTMLElement>('.menu-item:not(:disabled)') ?? []),
+      ]
+      if (!list.length) return
+      event.stopPropagation()
+      event.preventDefault()
+      const now = list.indexOf(document.activeElement as HTMLElement)
+      const by = event.key === 'ArrowDown' ? 1 : -1
+      list[now < 0 && by < 0 ? list.length - 1 : (now + by + list.length) % list.length]?.focus()
+    }
     addEventListener('pointerdown', down, true)
+    addEventListener('click', again, true)
     addEventListener('keydown', key, true)
     addEventListener('blur', stay ? inFrame : onClose)
     return () => {
       removeEventListener('pointerdown', down, true)
+      removeEventListener('click', again, true)
       removeEventListener('keydown', key, true)
       removeEventListener('blur', stay ? inFrame : onClose)
     }
   }, [anchor, onClose, stay, over])
+
+  // Goes back to where you were typing, unless something else took over.
+  useEffect(() => {
+    const before = document.activeElement
+    const spot = getSelection()
+    const range =
+      spot?.rangeCount && before instanceof HTMLElement && before.isContentEditable
+        ? spot.getRangeAt(0).cloneRange()
+        : null
+    return () => {
+      const now = document.activeElement
+      if (now && now !== document.body && !now.closest('.popover')) return
+      if (!(before instanceof HTMLElement) || !before.isConnected) return
+      before.focus({ preventScroll: true })
+      if (!range) return
+      spot?.removeAllRanges()
+      spot?.addRange(range)
+    }
+  }, [])
 
   return createPortal(
     <div
@@ -281,7 +328,7 @@ export function MenuPart({ items, onClose }: { items: MenuItem[]; onClose(): voi
           item.edit({ x: event.clientX, y: event.clientY })
         }
         return (
-          <div key={item.label} className="menu-line" onContextMenu={more}>
+          <div key={`${item.label} ${item.hint}`} className="menu-line" onContextMenu={more}>
             <button
               type="button"
               role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
@@ -389,6 +436,11 @@ function Calendar({ value, onChange }: { value: Date; onChange(day: Date): void 
   const blank = (shown.getDay() - (FIRST_DAY % 7) + 7) % 7
   const days = new Date(year, month + 1, 0).getDate()
   const turn = (by: number) => setShown(new Date(year, month + by, 1))
+  const grid = useRef<HTMLDivElement>(null)
+  const chosen = value.toDateString()
+  useEffect(() => {
+    grid.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true })
+  }, [chosen])
   const choose = (day: Date) => {
     if (day < today) return
     setShown(new Date(day.getFullYear(), day.getMonth(), 1))
@@ -409,6 +461,7 @@ function Calendar({ value, onChange }: { value: Date; onChange(day: Date): void 
         <IconButton icon="arrow-right" label="Next month" onClick={() => turn(1)} />
       </header>
       <div
+        ref={grid}
         className="days"
         onKeyDown={(event) => {
           const by = STEPS[event.key]
@@ -428,7 +481,6 @@ function Calendar({ value, onChange }: { value: Date; onChange(day: Date): void 
               key={`${month}-${n}`}
               type="button"
               tabIndex={on ? 0 : -1}
-              ref={on ? (it) => it?.focus({ preventScroll: true }) : null}
               style={n ? undefined : { gridColumnStart: blank + 1 }}
               aria-pressed={on}
               data-today={day.getTime() === today.getTime() || undefined}
@@ -555,6 +607,122 @@ export function Switch({
     >
       <i />
     </button>
+  )
+}
+
+/** A day in a menu. `none` is what it says without one, and then there can be none. */
+export function DayPick({
+  value,
+  none = '',
+  label,
+  onChange,
+}: {
+  value: number
+  none?: string
+  label: string
+  onChange(day: number): void
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const said = value ? dayName(value) : none
+  const pick = (at: number) => {
+    setOpen(false)
+    onChange(at)
+  }
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="pick"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`${label}: ${said}`}
+        onClick={() => setOpen(!open)}
+      >
+        <span>{said}</span>
+        <Icon name="chevron-down" size={14} />
+      </button>
+      {open && button.current && (
+        <Popover
+          anchor={button.current}
+          align="end"
+          over
+          onClose={() => setOpen(false)}
+          tray={
+            none &&
+            value > 0 && (
+              <div className="menu">
+                <Trail />
+                <button type="button" className="menu-item" onClick={() => pick(0)}>
+                  <span>{none}</span>
+                </button>
+              </div>
+            )
+          }
+        >
+          <Calendar value={new Date(value || Date.now())} onChange={(at) => pick(at.getTime())} />
+        </Popover>
+      )}
+    </>
+  )
+}
+
+export type Choose<T> = {
+  value: T
+  label: string
+  hint?: string
+  icon?: IconName
+  color?: string
+}
+
+/** One of many, in a menu. */
+export function Pick<T extends string | number>({
+  value,
+  options,
+  label,
+  onChange,
+}: {
+  value: T
+  options: Choose<T>[]
+  label: string
+  onChange(value: T): void
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const now = options.find((one) => one.value === value)
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="pick"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`${label}: ${now?.label ?? 'Gone'}`}
+        onClick={() => setOpen(!open)}
+      >
+        {now?.icon && <Icon name={now.icon} size={14} data-color={now.color || undefined} />}
+        <span>{now?.label ?? 'Gone, pick another'}</span>
+        <Icon name="chevron-down" size={14} />
+      </button>
+      {open && button.current && (
+        <Menu
+          anchor={button.current}
+          align="end"
+          over
+          onClose={() => setOpen(false)}
+          items={options.map((one) => ({
+            label: one.label,
+            ...(one.hint ? { hint: one.hint } : {}),
+            ...(one.icon ? { icon: one.icon } : {}),
+            ...(one.color ? { color: one.color } : {}),
+            current: one.value === value,
+            run: () => onChange(one.value),
+          }))}
+        />
+      )}
+    </>
   )
 }
 

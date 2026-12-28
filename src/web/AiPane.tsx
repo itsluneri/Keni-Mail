@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import type { Ability, AiInfo, Allow } from '../shared/types.ts'
-import { MODELS } from '../shared/models.ts'
 import { LocalSetup, ModelList, useLocal } from './Assist.tsx'
+import { goesTo, KeyLine, titleOf, WHO } from './Cloud.tsx'
 import { bridge, engine, onEngine } from './engine.ts'
 import { Icon } from './icons.tsx'
-import { Fold, Unfold } from './motion.tsx'
+import { Fold, Grow, Unfold } from './motion.tsx'
 import { Head, Line } from './Panel.tsx'
 import { copy, fail, saveSettings, set, toast, useApp } from './store.ts'
 import { Choice, Switch } from './ui.tsx'
 
-const MAY: [Ability, string][] = [
+export const MAY: [Ability, string][] = [
   ['read', 'Read and search'],
   ['sort', 'Sort and snooze'],
   ['write', 'Write drafts'],
@@ -18,7 +18,7 @@ const MAY: [Ability, string][] = [
   ['files', 'Save and attach files'],
   ['setup', 'Change settings'],
 ]
-const LEVELS: [Allow, string][] = [
+export const LEVELS: [Allow, string][] = [
   ['off', 'Off'],
   ['ask', 'Ask'],
   ['on', 'Allow'],
@@ -51,11 +51,12 @@ export function AiPane() {
   const settings = useApp((s) => s.settings)
   const accounts = useApp((s) => s.accounts)
   const [info] = useInfo()
-  const local = useLocal()
+  const found = useLocal()
   if (!settings) return null
-  const { ai, aiHidden, aiAhead, aiSide } = settings
+  const { ai, aiFrom, aiHidden, aiAhead, aiAheadCloud, aiSide } = settings
+  const local = found?.from === aiFrom ? found : null
+  const here = aiFrom === 'local'
   const seen = accounts.filter((one) => !aiHidden.includes(one.id)).length
-  const model = MODELS.find((one) => one.name === local?.model)?.title ?? local?.model
   return (
     <>
       <Head title="AI" back="main" />
@@ -65,28 +66,48 @@ export function AiPane() {
         </Line>
       </div>
       <Fold open={ai}>
-        <Unfold open={!!local && local.state !== 'ready'}>
-          <div className="panel-part">
-            <LocalSetup />
-          </div>
-        </Unfold>
-        <div className="panel-part">
+        <div className="panel-part" data-stands-for="Model">
+          <Line label="Who answers" note={goesTo(aiFrom)}>
+            <Choice
+              label="Who answers"
+              value={aiFrom}
+              options={WHO}
+              onChange={(from) => void saveSettings({ aiFrom: from })}
+            />
+          </Line>
+          <Unfold open={!!local && local.state !== 'ready'}>
+            <Grow>
+              <LocalSetup />
+            </Grow>
+          </Unfold>
           <Unfold open={local?.state === 'ready'}>
             <button
               type="button"
               className="setting link-row"
               onClick={() => set({ panel: 'ai-models' })}
             >
-              <span>Model on this computer</span>
-              <small>{model}</small>
+              <span>Model</span>
+              <small>{local ? titleOf(local) : ''}</small>
               <Icon name="chevron-right" size={14} />
             </button>
           </Unfold>
-          <Line label="Look at new mail" note="For priorities, labels and reminders">
+          <Unfold open={!here && local?.state === 'ready'}>
+            {!here && <KeyLine cloud={aiFrom} />}
+          </Unfold>
+        </div>
+        <div className="panel-part">
+          <Line
+            label="Look at new mail"
+            note={
+              here
+                ? 'For priorities, labels and reminders'
+                : 'For priorities and labels. Sends every new mail there'
+            }
+          >
             <Switch
               label="Look at new mail"
-              on={aiAhead}
-              onChange={(on) => void saveSettings({ aiAhead: on })}
+              on={here ? aiAhead : aiAheadCloud}
+              onChange={(on) => void saveSettings(here ? { aiAhead: on } : { aiAheadCloud: on })}
             />
           </Line>
           <Line label="Show the sidebar">
@@ -97,7 +118,7 @@ export function AiPane() {
             />
           </Line>
         </div>
-        <div className="panel-part joined">
+        <div className="panel-part">
           <button
             type="button"
             className="setting link-row"
@@ -133,23 +154,27 @@ export function AiPane() {
   )
 }
 
-export function AiMay() {
+export function MayRows() {
   const aiMay = useApp((s) => s.settings?.aiMay)
   if (!aiMay) return null
+  return MAY.map(([key, label]) => (
+    <Line key={key} label={label}>
+      <Choice
+        label={label}
+        value={aiMay[key]}
+        options={LEVELS}
+        onChange={(level) => void saveSettings({ aiMay: { ...aiMay, [key]: level } })}
+      />
+    </Line>
+  ))
+}
+
+export function AiMay() {
   return (
     <>
       <Head title="What it may do" back="ai" />
       <div className="panel-part">
-        {MAY.map(([key, label]) => (
-          <Line key={key} label={label}>
-            <Choice
-              label={label}
-              value={aiMay[key]}
-              options={LEVELS}
-              onChange={(level) => void saveSettings({ aiMay: { ...aiMay, [key]: level } })}
-            />
-          </Line>
-        ))}
+        <MayRows />
       </div>
       <div className="panel-foot">
         <p className="help">The sidebar never sends or deletes mail. Other AI apps can ask to.</p>
@@ -159,6 +184,7 @@ export function AiMay() {
 }
 
 export function AiModels() {
+  const here = useApp((s) => s.settings?.aiFrom === 'local')
   return (
     <>
       <Head title="Model" back="ai" />
@@ -166,7 +192,11 @@ export function AiModels() {
         <ModelList />
       </div>
       <div className="panel-foot">
-        <p className="help">Bigger ones answer better but need more memory.</p>
+        <p className="help">
+          {here
+            ? 'Bigger ones answer better but need more memory.'
+            : 'Better ones cost more for each question.'}
+        </p>
       </div>
     </>
   )
@@ -196,6 +226,103 @@ export function AiAccounts() {
   )
 }
 
+/** One AI app that signed in: which accounts it sees, and a way out. */
+export function AiAppPane({ app }: { app: string }) {
+  const accounts = useApp((s) => s.accounts)
+  const never = useApp((s) => s.settings?.aiHidden) ?? []
+  const apps = useApp((s) => s.settings?.aiApps)
+  const mine = apps?.[app]
+  if (!apps || !mine) return <Head title={app} back="ai-apps" />
+  const { ok, hidden } = mine
+  return (
+    <>
+      <Head title={app} back="ai-apps" />
+      {ok ? (
+        <div className="panel-part">
+          {accounts.map(({ id, email }) => (
+            <Line key={id} label={email}>
+              {never.includes(id) ? (
+                <small>Off for all AI</small>
+              ) : (
+                <Switch
+                  label={email}
+                  on={!hidden.includes(id)}
+                  onChange={(on) => {
+                    const rest = hidden.filter((one) => one !== id)
+                    void saveSettings({
+                      aiApps: { ...apps, [app]: { ok, hidden: on ? rest : [...rest, id] } },
+                    })
+                  }}
+                />
+              )}
+            </Line>
+          ))}
+        </div>
+      ) : (
+        <div className="panel-part padded">
+          <p className="help">You said no to this app, so it can’t see any mail.</p>
+        </div>
+      )}
+      <div className="panel-foot">
+        <button
+          type="button"
+          className={ok ? 'text-button danger' : 'text-button strong'}
+          onClick={() => {
+            set({ panel: 'ai-apps' })
+            void engine.signOut(app).catch(fail)
+          }}
+        >
+          {ok ? 'Sign out' : 'Let it ask again'}
+        </button>
+      </div>
+    </>
+  )
+}
+
+function SignedIn({ now }: { now: string[] }) {
+  const apps = useApp((s) => s.settings?.aiApps) ?? {}
+  const count = useApp((s) => s.accounts.length)
+  const never = useApp((s) => s.settings?.aiHidden) ?? []
+  const names = [...new Set([...Object.keys(apps), ...now])]
+  return (
+    <Unfold open={names.length > 0}>
+      <div className="panel-part">
+        {names.map((name) => {
+          const one = apps[name]
+          const sees = count - new Set([...never, ...(one?.hidden ?? [])]).size
+          return one ? (
+            <button
+              key={name}
+              type="button"
+              className="setting link-row"
+              onClick={() => set({ panel: `ai-app:${name}` })}
+            >
+              <span>{name}</span>
+              <small>
+                {!one.ok ? 'Not allowed' : sees === count ? 'Signed in' : `${sees} of ${count}`}
+              </small>
+              <Icon name="chevron-right" size={14} />
+            </button>
+          ) : (
+            <Line key={name} label={name}>
+              <button
+                type="button"
+                className="text-button strong"
+                onClick={() => {
+                  set({ panel: null })
+                  void engine.askSignIn(name).catch(fail)
+                }}
+              >
+                Sign in
+              </button>
+            </Line>
+          )
+        })}
+      </div>
+    </Unfold>
+  )
+}
+
 const WINDOWS = bridge.platform === 'win32'
 const quoted = (text: string) => (WINDOWS ? `"${text}"` : `'${text.replaceAll("'", `'\\''`)}'`)
 
@@ -209,12 +336,13 @@ export function AiApps() {
       .then(() => engine.ai())
       .then((next) => {
         setInfo(next)
-        toast(on ? 'Added. Quit that app and open it again.' : 'Removed')
+        toast(on ? 'Added. Quit Claude and open it again, then sign it in here.' : 'Removed')
       })
       .catch(fail)
   return (
     <>
       <Head title="Connect other AI apps" back="ai" />
+      <SignedIn now={apps} />
       <div className="panel-part">
         <Line
           label="Claude"
@@ -237,7 +365,7 @@ export function AiApps() {
             onClick={() =>
               void copy(
                 [
-                  `claude mcp add --scope user mono-mail ${WINDOWS ? '"--"' : '--'}`,
+                  `claude mcp add --scope user keni-mail ${WINDOWS ? '"--"' : '--'}`,
                   ...[command, ...args].map((one) => (/^[\w.-]+$/.test(one) ? one : quoted(one))),
                 ].join(' '),
                 'Command copied',
@@ -253,7 +381,7 @@ export function AiApps() {
             className="text-button strong"
             onClick={() =>
               void copy(
-                JSON.stringify({ mcpServers: { 'mono-mail': { command, args } } }, null, 2),
+                JSON.stringify({ mcpServers: { 'keni-mail': { command, args } } }, null, 2),
                 'Setup copied',
               )
             }
@@ -265,8 +393,7 @@ export function AiApps() {
       <div className="panel-foot">
         <p className="help">
           {problem ||
-            (apps.length ? `Connected now: ${apps.join(', ')}. ` : '') +
-              'Mail that these apps read goes to the company behind them.'}
+            'The first time an app connects, Keni Mail asks you to sign it in. No browser needed.'}
         </p>
       </div>
     </>

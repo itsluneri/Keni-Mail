@@ -12,10 +12,11 @@ import {
 import { replyNote } from '../shared/notes.ts'
 import type { Attachment, Message, Thread, ThreadRow } from '../shared/types.ts'
 import { splitQuote } from '../shared/quote.ts'
-import { endOf, opens, runs } from '../shared/files.ts'
+import { isCalendar } from '../shared/invite.ts'
+import { endOf, lookOf, opens, runs } from '../shared/files.ts'
 import { Avatar } from './Avatar.tsx'
 import { Beside } from './Beside.tsx'
-import { placeItems, put } from './groups.ts'
+import { briefly } from './groups.ts'
 import { WhoMenu } from './Who.tsx'
 import { forward, reply } from './compose.ts'
 import { hasLeft, leaveSender } from './leave.ts'
@@ -23,23 +24,29 @@ import { FolderTag } from './Folders.tsx'
 import { FollowCard, Waiting } from './Follow.tsx'
 import { suggest, useReady } from './Assist.tsx'
 import { LabelTag } from './Labels.tsx'
-import { bridge, engine } from './engine.ts'
+import { alone, bridge, engine } from './engine.ts'
 import { Frame, follow, point, useDark } from './Frame.tsx'
-import { TITLES, day, long, nameOf, short, size, time, when } from './format.ts'
+import { day, long, nameOf, short, size, time, when } from './format.ts'
 import { prepare } from './html.ts'
 import { Icon } from './icons.tsx'
 import { GLIDE, Grow, Roll, Shift, still, Unfold, useShift, useTurned } from './motion.tsx'
+import { InviteView, useInvite } from './Invite.tsx'
+import { typing } from './menu.ts'
+import { preview, saveFile } from './Preview.tsx'
+import { printMail, unveiled } from './print.ts'
 import {
-  CATEGORIES,
   act,
   copy,
+  erase,
   fail,
   finish,
   goList,
   goView,
   markUnread,
+  mute,
   openLabel,
   openMove,
+  openOwn,
   openSearch,
   openThread,
   snooze,
@@ -90,6 +97,10 @@ function Body({
   const [allowed, setAllowed] = useState(false)
   const [inline, setInline] = useState(NOTHING)
   const embeds = /cid:/i.test(message.html)
+  const show = () => {
+    unveiled.add(message.id)
+    setAllowed(true)
+  }
 
   useEffect(() => {
     if (!embeds) return
@@ -112,7 +123,7 @@ function Body({
         <div className="images-off">
           <Icon name="image" size={16} />
           <span>Pictures are off</span>
-          <button type="button" className="text-button strong" onClick={() => setAllowed(true)}>
+          <button type="button" className="text-button strong" onClick={show}>
             Show
           </button>
           {!wary && (
@@ -120,7 +131,7 @@ function Body({
               type="button"
               className="text-button"
               onClick={() => {
-                setAllowed(true)
+                show()
                 void engine.trustImages(accountId, message.from.address)
               }}
             >
@@ -254,7 +265,7 @@ function Related({ thread }: { thread: Thread }) {
       live = false
     }
   }, [address, thread.accountId, thread.id])
-  if (!rows.length || !who) return null
+  if (!rows.length || !who || alone) return null
   return (
     <section className="related">
       <h2>
@@ -289,7 +300,7 @@ function Related({ thread }: { thread: Thread }) {
   )
 }
 
-function File({ file, wary }: { file: Attachment; wary: boolean }) {
+function File({ file, files, wary }: { file: Attachment; files: Attachment[]; wary: boolean }) {
   const [busy, setBusy] = useState(false)
   const run = async (job: () => Promise<unknown>) => {
     setBusy(true)
@@ -301,19 +312,16 @@ function File({ file, wary }: { file: Attachment; wary: boolean }) {
       setBusy(false)
     }
   }
-  const save = () =>
-    run(async () => {
-      const path = await engine.saveAttachment(file.id, await bridge.downloads())
-      toast('Saved to Downloads', { label: 'Show', run: () => bridge.reveal(path) })
-    })
-  const open = () => run(() => engine.openAttachment(file.id))
+  const save = () => run(() => saveFile(file))
+  const look = lookOf(file.name)
+  const open = () => (look ? preview(files, file) : void run(() => engine.openAttachment(file.id)))
   const start = () => {
     const end = endOf(file.name)
-    if (!opens(file.name))
+    if (!look && !opens(file.name))
       toast(
         runs(file.name)
-          ? `.${end} files can run on your computer, so Mono Mail doesn’t open them`
-          : `Mono Mail doesn’t open ${end ? `.${end} files` : 'files like this'} itself`,
+          ? `.${end} files can run on your computer, so Keni Mail doesn’t open them`
+          : `Keni Mail doesn’t open ${end ? `.${end} files` : 'files like this'} itself`,
         {
           label: 'Save anyway',
           run: () => {
@@ -327,10 +335,10 @@ function File({ file, wary }: { file: Attachment; wary: boolean }) {
         label: 'Open anyway',
         run: () => {
           hideToast()
-          void open()
+          open()
         },
       })
-    else void open()
+    else open()
   }
   const end = endOf(file.name)
   const image = file.type.startsWith('image/')
@@ -394,7 +402,8 @@ const Card = memo(function Card({
   onToggle(id: number): void
   onMenu(event: MouseEvent, message: Message): void
 }) {
-  const files = message.attachments.filter((one) => !one.inline)
+  const invite = useInvite(message)
+  const files = message.attachments.filter((one) => !one.inline && !(invite && isCalendar(one)))
   const wary = !message.mine && (thread.role === 'junk' || message.verdict !== 'ok')
   const name = message.mine ? 'Me' : nameOf(message.from)
   const [who, setWho] = useState<HTMLElement | null>(null)
@@ -406,7 +415,7 @@ const Card = memo(function Card({
   useLayoutEffect(() => {
     const card = box.current?.firstElementChild
     if (!card || !was.current || still()) return
-    card.animate([{ height: `${was.current}px` }, { height: open ? 'auto' : '36px' }], {
+    card.animate([{ height: `${was.current}px` }, { height: open ? 'auto' : '44px' }], {
       duration: 320,
       easing: GLIDE,
     })
@@ -436,7 +445,7 @@ const Card = memo(function Card({
         className={message.mine ? 'message shut mine' : 'message shut'}
         onClick={toggle}
       >
-        <Avatar site={message.logo} />
+        {!wary && <Avatar site={message.logo} size={20} />}
         <span className="shut-name">{name}</span>
         <span className="shut-text">{message.snippet}</span>
         <time>{today ? time(message.date) : day(message.date)}</time>
@@ -455,30 +464,36 @@ const Card = memo(function Card({
           if (!last) toggle()
         }}
       >
-        <button
-          type="button"
-          className="by"
-          disabled={message.mine}
-          aria-expanded={!!who}
-          onClick={(event) => {
-            event.stopPropagation()
-            setWho(who ? null : event.currentTarget)
-          }}
-        >
-          <Avatar site={message.logo} size={24} />
-          <strong>{name}</strong>
-          {name !== message.from.address && <span className="address">{message.from.address}</span>}
-        </button>
-        {who && (
-          <WhoMenu
-            who={message.from}
-            site={message.logo}
-            anchor={who}
-            onClose={() => setWho(null)}
-          />
-        )}
-        <span className="to" data-tip={to.map((one) => one.address).join(', ')}>
-          {to.length ? `to ${to.map((one) => one.address).join(', ')}` : ''}
+        {!wary && <Avatar site={message.logo} size={32} />}
+        <span className="names">
+          <button
+            type="button"
+            className="by"
+            disabled={message.mine}
+            aria-expanded={!!who}
+            onClick={(event) => {
+              event.stopPropagation()
+              setWho(who ? null : event.currentTarget)
+            }}
+          >
+            <strong>{name}</strong>
+            {name !== message.from.address && (
+              <span className="address">{message.from.address}</span>
+            )}
+          </button>
+          {who && (
+            <WhoMenu
+              who={message.from}
+              site={message.logo}
+              anchor={who}
+              accountId={thread.accountId}
+              category={thread.category}
+              onClose={() => setWho(null)}
+            />
+          )}
+          <span className="to" data-tip={to.map((one) => one.address).join(', ')}>
+            {to.length ? `to ${to.map((one) => one.address).join(', ')}` : ''}
+          </span>
         </span>
         {list && <Leave message={message} accountId={thread.accountId} />}
         <time>{long(message.date)}</time>
@@ -493,11 +508,12 @@ const Card = memo(function Card({
         </span>
       </header>
       {!message.mine && <Warning thread={thread} message={message} />}
+      {invite && <InviteView invite={invite} message={message} wary={wary} />}
       <Body message={message} accountId={thread.accountId} original={original} wary={wary} />
       {files.length > 0 && (
         <div className="files">
           {files.map((file) => (
-            <File key={file.id} file={file} wary={wary} />
+            <File key={file.id} file={file} files={files} wary={wary} />
           ))}
         </div>
       )}
@@ -518,6 +534,7 @@ export function ThreadView() {
     at: HTMLElement | { x: number; y: number }
     message: Message
   } | null>(null)
+  const [sender, setSender] = useState<typeof menu>(null)
   const [original, setOriginal] = useState<ReadonlySet<number>>(new Set())
   const dark = useDark()
   const clock = useRef<HTMLSpanElement>(null)
@@ -541,7 +558,9 @@ export function ThreadView() {
   useEffect(() => {
     setOpened({})
     const it = scroller.current
-    if (it) it.scrollTop = 0
+    if (!it) return
+    it.scrollTop = 0
+    if (!typing(document.activeElement)) it.focus({ preventScroll: true })
   }, [id])
 
   if (!thread) return null
@@ -584,16 +603,48 @@ export function ThreadView() {
           },
         ]
       : []),
+    'line',
+    ...(alone
+      ? []
+      : [
+          {
+            label: 'Open in its own window',
+            icon: 'window' as const,
+            hint: '⇧O',
+            run: () => openOwn(thread.id),
+          },
+        ]),
+    ...(messages.length > 1
+      ? [
+          {
+            label: 'Print this mail',
+            icon: 'printer' as const,
+            run: () => void printMail('print', thread, one),
+          },
+        ]
+      : []),
+    {
+      label: messages.length > 1 ? 'Print everything' : 'Print',
+      icon: 'printer',
+      hint: bridge.platform === 'darwin' ? '⌘P' : 'Ctrl P',
+      run: () => void printMail('print', thread),
+    },
+    { label: 'Save as PDF', icon: 'file-text', run: () => void printMail('pdf', thread) },
     ...(one.mine || gone
       ? []
       : [
           'line' as const,
-          ...CATEGORIES.filter((category) => category !== thread.category).map((category) => ({
-            label: `Always put in ${TITLES[category]}`,
-            icon: 'inbox' as const,
-            run: () => put(one.from, category),
-          })),
-          ...placeItems(one.from),
+          {
+            label: `Mail from ${briefly(one.from)}…`,
+            icon: 'filter' as const,
+            run: () => menu && setSender({ at: menu.at, message: one }),
+          },
+          {
+            label: thread.muted ? 'Stop muting' : 'Mute',
+            icon: 'bell-off' as const,
+            hint: 'M',
+            run: () => void mute([thread.id]),
+          },
           {
             label: 'Spam',
             icon: 'octagon' as const,
@@ -605,10 +656,10 @@ export function ThreadView() {
   ]
   return (
     <section className="pane reading" data-docked={docked || undefined}>
-      <Beside onDock={setDocked} />
+      {!alone && <Beside onDock={setDocked} />}
       <div className="mail-bar">
         <div>
-          <div className="bar-left">
+          <div className="bar-left" hidden={!!alone}>
             <IconButton icon="arrow-left" label="Back  Esc" onClick={goList} />
             <IconButton
               icon="arrow-up"
@@ -683,7 +734,7 @@ export function ThreadView() {
             <IconButton
               icon="trash"
               label={gone ? 'Delete for good' : 'Trash  #'}
-              onClick={() => void act(gone ? 'delete' : 'trash', [thread.id])}
+              onClick={() => (gone ? erase([thread.id]) : void act('trash', [thread.id]))}
             />
           </Shift>
         </div>
@@ -700,11 +751,21 @@ export function ThreadView() {
             : {})}
         />
       )}
-      <div className="page" ref={scroller}>
+      <div className="page" ref={scroller} tabIndex={-1}>
         <div key={thread.id} className="column thread" data-up={place.current.up || undefined}>
           <h1 ref={heading}>
             {thread.subject}
             {thread.label > 0 && <LabelTag id={thread.label} link />}
+            {thread.muted && (
+              <button
+                type="button"
+                className="folder-tag label-tag"
+                data-tip="New answers skip the inbox. Click to stop that"
+                onClick={() => void mute([thread.id])}
+              >
+                <span>Muted</span>
+              </button>
+            )}
             {thread.folder > 0 && !gone && <FolderTag id={thread.folder} open />}
           </h1>
           {messages.map((message, order) => (
@@ -770,6 +831,17 @@ export function ThreadView() {
           {...(menu.at instanceof HTMLElement ? { align: 'end' as const } : {})}
           onClose={() => setMenu(null)}
           items={menuFor(menu.message)}
+        />
+      )}
+      {sender && (
+        <WhoMenu
+          who={sender.message.from}
+          site={sender.message.logo}
+          anchor={sender.at}
+          {...(sender.at instanceof HTMLElement ? { align: 'end' as const } : {})}
+          accountId={thread.accountId}
+          category={thread.category}
+          onClose={() => setSender(null)}
         />
       )}
     </section>

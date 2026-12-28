@@ -41,10 +41,10 @@ function Line({ row, index, current }: { row: ThreadRow; index: number; current:
       aria-current={current || undefined}
       onClick={() => openRow(index)}
     >
-      <i className="dot" />
       <span className="name">{row.sender}</span>
       <time>{short(row.date)}</time>
       <span className="subject">{row.subject}</span>
+      <i className="dot" />
     </button>
   )
 }
@@ -107,6 +107,7 @@ export function Beside({ onDock }: { onDock(on: boolean): void }) {
       {!docked && (
         <div
           className="beside-edge"
+          data-open={open || undefined}
           aria-hidden
           onPointerEnter={() => later(true)}
           onPointerLeave={() => later(false)}

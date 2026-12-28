@@ -40,7 +40,9 @@ export function LabelMenu({ moving }: { moving: Moving }) {
   const now =
     route.name === 'thread'
       ? (thread?.label ?? 0)
-      : (page.rows.find((row) => row.id === ids[0])?.label ?? 0)
+      : ids
+          .map((id) => page.rows.find((row) => row.id === id)?.label ?? 0)
+          .reduce((all, one) => (all === one ? all : 0))
   return (
     <Popover anchor={anchor} align={align ?? 'start'} onClose={close}>
       <Finder
@@ -156,7 +158,7 @@ export function LabelsPane() {
       </div>
       <div className="panel-foot">
         <p className="help">
-          New mail gets its label by itself. Change one with <kbd>L</kbd> and Mono Mail remembers it
+          New mail gets its label by itself. Change one with <kbd>L</kbd> and Keni Mail remembers it
           for that sender.
         </p>
       </div>

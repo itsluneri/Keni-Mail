@@ -1,3 +1,7 @@
+import type { Away } from './away.ts'
+import type { Answer, Invite } from './invite.ts'
+import type { Rule } from './rules.ts'
+
 export type ProviderId =
   | 'gmail'
   | 'outlook'
@@ -73,6 +77,10 @@ export type Account = {
   unread: number
   folders: Folder[]
   groups: Group[]
+  blocked: Address[]
+  /** Other addresses this account may send from. */
+  aliases: Address[]
+  away: Away
   fresh: boolean
 }
 
@@ -122,6 +130,14 @@ export type Task = {
   why: string
 }
 
+/** What is on your plate, for the sidebar. `done` is what you finished in the last week. */
+export type Shelves = {
+  needs: ThreadRow[]
+  waits: ThreadRow[]
+  snoozed: ThreadRow[]
+  done: ThreadRow[]
+}
+
 export type Label = {
   id: number
   /** Set for the ones that come with the app. */
@@ -150,7 +166,8 @@ export type LeaveResult = {
   failed: ListTarget[]
   skipped: number
 }
-export type Leaving = { how: 'done' | 'mail' | 'page'; url: string }
+/** `write` is a mail for you to look at and send. */
+export type Leaving = { how: 'done' | 'mail' | 'page' | 'write'; url: string }
 
 export type ThreadPage = { rows: ThreadRow[]; total: number; more: boolean }
 
@@ -202,6 +219,7 @@ export type Thread = {
   snoozed: number
   category: Category
   label: number
+  muted: boolean
   task: Task | null
   /** A ready reminder, when nobody answered. */
   nudge: string
@@ -216,11 +234,18 @@ export type Original = {
   logo: string
   snippet: string
   images: boolean
+  /** Spam or a scam: no pictures, and links ask first. */
+  wary?: boolean
 }
+
+/** `{name}` in it becomes the first name of who you write to. */
+export type Template = { id: number; name: string; subject: string; html: string }
 
 export type Draft = {
   id: string
   accountId: number
+  /** One of the other addresses of the account. */
+  from?: Address | undefined
   to: Address[]
   cc: Address[]
   bcc: Address[]
@@ -273,6 +298,15 @@ export type Ask = {
   draftId: string
 }
 
+/** An invitation as it is shown in a mail. `fileId` is the calendar file it came from. */
+export type InviteCard = Invite & { answer: Answer | ''; fileId: number }
+
+/** An AI app that waits on the sign-in page. */
+export type SignIn = { id: number; app: string }
+
+/** What the user said about an AI app. `hidden` are accounts only this app can’t see. */
+export type AiApp = { ok: boolean; hidden: number[] }
+
 export type AiInfo = {
   apps: string[]
   command: string
@@ -281,9 +315,15 @@ export type AiInfo = {
   problem: string
 }
 
-/** The AI on this computer. */
+/** A company whose AI answers, with a key of the user’s own. */
+export type Cloud = 'claude' | 'openai'
+
+/** The AI that answers inside the app. Everything about downloads is for the one on this computer. */
 export type LocalInfo = {
-  state: 'off' | 'looking' | 'missing' | 'empty' | 'loading' | 'ready'
+  state: 'off' | 'looking' | 'missing' | 'empty' | 'loading' | 'keyless' | 'ready'
+  from: 'local' | Cloud
+  /** The companies there is a key for. The keys themselves never leave the engine. */
+  keys: Cloud[]
   model: string
   models: { name: string; size: number }[]
   part: number
@@ -313,6 +353,8 @@ export type Settings = {
   spam: 'move' | 'warn' | 'off'
   logos: boolean
   layout: 'top' | 'side'
+  /** Shows what needs you on the left, in both layouts. */
+  needsSide: boolean
   foldersOpen: boolean
   beside: 'hover' | 'open'
   account: number
@@ -337,8 +379,13 @@ export type Settings = {
   ai: boolean
   aiMay: Record<Ability, Allow>
   aiHidden: number[]
+  aiApps: Record<string, AiApp>
+  aiFrom: 'local' | Cloud
   aiModel: string
+  aiCloud: Record<Cloud, string>
   aiAhead: boolean
+  /** The same for an AI at a company, where every new mail would be sent there and cost money. */
+  aiAheadCloud: boolean
   aiSide: boolean
 }
 
@@ -379,14 +426,26 @@ export type EngineEvent =
       own: boolean
     }
   | { type: 'badge'; count: number }
-  | { type: 'sent'; draftId: string; ok: boolean; error: string }
+  | {
+      type: 'sent'
+      draftId: string
+      ok: boolean
+      error: string
+      /** Sent, but there is something to know about it. */
+      note?: string
+      /** Not sent yet. Keni Mail tries again by itself then. */
+      later?: number
+    }
   | { type: 'settings' }
   | { type: 'labels' }
+  | { type: 'rules' }
+  | { type: 'templates' }
   | { type: 'license' }
   | { type: 'apps' }
   | { type: 'local'; info: LocalInfo }
   | { type: 'chat'; chat: Chat }
   | { type: 'asks'; fresh: Ask | null }
+  | { type: 'signins'; fresh: SignIn | null }
   | { type: 'did'; text: string; undo: number; draftId: string; wait: number }
 
 export type License = {
@@ -398,6 +457,13 @@ export type License = {
   limit: number
 }
 
+export type AccountPatch = {
+  name?: string
+  signature?: string
+  aliases?: Address[]
+  away?: Away
+}
+
 export type EngineApi = {
   license(): License
   activateLicense(key: string): Promise<License>
@@ -407,7 +473,7 @@ export type EngineApi = {
   domain(name: string): Promise<DomainInfo>
   addAccount(input: NewAccount): Promise<number>
   addOAuth(input: { email: string; name: string; provider: 'gmail' | 'outlook' }): Promise<number>
-  updateAccount(id: number, patch: { name?: string; signature?: string }): void
+  updateAccount(id: number, patch: AccountPatch): void
   updatePassword(id: number, password: string): Promise<void>
   reconnect(id: number): void
   moveAccount(id: number, to: number): void
@@ -420,7 +486,7 @@ export type EngineApi = {
   inline(messageId: number): Promise<Record<string, string>>
   act(threadIds: string[], action: Action): Undo
   undo(token: Undo): void
-  snooze(threadIds: string[], until: number): void
+  snooze(threadIds: string[], until: number): Undo
   categorize(accountId: number, address: string, category: Category | null): void
   subscriptions(accountId: number): Subscription[]
   listsToLeave(threadIds: string[]): ListTarget[]
@@ -430,6 +496,22 @@ export type EngineApi = {
   removeLabel(id: number): void
   setLabel(threadIds: string[], label: number): void
   finish(threadIds: string[]): Undo
+  /** Answers skip the inbox from now on. */
+  mute(threadIds: string[], on: boolean): void
+  block(accountId: number, address: string, on: boolean): void
+  rules(): Rule[]
+  saveRule(rule: Rule): number
+  removeRule(id: number): void
+  /** Uses a rule on the mail that’s in the inbox already, and says how many mails it changed. */
+  runRule(id: number): number
+  templates(): Template[]
+  /** Without an `id` it’s new, unless one has that name already. */
+  saveTemplate(template: Omit<Template, 'id'> & { id?: number }): number
+  removeTemplate(id: number): void
+  /** Marks everything in a mailbox as read, and says how many conversations that were. */
+  readAll(accountId: number, view: View): number
+  /** Deletes everything in Trash or Spam for good. */
+  empty(accountId: number, role: 'trash' | 'junk'): Promise<number>
   expect(threadId: string, until: number): void
   leaveList(accountId: number, address: string, messageId?: number): Promise<Leaving>
   markLeft(accountId: number, address: string): void
@@ -443,11 +525,21 @@ export type EngineApi = {
   trustSender(accountId: number, threadId: string): void
   logo(site: string): Promise<string>
   openAttachment(id: number): Promise<void>
+  invite(messageId: number): Promise<InviteCard | null>
+  answerInvite(messageId: number, answer: Answer): Promise<void>
+  /** Text comes as text, everything else as bytes. */
+  preview(id: number): Promise<{ data: Uint8Array<ArrayBuffer> | null; text: string; cut: boolean }>
   saveAttachment(id: number, dir: string): Promise<string>
   drafts(accountId: number): Draft[]
   draft(id: string): Draft | null
   saveDraft(draft: Draft): void
-  deleteDraft(id: string): void
+  /** `serverId` is the copy another device made. It goes to Trash. */
+  deleteDraft(id: string, serverId?: number): void
+  /** Reads a draft from another device in full. `bcc` is null when the server didn’t say. */
+  serverDraft(
+    accountId: number,
+    threadId: string,
+  ): Promise<{ message: Message; bcc: Address[] | null } | null>
   send(id: string, at: number): void
   unsend(id: string): Draft | null
   contacts(accountId: number, query: string, everyone?: boolean): Address[]
@@ -458,11 +550,20 @@ export type EngineApi = {
   connectDesktop(on: boolean): Promise<void>
   asks(): Ask[]
   answerAsk(id: number, yes: boolean): void
+  signIns(): SignIn[]
+  /** `yes` is null when the page was only closed. */
+  answerSignIn(id: number, yes: boolean | null, hidden?: number[]): void
+  askSignIn(app: string): void
+  signOut(app: string): void
   undoAi(key: number): void
   editing(draftId: string): void
+  shelves(accountId: number): Shelves
+  reopen(threadIds: string[]): void
   local(): Promise<LocalInfo>
   pullModel(name: string): Promise<void>
   stopPull(): void
+  saveKey(cloud: Cloud, key: string): Promise<void>
+  removeKey(cloud: Cloud): Promise<void>
   chat(): Chat
   say(text: string, threadId: string): void
   stopChat(): void

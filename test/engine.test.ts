@@ -12,7 +12,7 @@ import { createEngine } from '../src/engine/engine.ts'
 import type { Draft, EngineEvent, NewAccount, Sort } from '../src/shared/types.ts'
 import { startImap, startSmtp, type Boxes } from './servers.ts'
 
-const ME = 'leni@monomail.test'
+const ME = 'leni@keni.test'
 const PASS = 'test-password'
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000)
 
@@ -21,10 +21,10 @@ const boxes: Boxes = {
     {
       from: ['Nora Lind', 'nora@example.com'],
       subject: 'Re: Launch copy',
-      text: 'Second line is better. Ship it.\n\nOn Mon, 21 Dec 2026 at 10:00, Leni <leni@monomail.test> wrote:\n> Which one?',
+      text: 'Second line is better. Ship it.\n\nOn Mon, 21 Dec 2026 at 10:00, Leni <leni@keni.test> wrote:\n> Which one?',
       at: ago(10),
       id: '<b@example.com>',
-      parents: ['<a@monomail.test>'],
+      parents: ['<a@keni.test>'],
     },
     {
       from: ['The Weekly', 'hello@weekly.example'],
@@ -36,14 +36,14 @@ const boxes: Boxes = {
     },
     {
       from: ['GitHub', 'notifications@github.com'],
-      subject: '[mono-mail] Build passed',
+      subject: '[keni-mail] Build passed',
       text: 'All checks have passed.',
       at: ago(90),
-      headers: { 'List-ID': 'mono-mail <monomail.github.com>', 'X-GitHub-Reason': 'author' },
+      headers: { 'List-ID': 'keni-mail <keni.github.com>', 'X-GitHub-Reason': 'author' },
     },
     {
       from: ['Unknown', 'someone@else.example'],
-      to: 'team@monomail.test',
+      to: 'team@keni.test',
       subject: 'Grüße aus München',
       text: 'Schöne Grüße, wir sehen uns im Café.',
       at: ago(120),
@@ -58,7 +58,7 @@ const boxes: Boxes = {
       subject: 'Launch copy',
       text: 'Which one?',
       at: ago(30),
-      id: '<a@monomail.test>',
+      id: '<a@keni.test>',
       flags: ['\\Seen'],
     },
   ],
@@ -73,7 +73,7 @@ async function setup(
 ) {
   const imap = await startImap(ME, PASS, seed, options)
   const smtp = await startSmtp(ME, PASS)
-  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'keni-mail-'))
   const events: EngineEvent[] = []
   const engine = await createEngine({
     dir,
@@ -237,7 +237,7 @@ test('search finds words in bodies, senders and accents', () => {
   const find = (query: string) =>
     h.api.threads(id, { kind: 'search', query }, 50).rows.map((row) => row.subject)
   assert.deepEqual(find('cafe'), ['Grüße aus München'])
-  assert.deepEqual(find('from:github'), ['[mono-mail] Build passed'])
+  assert.deepEqual(find('from:github'), ['[keni-mail] Build passed'])
   assert.deepEqual(find('has:attachment'), ['Grüße aus München'])
   assert.deepEqual(find('" OR *'), [])
   assert.equal(find('nora').length, 2)
@@ -257,7 +257,7 @@ test('sending delivers, files a copy in Sent and keeps bcc out of the message', 
     draftFor(id, {
       bcc: [{ name: '', address: 'quiet@example.com' }],
       inReplyTo: '<b@example.com>',
-      references: '<a@monomail.test> <b@example.com>',
+      references: '<a@keni.test> <b@example.com>',
       subject: 'Re: Launch copy',
       quote,
     }),
@@ -403,10 +403,10 @@ test('closing does not wait for a server that never answers', async () => {
   await new Promise<void>((done) => silent.listen(0, '127.0.0.1', done))
   const { port } = silent.address() as AddressInfo
   const server = { host: '127.0.0.1', port, security: 'none' as const }
-  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-silent-'))
+  const dir = await mkdtemp(join(tmpdir(), 'keni-mail-silent-'))
   const store = new Store(join(dir, 'mail.db'))
   store.addAccount({
-    email: 'hello@monomail.test',
+    email: 'hello@keni.test',
     name: 'Leni',
     provider: 'custom',
     auth: 'password',
@@ -532,7 +532,7 @@ test('the first sync knows who I write to before it judges', async () => {
       ],
       Sent: [
         {
-          from: ['Leni', 'leni@monomail.test'],
+          from: ['Leni', 'leni@keni.test'],
           to: 'marek@example.com',
           subject: 'Hello',
           text: 'Hello Marek',
@@ -607,9 +607,35 @@ test('checks stored by an older version are read again', async () => {
   }
 })
 
+test('a saved password that can’t be read asks for a new sign-in', async () => {
+  const one = await setup()
+  let engine = one.engine
+  try {
+    const account = await one.api.addAccount(one.account)
+    await until(() => one.api.accounts()[0]?.state === 'ready', 'sync')
+    await engine.close()
+    engine = await createEngine({
+      dir: one.dir,
+      encrypt: async (text) => Buffer.from(text).toString('base64'),
+      decrypt: async () => Promise.reject(new Error('Error while decrypting the ciphertext')),
+      openExternal: () => {},
+      openPath: async () => {},
+      emit: () => {},
+    })
+    await until(() => engine.api.accounts()[0]?.state === 'auth', 'asks to sign in')
+    assert.match(engine.api.accounts()[0]!.error, /sign in again/)
+    await engine.api.updatePassword(account, PASS)
+    await until(() => engine.api.accounts()[0]?.state === 'ready', 'works again')
+  } finally {
+    await engine.close().catch(() => {})
+    await Promise.all([one.imap.stop(), one.smtp.stop()])
+    await rm(one.dir, { recursive: true, force: true })
+  }
+})
+
 test('logos are looked up once and kept', async () => {
   const asked: string[] = []
-  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-'))
+  const dir = await mkdtemp(join(tmpdir(), 'keni-mail-'))
   const engine = await createEngine({
     dir,
     encrypt: async (text) => text,
@@ -644,7 +670,7 @@ test('logos are looked up once and kept', async () => {
 })
 
 test('quitting doesn’t wait for a lookup that never answers', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'mono-mail-quit-'))
+  const dir = await mkdtemp(join(tmpdir(), 'keni-mail-quit-'))
   const stuck = `
     const { EventEmitter } = require('node:events')
     process.parentPort = Object.assign(new EventEmitter(), { postMessage() {} })
@@ -654,7 +680,7 @@ test('quitting doesn’t wait for a lookup that never answers', async () => {
   await writeFile(join(dir, 'stuck.cjs'), stuck)
   const entry = fileURLToPath(new URL('../src/engine/index.ts', import.meta.url))
   const engine = spawn(process.execPath, ['-r', join(dir, 'stuck.cjs'), entry], {
-    env: { ...process.env, MONOMAIL_DATA: dir },
+    env: { ...process.env, KENI_DATA: dir },
     stdio: 'ignore',
   })
   const gone = new Promise((done) => engine.once('exit', () => done('gone')))
@@ -801,8 +827,8 @@ test('a folder with folders inside is not deleted, and servers without extras wo
 
 test('mail can be sorted, and all accounts can be seen at once', async () => {
   const one = await setup()
-  const out = await startSmtp('two@monomail.test', PASS)
-  const second = await startImap('two@monomail.test', PASS, {
+  const out = await startSmtp('two@keni.test', PASS)
+  const second = await startImap('two@keni.test', PASS, {
     INBOX: [
       {
         from: ['Aaron Ax', 'aaron@example.com'],
@@ -818,8 +844,8 @@ test('mail can be sorted, and all accounts can be seen at once', async () => {
     const id = await one.api.addAccount(one.account)
     const other = await one.api.addAccount({
       ...one.account,
-      email: 'two@monomail.test',
-      username: 'two@monomail.test',
+      email: 'two@keni.test',
+      username: 'two@keni.test',
       imap: { ...one.account.imap, port: second.port },
       smtp: { ...one.account.smtp, port: out.port },
     })
@@ -1001,7 +1027,7 @@ test('bulk unsubscribe uses only selected list messages, once per sender and acc
       },
     },
   )
-  const email = 'second@monomail.test'
+  const email = 'second@keni.test'
   const second = await startImap(email, PASS, { INBOX: [issue('daily', 10, 'second')] })
   const smtp = await startSmtp(email, PASS)
   try {

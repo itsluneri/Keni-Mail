@@ -15,18 +15,24 @@ export function Original({ draft, start }: { draft: Draft; start: boolean }) {
   const [open, setOpen] = useState(start)
   const mail = useMemo(() => prepare(mailIn(draft.quote)), [draft.quote])
   const { original } = draft
+  const wary = !!original?.wary
   const body =
     mail.kind === 'full' ? (
       <Frame
         content={mail}
-        images={always || !!original?.images}
+        images={!wary && (always || !!original?.images)}
         quote
         original={false}
         inline={NOTHING}
-        wary={false}
+        wary={wary}
       />
     ) : (
-      <div className="prose" onClick={(event) => follow(event)} onMouseOver={point}>
+      <div
+        className="prose"
+        onClick={(event) => follow(event, wary)}
+        onAuxClick={(event) => event.button === 1 && follow(event, wary)}
+        onMouseOver={point}
+      >
         <div dangerouslySetInnerHTML={{ __html: mail.body }} />
         {mail.quote && <div className="quoted" dangerouslySetInnerHTML={{ __html: mail.quote }} />}
       </div>
@@ -39,7 +45,7 @@ export function Original({ draft, start }: { draft: Draft; start: boolean }) {
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        {original && <Avatar site={original.logo} />}
+        {original && !wary && <Avatar site={original.logo} />}
         <strong>{original ? nameOf(original.from) : 'Earlier message'}</strong>
         {original && <span>{open ? original.from.address : original.snippet}</span>}
         {original && <time>{long(original.date)}</time>}

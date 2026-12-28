@@ -33,6 +33,8 @@ function play(copy: HTMLElement, parent: Element, way = '') {
   setTimeout(() => copy.remove(), 500)
 }
 
+const SCROLLS = '.page, .settings-page'
+
 export function useLeave(
   box: RefObject<HTMLElement | null>,
   options: { when?: () => boolean; pinned?: boolean } = {},
@@ -55,9 +57,9 @@ export function useLeave(
           height: `${height}px`,
         })
       }
-      const scrolled = [...node.querySelectorAll('.page')]
+      const scrolled = [...node.querySelectorAll(SCROLLS)]
       play(copy, document.body)
-      copy.querySelectorAll('.page').forEach((one, index) => {
+      copy.querySelectorAll(SCROLLS).forEach((one, index) => {
         one.scrollTop = scrolled[index]?.scrollTop ?? 0
       })
     }
@@ -179,7 +181,7 @@ function Slide({
     left.current = null
     if (holder.parentElement) holder.parentElement.scrollTop = 0
     if (was && !still()) {
-      const way = depth < was.depth ? -1 : 1
+      const way = Math.sign(depth - was.depth)
       was.copy.style.top = `${-was.scrolled}px`
       holder.append(was.copy)
       const leaving = was.copy.animate(
@@ -315,7 +317,8 @@ export function useTurned(value: unknown) {
   return turned.current || undefined
 }
 
-const TRAILED = '.menu-item, .menu-line, .side-row, .beside-row, button.setting'
+const TRAILED =
+  '.menu-item, .menu-line, .side-row, .need, .beside-row, .said-mail, .settings-tab, button.setting'
 
 export function Glide({ jump }: { jump?: boolean }) {
   const box = useRef<HTMLElement>(null)

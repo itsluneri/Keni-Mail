@@ -3,13 +3,8 @@ import type { IconName } from './icons.tsx'
 import { still } from './motion.tsx'
 import { SOLID } from './solid.ts'
 
-const WIDE = 460
-const HIGH = 240
 const GAP = 5
-const COLS = WIDE / GAP
-const ROWS = HIGH / GAP
 const MAP = 36
-const SHAPE = 27
 const FORM = 640
 const LEVELS = 8
 
@@ -60,19 +55,22 @@ function sample(map: Float32Array, u: number, v: number) {
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
 
-function spread(map: Float32Array) {
-  const out = new Float32Array(COLS * ROWS)
-  for (let row = 0; row < ROWS; row++)
-    for (let col = 0; col < COLS; col++)
-      out[row * COLS + col] = sample(
+function spread(map: Float32Array, cols: number, rows: number, shape: number) {
+  const out = new Float32Array(cols * rows)
+  for (let row = 0; row < rows; row++)
+    for (let col = 0; col < cols; col++)
+      out[row * cols + col] = sample(
         map,
-        (col + 0.5 - COLS / 2) / SHAPE + 0.5,
-        (row + 0.5 - ROWS / 2) / SHAPE + 0.5,
+        (col + 0.5 - cols / 2) / shape + 0.5,
+        (row + 0.5 - rows / 2) / shape + 0.5,
       )
   return out
 }
 
-export function Dots({ icon }: { icon: IconName }) {
+export function Dots({ icon, small = false }: { icon: IconName; small?: boolean }) {
+  const [WIDE, HIGH, SHAPE] = small ? [300, 150, 19] : [460, 240, 27]
+  const COLS = WIDE / GAP
+  const ROWS = HIGH / GAP
   const box = useRef<HTMLCanvasElement>(null)
   const change = useRef<(icon: IconName) => void>(() => {})
 
@@ -150,7 +148,9 @@ export function Dots({ icon }: { icon: IconName }) {
           const shimmer = calm
             ? 0.92
             : 0.86 + 0.14 * Math.sin(col * 0.34 + row * 0.2 - now * 0.0021)
-          const edge = clamp(1 - Math.hypot((x - WIDE / 2) / 232, (y - HIGH / 2) / 124) ** 2.4)
+          const edge = clamp(
+            1 - Math.hypot((x - WIDE / 2) / (WIDE / 2 + 2), (y - HIGH / 2) / (HIGH / 2 + 4)) ** 2.4,
+          )
           if (full > 0.04)
             dot(
               'ink',
@@ -206,7 +206,7 @@ export function Dots({ icon }: { icon: IconName }) {
       void mapOf(name).then((map) => {
         if (!live) return
         from = shape.slice()
-        goal = spread(map)
+        goal = spread(map, COLS, ROWS, SHAPE)
         turned = performance.now()
         if (still()) draw(turned)
       })
@@ -222,9 +222,9 @@ export function Dots({ icon }: { icon: IconName }) {
       cancelAnimationFrame(frame)
       dark.removeEventListener('change', dye)
     }
-  }, [])
+  }, [WIDE, HIGH, SHAPE, COLS, ROWS])
 
   useEffect(() => change.current(icon), [icon])
 
-  return <canvas ref={box} className="dots" aria-hidden />
+  return <canvas ref={box} className="dots" style={{ width: WIDE, height: HIGH }} aria-hidden />
 }

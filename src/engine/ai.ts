@@ -2,10 +2,12 @@ import { chmod, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'n
 import { randomBytes } from 'node:crypto'
 import { createServer, type Server, type Socket } from 'node:net'
 import { dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { CLIENT_INFO_META_KEY, McpServer, type ServerContext } from '@modelcontextprotocol/server'
 import { StdioServerTransport, serveStdio } from '@modelcontextprotocol/server/stdio'
 import type { AiInfo, EngineApi, EngineEvent } from '../shared/types.ts'
 import type { Store } from './db.ts'
+import { createDoor, type Guest } from './door.ts'
 import { createGate, plain, Refused, type Caller } from './gate.ts'
 import { GUIDE, addTools, type Kit } from './tools.ts'
 
@@ -20,6 +22,20 @@ const KNOWN: [RegExp, string][] = [
   [/^codex/i, 'Codex'],
   [/^chatgpt|^openai/i, 'ChatGPT'],
 ]
+
+/** Windows refuses to change a file while another app reads it. That is over in a moment. */
+async function patiently<T>(run: () => Promise<T>): Promise<T> {
+  for (let n = 0; ; n++) {
+    try {
+      return await run()
+    } catch (error) {
+      const { code = '' } = error as NodeJS.ErrnoException
+      if (process.platform !== 'win32' || n > 60 || !/^(EBUSY|EPERM|EACCES)$/.test(code))
+        throw error
+      await sleep(50)
+    }
+  }
+}
 
 const spelled = (name: string) =>
   /^[a-z\d]+(?:[-_][a-z\d]+)+$/.test(name)
@@ -44,10 +60,10 @@ export const script = (app: string) => `#!/bin/sh
 here="$(cd "$(dirname "$0")" && pwd)"
 app=${quote(app)}
 if [ ! -f "$here/on" ]; then
-  echo "AI access is off. Turn it on in Mono Mail under Settings, AI." >&2
+  echo "AI access is off. Turn it on in Keni Mail under Settings, AI." >&2
   exit 1
 fi
-up() { nc -U "$here/mono-mail.sock" </dev/null >/dev/null 2>&1; }
+up() { nc -U "$here/keni-mail.sock" </dev/null >/dev/null 2>&1; }
 if ! up; then
   if [ -d "$app" ] && [ "$(uname)" = Darwin ] && ! pgrep -qf "^$app/Contents/MacOS/"; then
     open -g -a "$app" --args --background
@@ -56,32 +72,39 @@ if ! up; then
   until up; do
     n=$((n + 1))
     if [ "$n" -gt 80 ]; then
-      echo "Mono Mail is not open." >&2
+      echo "Keni Mail is not open." >&2
       exit 1
     fi
     sleep 0.25
   done
 fi
-exec nc -U "$here/mono-mail.sock"
+exec nc -U "$here/keni-mail.sock"
 `
 
 /** The same for Windows, which has pipes with names instead of socket files. */
-const bridge = `$ErrorActionPreference = 'Stop'
+// The mark at the start tells Windows PowerShell that the text is UTF-8.
+const bridge = (app: string) => `\ufeff$ErrorActionPreference = 'Stop'
+$app = '${app.replaceAll("'", "''")}'
 $note = Join-Path $PSScriptRoot 'on'
 function Stop-With($text) { [Console]::Error.WriteLine($text); exit 1 }
 $pipe = $null
 for ($n = 0; $n -lt 80; $n++) {
   if (-not (Test-Path -LiteralPath $note)) {
-    Stop-With 'AI access is off. Turn it on in Mono Mail under Settings, AI.'
+    Stop-With 'AI access is off. Turn it on in Keni Mail under Settings, AI.'
   }
-  $name = [IO.File]::ReadAllText($note).Trim()
+  $name = ''
+  try {
+    $file = [IO.File]::Open($note, 'Open', 'Read', 'ReadWrite, Delete')
+    try { $name = (New-Object IO.StreamReader($file)).ReadToEnd().Trim() } finally { $file.Dispose() }
+  } catch {}
   if ($name) {
     $pipe = New-Object IO.Pipes.NamedPipeClientStream('.', $name, 'InOut', 'Asynchronous')
     try { $pipe.Connect(250); break } catch { $pipe.Dispose(); $pipe = $null }
   }
+  if ($n -eq 2 -and $app) { Start-Process -FilePath $app -ArgumentList '--background' }
   Start-Sleep -Milliseconds 250
 }
-if (-not $pipe) { Stop-With 'Mono Mail is not open.' }
+if (-not $pipe) { Stop-With 'Keni Mail is not open.' }
 $in = [Console]::OpenStandardInput()
 $out = [Console]::OpenStandardOutput()
 $up = $in.CopyToAsync($pipe, 4096)
@@ -112,18 +135,18 @@ export async function joinDesktop(path: string, { command, args }: Run, on: bool
     config = text.trim() ? (JSON.parse(text) as Record<string, unknown>) : {}
   } catch {
     throw new Error(
-      'The settings file of that app has a mistake in it, so Mono Mail left it alone.',
+      'The settings file of that app has a mistake in it, so Keni Mail left it alone.',
     )
   }
   const servers = config.mcpServers ?? {}
   if (!isObject(config) || !isObject(servers))
-    throw new Error('The settings file of that app looks unusual, so Mono Mail left it alone.')
-  const { 'mono-mail': _old, ...rest } = servers
-  config.mcpServers = on ? { ...rest, 'mono-mail': { command, args } } : rest
+    throw new Error('The settings file of that app looks unusual, so Keni Mail left it alone.')
+  const { 'keni-mail': _old, ...rest } = servers
+  config.mcpServers = on ? { ...rest, 'keni-mail': { command, args } } : rest
   const mode = (await stat(at).catch(() => null))?.mode ?? 0o600
-  const fresh = `${at}.mono-mail`
+  const fresh = `${at}.keni-mail`
   await writeFile(fresh, `${JSON.stringify(config, null, 2)}\n`, { mode: mode & 0o777 })
-  await rename(fresh, at)
+  await patiently(() => rename(fresh, at))
 }
 
 const isObject = (it: unknown): it is Record<string, unknown> =>
@@ -150,8 +173,8 @@ export function createAi({
 } & Pick<Kit, 'whole' | 'file'>) {
   const home = join(dir, 'ai')
   const windows = process.platform === 'win32'
-  const pipe = join(home, 'mono-mail.sock')
-  const launcher = join(home, windows ? 'mono-mail-mcp.ps1' : 'mono-mail-mcp')
+  const pipe = join(home, 'keni-mail.sock')
+  const launcher = join(home, windows ? 'keni-mail-mcp.ps1' : 'keni-mail-mcp')
   const run: Run = windows
     ? {
         command: 'powershell.exe',
@@ -163,7 +186,14 @@ export function createAi({
     emit,
     ...(wait === undefined ? {} : { wait }),
   })
-  const plugs = new Map<Socket, { caller: Caller; refresh: Set<() => void>; close(): void }>()
+  const entrance = createDoor({
+    settings: () => store.settings(),
+    save: (patch) => void api.setSettings(patch),
+    emit,
+    unnamed: SOME,
+    ...(wait === undefined ? {} : { wait }),
+  })
+  const plugs = new Map<Socket, { caller: Guest; refresh: Set<() => void>; close(): void }>()
   const undos = new Map<number, { caller: number; text: string; run(): void }>()
   let door: Server | null = null
   let turn = Promise.resolve()
@@ -197,17 +227,21 @@ export function createAi({
     },
   }
 
+  const guests = () => [...plugs.values()].map((one) => one.caller)
+
   function plug(socket: Socket) {
     if (plugs.size >= PLUGS) return socket.destroy()
-    const caller: Caller = { id: next++, name: SOME }
+    const caller: Guest = { id: next++, name: SOME }
     const refresh = new Set<() => void>()
     const servers = new Set<McpServer>()
     const meet = (name: string | undefined) => {
       if (!name) return
       const clean = appName(name)
       if (clean === caller.name) return
+      entrance.leave(caller)
       caller.name = clean
       emit({ type: 'apps' })
+      entrance.knock(caller)
     }
     const callerOf = (context: ServerContext): Caller => {
       const { envelope, signal } = context.mcpReq
@@ -216,17 +250,22 @@ export function createAi({
         CLIENT_INFO_META_KEY
       ]
       meet(said?.name)
-      return { ...caller, stop: signal }
+      return { id: caller.id, name: caller.name, stop: signal }
     }
     const handle = serveStdio(
       () => {
         const server = new McpServer(
-          { name: 'mono-mail', title: 'Mono Mail', version: '1.0.0' },
+          { name: 'keni-mail', title: 'Keni Mail', version: '1.0.0' },
           { capabilities: { tools: { listChanged: true } }, instructions: GUIDE },
         )
         servers.add(server)
         server.server.oninitialized = () => meet(server.server.getClientVersion()?.name)
-        refresh.add(addTools(server, kit, callerOf))
+        refresh.add(
+          addTools(server, kit, callerOf, {
+            enter: () => entrance.enter(caller),
+            hidden: () => entrance.hidden(caller),
+          }),
+        )
         return server
       },
       { transport: new StdioServerTransport(socket, socket), onerror: () => {} },
@@ -234,6 +273,7 @@ export function createAi({
     const close = () => {
       if (!plugs.delete(socket)) return
       gate.leave(caller)
+      entrance.leave(caller)
       void handle.close().catch(() => {})
       socket.destroy()
       emit({ type: 'apps' })
@@ -248,7 +288,7 @@ export function createAi({
     await mkdir(home, { recursive: true, mode: 0o700 })
     await chmod(home, 0o700)
     if (!windows) await rm(pipe, { force: true })
-    const name = windows ? `mono-mail-${randomBytes(16).toString('hex')}` : ''
+    const name = windows ? `keni-mail-${randomBytes(16).toString('hex')}` : ''
     const server = createServer(plug)
     await new Promise<void>((done, failed) => {
       server.once('error', failed)
@@ -256,13 +296,13 @@ export function createAi({
     })
     door = server
     if (!windows) await chmod(pipe, 0o600)
-    const text = windows ? bridge : script(place.app)
+    const text = (windows ? bridge : script)(place.app)
     if ((await readFile(launcher, 'utf8').catch(() => '')) !== text) {
       await writeFile(`${launcher}.new`, text, { mode: 0o700 })
       await chmod(`${launcher}.new`, 0o700)
-      await rename(`${launcher}.new`, launcher)
+      await patiently(() => rename(`${launcher}.new`, launcher))
     }
-    await writeFile(join(home, 'on'), name, { mode: 0o600 })
+    await patiently(() => writeFile(join(home, 'on'), name, { mode: 0o600 }))
   }
 
   async function shut(off: boolean) {
@@ -270,13 +310,14 @@ export function createAi({
     const server = door
     door = null
     if (server) await new Promise<void>((done) => server.close(() => done()))
-    if (off) await rm(join(home, 'on'), { force: true })
+    if (off) await patiently(() => rm(join(home, 'on'), { force: true }))
     await rm(pipe, { force: true })
   }
 
   function apply() {
     const on = allowed() && store.settings().ai
     gate.review()
+    entrance.review()
     for (const one of plugs.values()) for (const run of one.refresh) run()
     turn = turn
       .then(() => (on ? open() : shut(true)))
@@ -292,6 +333,14 @@ export function createAi({
     apply,
     asks: gate.list,
     answer: gate.answer,
+    signIns: entrance.list,
+    answerSignIn: entrance.answer,
+    askSignIn: (app: string) => entrance.invite(app, guests()),
+    signOut(app: string) {
+      entrance.signOut(app, guests())
+      for (const guest of guests()) if (guest.name === app) gate.leave(guest)
+      emit({ type: 'apps' })
+    },
     editing: (id: string) => void (writing = id),
     undo(key: number) {
       const one = undos.get(key)
@@ -305,7 +354,7 @@ export function createAi({
       let joined = false
       try {
         const servers = (JSON.parse(text) as { mcpServers?: Record<string, Run> }).mcpServers
-        const { command, args } = servers?.['mono-mail'] ?? {}
+        const { command, args } = servers?.['keni-mail'] ?? {}
         joined = command === run.command && (args?.at(-1) ?? '') === (run.args.at(-1) ?? '')
       } catch {}
       return {

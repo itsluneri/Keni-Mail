@@ -7,7 +7,7 @@ import { Icon, type IconName } from './icons.tsx'
 import { closeSearch, get, goView, openSearch, set, useApp } from './store.ts'
 import { IconButton, Suggest } from './ui.tsx'
 
-const KEEP = 'mono-mail-searches'
+const KEEP = 'keni-mail-searches'
 
 export const reach = () => Math.min(300, Math.round(innerWidth * 0.4))
 
@@ -40,14 +40,40 @@ const FILTERS: Idea[] = [
   { key: 'starred', label: 'Starred', icon: 'star', text: 'is:starred ', go: true },
   { key: 'files', label: 'With files', icon: 'paperclip', text: 'has:attachment ', go: true },
   { key: 'from', label: 'From someone', icon: 'at-sign', text: 'from:' },
+  { key: 'after', label: 'Since a day', icon: 'calendar', text: 'after:' },
+  { key: 'before', label: 'Before a day', icon: 'calendar', text: 'before:' },
+  { key: 'larger', label: 'With big files', icon: 'file', text: 'larger:5mb ', go: true },
 ]
+
+const DAYS: [string, string][] = [
+  ['today', 'Today'],
+  ['7d', 'A week ago'],
+  ['1m', 'A month ago'],
+  ['1y', 'A year ago'],
+]
+
+/** Days to pick after `after:` and `before:`. */
+function days(text: string): Idea[] {
+  const [, start = '', key = '', typed = ''] = /^(.*?)\b(after|before):(\S*)$/.exec(text) ?? []
+  if (!key) return []
+  return DAYS.filter(([value]) => value.startsWith(typed.toLowerCase()) && value !== typed).map(
+    ([value, label]) => ({
+      key: value,
+      label,
+      icon: 'calendar',
+      text: `${start}${key}:${value} `,
+      go: true,
+    }),
+  )
+}
 
 export function Search() {
   const on = useApp((s) => s.searching)
   const view = useApp((s) => s.view)
   const total = useApp((s) => s.page.total)
   const accountId = useApp((s) => s.accountId)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => (on && view.kind === 'search' ? view.query : ''))
+  const back = useRef(on && view.kind === 'search')
   const [looking, setLooking] = useState(false)
   const [focused, setFocused] = useState(false)
   const [people, setPeople] = useState<Address[]>([])
@@ -64,6 +90,7 @@ export function Search() {
       const timer = setTimeout(() => setText(''), 260)
       return () => clearTimeout(timer)
     }
+    if (back.current) return void (back.current = false)
     setText(view.kind === 'search' ? view.query : '')
     field.current?.focus()
   }, [on])
@@ -78,6 +105,8 @@ export function Search() {
       return
     }
     if (/^\w+:$/.test(query)) return
+    const { view: seen } = get()
+    if (seen.kind === 'search' && seen.query === query) return
     const quick = setTimeout(() => {
       if (get().searching) goView({ kind: 'search', query })
     }, 60)
@@ -109,28 +138,31 @@ export function Search() {
     }
   }, [part, asked, accountId, on])
 
-  const ideas: Idea[] = query
-    ? asked || !text.endsWith(' ')
-      ? people
-          .filter((one) => !text.includes(one.address))
-          .map((one) => ({
-            key: one.address,
-            label: nameOf(one),
-            who: one,
-            text: `${text.slice(0, text.length - part.length - asked.length)}${asked || 'from:'}${one.address} `,
+  const dated = days(text)
+  const ideas: Idea[] = dated.length
+    ? dated
+    : query
+      ? asked || !text.endsWith(' ')
+        ? people
+            .filter((one) => !text.includes(one.address))
+            .map((one) => ({
+              key: one.address,
+              label: nameOf(one),
+              who: one,
+              text: `${text.slice(0, text.length - part.length - asked.length)}${asked || 'from:'}${one.address} `,
+              go: true,
+            }))
+        : []
+      : [
+          ...FILTERS,
+          ...recent().map((one) => ({
+            key: `r${one}`,
+            label: one,
+            icon: 'history' as const,
+            text: one,
             go: true,
-          }))
-      : []
-    : [
-        ...FILTERS,
-        ...recent().map((one) => ({
-          key: `r${one}`,
-          label: one,
-          icon: 'history' as const,
-          text: one,
-          go: true,
-        })),
-      ]
+          })),
+        ]
   const shown = on && focused && ideas.length > 0
 
   const take = (idea: Idea) => {

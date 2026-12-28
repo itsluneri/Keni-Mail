@@ -52,6 +52,7 @@ export function useLogo(site: string) {
   return now ?? (found?.site === site ? found.logo : null)
 }
 
+/** The logo of a sender who has one. Everyone else only has a name. */
 export function Avatar({
   site,
   size = 20,

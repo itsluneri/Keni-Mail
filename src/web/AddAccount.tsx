@@ -209,12 +209,16 @@ export function AddAccount({
 
   const back = () => (making ? setMaking(false) : found ? setFound(null) : onBack())
   useEffect(() => {
-    if (!first) return
+    // One step back at a time, so nothing typed gets lost.
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) back()
+      if (event.key !== 'Escape' || (!first && !making && !found)) return
+      if (document.querySelector('.popover:not([data-leaving])')) return
+      event.preventDefault()
+      event.stopPropagation()
+      back()
     }
-    addEventListener('keydown', key)
-    return () => removeEventListener('keydown', key)
+    addEventListener('keydown', key, true)
+    return () => removeEventListener('keydown', key, true)
   })
 
   const attempt = async (label: string, job: () => Promise<void>) => {

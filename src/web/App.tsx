@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react'
 import type { TextMenu } from '../main/preload.ts'
 import { AddAccount } from './AddAccount.tsx'
+import { Alone } from './Alone.tsx'
 import { toggleBeside } from './Beside.tsx'
 import { Asking } from './Asking.tsx'
-import { BoxSide } from './Boxes.tsx'
 import { arrange, home } from './boxes.ts'
 import { ComposeView } from './ComposeView.tsx'
 import { closeCompose, compose, forward, mailto, reply } from './compose.ts'
-import { bridge, engine } from './engine.ts'
+import { alone, bridge, engine } from './engine.ts'
 import { MoveMenu } from './Folders.tsx'
 import { LabelMenu } from './Labels.tsx'
 import { Locked } from './Locked.tsx'
@@ -18,7 +18,13 @@ import { Icon } from './icons.tsx'
 import { List } from './List.tsx'
 import { Unfold, useLeave } from './motion.tsx'
 import { SettingsMenu } from './SettingsMenu.tsx'
+import { SettingsWindow } from './SettingsWindow.tsx'
+import { Needs, useColumn } from './Needs.tsx'
+import { Side } from './Side.tsx'
+import { SignIn } from './SignIn.tsx'
 import { Palette, usePalette } from './Palette.tsx'
+import { Preview } from './Preview.tsx'
+import { printMail } from './print.ts'
 import { LinkHint, Tips } from './Tip.tsx'
 import { ThreadView } from './ThreadView.tsx'
 import { reportMenu, typing } from './menu.ts'
@@ -27,9 +33,12 @@ import { Welcome } from './Welcome.tsx'
 import { WindowButtons } from './WindowButtons.tsx'
 import type { Toast as Note } from './store.ts'
 import {
+  accountFor,
   act,
   closeSearch,
   finish,
+  mute,
+  readAll,
   get,
   goAccount,
   goList,
@@ -38,6 +47,7 @@ import {
   isLocked,
   openLabel,
   openMove,
+  openOwn,
   openPanel,
   openRow,
   openSearch,
@@ -80,8 +90,10 @@ function snoozeKey() {
 
 function keys(event: KeyboardEvent) {
   const state = get()
-  if (state.welcome || isLocked(state)) return
+  if (state.welcome || isLocked(state) || state.signIns.length || state.preview) return
   const mod = event.metaKey || event.ctrlKey
+  // Holding a key only moves through the list. It must not trash ten mails.
+  if (event.repeat && (mod || !/^(j|k|Arrow(Up|Down))$/.test(event.key))) return
   if (mod && !event.altKey && event.key === '0' && state.accounts.length > 1) {
     void goAccount(0)
     return event.preventDefault()
@@ -91,12 +103,16 @@ function keys(event: KeyboardEvent) {
     if (account) goAccount(account.id)
     return event.preventDefault()
   }
+  if (mod && !event.altKey && event.key.toLowerCase() === 'p') {
+    event.preventDefault()
+    return void print()
+  }
   if (mod && !event.altKey && event.key.toLowerCase() === 'k' && state.accounts.length) {
-    if (event.defaultPrevented) return
+    if (event.defaultPrevented || alone) return
     set({ palette: !state.palette })
     return event.preventDefault()
   }
-  if (mod && !event.altKey && event.key.toLowerCase() === 'j' && state.accounts.length) {
+  if (mod && !event.altKey && event.key.toLowerCase() === 'j' && state.accounts.length && !alone) {
     toggleAssist()
     return event.preventDefault()
   }
@@ -108,6 +124,7 @@ function keys(event: KeyboardEvent) {
     mod ||
     event.altKey ||
     typing(event.target) ||
+    state.panel !== null ||
     document.querySelector('.popover:not([data-leaving])')
   )
     return
@@ -115,6 +132,7 @@ function keys(event: KeyboardEvent) {
   if (route.name !== 'list' && route.name !== 'thread') return
   const reading = route.name === 'thread' ? thread : null
   const onButton = event.target instanceof HTMLButtonElement
+  if (onButton && /^(j|k|ArrowUp|ArrowDown)$/.test(event.key)) event.target.blur()
 
   const run = (): unknown => {
     switch (event.key) {
@@ -129,8 +147,10 @@ function keys(event: KeyboardEvent) {
       case 'Enter':
       case 'o':
         return reading || onButton || cursor < 0 ? null : openRow(cursor)
+      case 'O':
+        return targets().length === 1 ? openOwn() : null
       case 'ArrowLeft':
-        return reading ? goList() : null
+        return reading && !alone ? goList() : null
       case 'e':
         return act('archive')
       case '#':
@@ -151,6 +171,12 @@ function keys(event: KeyboardEvent) {
         return targets().length ? openLabel() : null
       case 'd':
         return targets().length ? finish() : null
+      case 'U':
+        // With Caps Lock on, a plain U comes in like this too.
+        if (!event.shiftKey) return null
+        return get().route.name === 'list' ? readAll() : null
+      case 'm':
+        return targets().length ? mute() : null
       case 'w':
         return document.querySelector('[data-wait]') ? press('[data-wait]') : null
       case 'i':
@@ -186,6 +212,14 @@ function keys(event: KeyboardEvent) {
     }
   }
   if (run() !== null) event.preventDefault()
+}
+
+async function print(what: 'print' | 'pdf' = 'print') {
+  const { route, thread } = get()
+  const [id, more] = targets()
+  if (!id || more || typing(document.activeElement)) return
+  const it = route.name === 'thread' ? thread : await engine.thread(accountFor(id), id)
+  if (it) await printMail(what, it)
 }
 
 async function answer(kind: 'reply' | 'reply-all' | 'forward') {
@@ -233,8 +267,9 @@ function command(name: string) {
       return openSearch()
     case 'sync':
       return void engine.sync(accountId)
-    case 'resume':
-      return accounts.forEach((one) => void engine.reconnect(one.id))
+    case 'print':
+    case 'pdf':
+      return void print(kind)
     case 'theme':
     case 'layout':
     case 'senders':
@@ -371,6 +406,7 @@ export function App() {
   const ready = useApp((s) => s.ready)
   const route = useApp((s) => s.route)
   const panel = useApp((s) => s.panel)
+  const spot = useApp((s) => s.spot)
   const moving = useApp((s) => s.moving)
   const welcome = useApp((s) => s.welcome)
   const labeling = useApp((s) => s.labeling)
@@ -378,6 +414,8 @@ export function App() {
   const locked = useApp(isLocked)
   const textMenu = useApp((s) => s.textMenu)
   const side = useApp((s) => s.settings?.layout === 'side' && s.accounts.length > 0)
+  const column = useColumn()
+  const searching = useApp((s) => s.searching)
 
   useEffect(() => {
     addEventListener('keydown', keys)
@@ -397,20 +435,57 @@ export function App() {
     }
   }, [])
 
+  if (alone)
+    return (
+      <div className="app">
+        {ready && !locked && <Alone />}
+        {moving && <MoveMenu key={moving.ids.join()} moving={moving} />}
+        {labeling && <LabelMenu key={labeling.ids.join()} moving={labeling} />}
+        <Preview />
+        <Toast />
+        <LinkHint />
+        <Tips />
+        {textMenu && <TextTools menu={textMenu} />}
+        <WindowButtons />
+      </div>
+    )
+
   return (
-    <div className="app">
-      {locked ? <Locked /> : welcome ? <Welcome /> : <AccountTabs />}
+    <div className="app" data-side={(side && ready && !welcome && !locked) || undefined}>
+      {locked ? (
+        <Locked />
+      ) : welcome ? (
+        <Welcome />
+      ) : (
+        <Unfold open={!side}>
+          <AccountTabs />
+        </Unfold>
+      )}
       {ready && !welcome && !locked && (
         <div className="body">
           <Unfold side open={side}>
-            <BoxSide />
+            <Side />
+          </Unfold>
+          <Unfold side open={column}>
+            <aside className="side needs-side" aria-label="Needs you">
+              <div className="side-scroll">
+                <Needs alone />
+              </div>
+            </aside>
           </Unfold>
           <main className={route.name === 'add' ? undefined : 'frame'}>
-            {(route.name === 'list' || route.name === 'thread') && <ListHeader />}
+            {(route.name === 'list' || (route.name === 'thread' && (!side || searching))) && (
+              <ListHeader />
+            )}
             {route.name === 'list' && <List />}
             {route.name === 'thread' && <ThreadView />}
             {route.name === 'compose' && (
-              <ComposeView key={route.draft.id} draft={route.draft} note={route.note} />
+              <ComposeView
+                key={route.draft.id}
+                draft={route.draft}
+                note={route.note}
+                template={route.template}
+              />
             )}
             {route.name === 'add' && <AddAccount />}
           </main>
@@ -420,13 +495,16 @@ export function App() {
       {moving && <MoveMenu key={moving.ids.join()} moving={moving} />}
       {labeling && <LabelMenu key={labeling.ids.join()} moving={labeling} />}
       {palette && <Palette />}
+      <Preview />
       <Asking />
       <NewsStack />
       <Toast />
       <LinkHint />
       <Tips />
-      {panel !== null && <SettingsMenu panel={panel} />}
+      {panel !== null &&
+        (spot ? <SettingsMenu panel={panel} spot={spot} /> : <SettingsWindow panel={panel} />)}
       {textMenu && <TextTools menu={textMenu} />}
+      {!locked && <SignIn />}
       <WindowButtons />
     </div>
   )

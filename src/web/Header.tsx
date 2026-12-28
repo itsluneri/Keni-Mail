@@ -16,6 +16,7 @@ import {
   openMove,
   sortBy,
   openPanel,
+  readAll,
   set,
   snooze,
   targets,
@@ -175,11 +176,15 @@ function SortButton() {
           anchor={anchor}
           align="end"
           onClose={() => setAnchor(null)}
-          items={SORTS.map(([one, label]) => ({
-            label,
-            current: one === sort,
-            run: () => void sortBy(one),
-          }))}
+          items={[
+            ...SORTS.map(([one, label]) => ({
+              label,
+              current: one === sort,
+              run: () => void sortBy(one),
+            })),
+            'line',
+            { label: 'Mark all as read', hint: '⇧U', run: () => void readAll() },
+          ]}
         />
       )}
     </>
@@ -252,22 +257,23 @@ export function ListHeader() {
         <Search />
         <RefreshButton />
         <SortButton />
-        <IconButton icon="edit" label="New message  C" onClick={() => compose()} />
+        {!side && <IconButton icon="edit" label="New message  C" onClick={() => compose()} />}
         {ai && (
           <IconButton
-            icon="robot"
+            icon="ask"
             label="Ask  ⌘J"
             aria-pressed={asking}
             onClick={() => void saveSettings({ aiSide: !asking })}
           />
         )}
-        <IconButton
-          icon="settings"
-          label="Settings  ⌘,"
-          data-settings
-          data-toggles
-          onClick={() => (get().panel === null ? openPanel('main') : set({ panel: null }))}
-        />
+        {!side && (
+          <IconButton
+            icon="settings"
+            label="Settings  ⌘,"
+            data-settings
+            onClick={() => openPanel('main')}
+          />
+        )}
       </Shift>
     </div>
   )

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { Update } from '../shared/update.ts'
 import { bridge } from './engine.ts'
+import { Icon } from './icons.tsx'
 import icon from './icon.png'
 import { Head, Line } from './Panel.tsx'
 import { useApp } from './store.ts'
@@ -49,7 +50,7 @@ export function AboutPane() {
         <img src={icon} alt="" width={44} height={44} />
         <span>
           <strong>
-            Mono Mail <i className="beta">Beta</i>
+            Keni Mail <i className="beta">Beta</i>
           </strong>
           <small>Version {update.current}</small>
         </span>
@@ -89,7 +90,8 @@ export function UpdateTag() {
         aria-expanded={!!anchor}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
-        Update
+        <Icon name="refresh" size={16} />
+        <span>Update</span>
       </button>
       {anchor && (
         <Popover
@@ -115,7 +117,7 @@ export function UpdateTag() {
           }
         >
           <div className="update-card">
-            <strong>Mono Mail {update.next}</strong>
+            <strong>Keni Mail {update.next}</strong>
             {update.notes ? (
               <ul>
                 {update.notes.split('\n').map((line) => (

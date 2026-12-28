@@ -144,8 +144,21 @@ export function decodeText(input: Buffer, encoding: string, charset: string) {
   const bytes = decodeTransfer(input, encoding)
   const name = charset.toLowerCase().replace(/^x-/, '') || 'utf-8'
   if (name === 'us-ascii' || name === 'ascii') return bytes.toString('utf8')
-  return iconv.encodingExists(name) ? iconv.decode(bytes, name) : bytes.toString('utf8')
+  if (iconv.encodingExists(name)) return iconv.decode(bytes, name)
+  try {
+    return new TextDecoder(name).decode(bytes)
+  } catch {
+    return bytes.toString('utf8')
+  }
 }
+
+export const plainHtml = (text: string) =>
+  `<div>${text
+    .trim()
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\r?\n/g, '<br>')}</div>`
 
 export function unflow(text: string, deleteSpace: boolean) {
   const out: string[] = []

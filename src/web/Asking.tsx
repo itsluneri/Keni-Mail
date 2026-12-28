@@ -28,7 +28,7 @@ function Card({ ask, more }: { ask: Ask; more: number }) {
     <section ref={box} className="asking" role="alertdialog" aria-label={ask.title}>
       <div className="float-card">
         <p>
-          <Icon name="robot" size={14} />
+          <Icon name="ask" size={14} />
           {ask.app} is asking you
           {more > 0 && <small>{more} more</small>}
         </p>

@@ -1,28 +1,9 @@
 /** Talks to Ollama, a free app that runs AI models on this computer. Nothing here leaves it. */
+import { randomUUID } from 'node:crypto'
+import type { Ask, Call, Reply } from './brain.ts'
 
 export const OLLAMA = 'http://127.0.0.1:11434'
 const ROOM = 8192
-
-export type Said = {
-  role: 'system' | 'user' | 'assistant' | 'tool'
-  content: string
-  tool_calls?: Call[]
-  tool_name?: string
-}
-export type Call = { function: { name: string; arguments: Record<string, unknown> } }
-export type ToolInfo = {
-  type: 'function'
-  function: { name: string; description: string; parameters: unknown }
-}
-
-type Ask = {
-  model: string
-  messages: Said[]
-  tools?: ToolInfo[]
-  format?: unknown
-  signal?: AbortSignal
-  text?(piece: string): void
-}
 
 async function* lines(response: Response) {
   if (!response.body) return
@@ -82,24 +63,34 @@ export function createLocal(base = OLLAMA) {
         progress(done / total)
       }
     },
-    async chat({ model, messages, tools, format, signal, text }: Ask) {
+    async chat({ model, messages, tools, last, format, signal, text }: Ask): Promise<Reply> {
       const body = {
         model,
-        messages,
+        messages: messages.map(({ role, content, tool_calls, tool_name }) => ({
+          role,
+          content,
+          ...(tool_calls
+            ? { tool_calls: tool_calls.map((one) => ({ function: one.function })) }
+            : {}),
+          ...(tool_name ? { tool_name } : {}),
+        })),
         stream: true,
         think: false,
         options: { temperature: format ? 0 : 0.3, num_ctx: ROOM },
-        ...(tools?.length ? { tools } : {}),
+        ...(tools?.length && !last ? { tools } : {}),
         ...(format ? { format } : {}),
       }
       let content = ''
       const calls: Call[] = []
       for await (const line of lines(await post('/api/chat', body, signal))) {
         if (line.error) throw new Error(String(line.error))
-        const { content: piece = '', tool_calls } = (line.message ?? {}) as Partial<Said>
-        if (piece) text?.(piece)
+        const { content: piece = '', tool_calls = [] } = (line.message ?? {}) as {
+          content?: string
+          tool_calls?: Pick<Call, 'function'>[]
+        }
         content += piece
-        if (tool_calls) calls.push(...tool_calls)
+        if (piece) text?.(content)
+        for (const one of tool_calls) calls.push({ id: randomUUID(), function: one.function })
       }
       return { content, calls }
     },

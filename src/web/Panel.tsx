@@ -24,15 +24,19 @@ export function Head({
   const first = useApp((s) => s.spot?.first === s.panel)
   const before = useApp((s) => s.spot?.back)
   const listed = useApp((s) => s.spot?.first === 'more' && s.spot.entry === s.panel)
-  const leave = listed
-    ? () => open('more')
-    : first
-      ? before &&
-        (() => {
-          open(null)
-          before()
-        })
-      : back && (() => open(back))
+  const tabs = useApp((s) => !s.spot)
+  const leave = tabs
+    ? // In the settings window the list on the left is always there.
+      back && back !== 'main' && (() => open(back))
+    : listed
+      ? () => open('more')
+      : first
+        ? before &&
+          (() => {
+            open(null)
+            before()
+          })
+        : back && (() => open(back))
   return (
     <header className="panel-head">
       {leave && (

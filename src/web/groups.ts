@@ -1,7 +1,17 @@
 import type { Address, Category, Group, Own, Sorted } from '../shared/types.ts'
 import { engine } from './engine.ts'
 import { TITLES, nameOf } from './format.ts'
-import { accountFor, fail, get, goView, hideToast, saveSettings, toast } from './store.ts'
+import { ruleFor } from './Rules.tsx'
+import {
+  CATEGORIES,
+  accountFor,
+  fail,
+  get,
+  goView,
+  hideToast,
+  saveSettings,
+  toast,
+} from './store.ts'
 import type { MenuItem } from './ui.tsx'
 
 export const keyOf = (group: Group): Own => `own:${group.id}`
@@ -13,7 +23,7 @@ export const titleOf = (category: Category) =>
     ? TITLES[category as Sorted]
     : (allGroups().find((one) => keyOf(one) === category)?.name ?? 'Category')
 
-const brief = (who: Address) => {
+export const briefly = (who: Address) => {
   const name = nameOf(who)
   return name.length > 26 ? `${name.slice(0, 25).trim()}…` : name
 }
@@ -52,12 +62,37 @@ export function put(who: Address, category: Category | null, name = '', accountI
   void engine.categorize(accountId, who.address, category)
   toast(
     category
-      ? `${brief(who)} now goes to ${titleOf(category)}`
-      : `${brief(who)} is no longer in ${name}`,
+      ? `${briefly(who)} now goes to ${titleOf(category)}`
+      : `${briefly(who)} is no longer in ${name}`,
   )
 }
 
-export function placeItems(who: Address, accountId = accountFor()): MenuItem[] {
+/** Everything you can decide about a sender. */
+export function senderItems(
+  who: Address,
+  accountId = accountFor(),
+  now: Category | '' = '',
+): MenuItem[] {
+  const account = get().accounts.find((one) => one.id === accountId)
+  const blocked = !!account?.blocked.some((one) => one.address === who.address)
+  return [
+    ...CATEGORIES.filter((one) => one !== now).map((one) => ({
+      label: `Always put in ${TITLES[one]}`,
+      icon: 'inbox' as const,
+      run: () => put(who, one, '', accountId),
+    })),
+    ...placeItems(who, accountId),
+    { label: 'Make a rule…', icon: 'filter', run: () => ruleFor(who, accountId) },
+    {
+      label: blocked ? `Unblock ${briefly(who)}` : `Block ${briefly(who)}`,
+      icon: 'block',
+      danger: !blocked,
+      run: () => void Promise.resolve(engine.block(accountId, who.address, !blocked)).catch(fail),
+    },
+  ]
+}
+
+function placeItems(who: Address, accountId: number): MenuItem[] {
   const { accounts } = get()
   const groups = accounts.find((one) => one.id === accountId)?.groups ?? []
   const now = groups.find((one) => one.senders.some((it) => it.address === who.address))
@@ -76,7 +111,7 @@ export function placeItems(who: Address, accountId = accountFor()): MenuItem[] {
           run: () => put(who, null, now.name, accountId),
         }
       : {
-          label: `New category for ${brief(who)}`,
+          label: `New category for ${briefly(who)}`,
           icon: 'tag',
           run: () => void newGroup(who, accountId),
         },

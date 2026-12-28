@@ -145,6 +145,9 @@ function Sheet({ content, images, quote, original, inline, wary }: Props) {
     page.addEventListener('load', came, true)
     page.addEventListener('error', came, true)
     page.addEventListener('click', (event) => follow(event, careful.current))
+    page.addEventListener('auxclick', (event) => {
+      if (event.button === 1) follow(event, careful.current)
+    })
     page.addEventListener('mouseover', point)
     page.addEventListener('mouseleave', () => hint(''))
     page.addEventListener('keydown', (event) => {
@@ -155,6 +158,8 @@ function Sheet({ content, images, quote, original, inline, wary }: Props) {
           metaKey: event.metaKey,
           ctrlKey: event.ctrlKey,
           shiftKey: event.shiftKey,
+          altKey: event.altKey,
+          repeat: event.repeat,
           bubbles: true,
         }),
       )

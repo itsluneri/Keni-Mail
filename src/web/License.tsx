@@ -46,7 +46,7 @@ export function LicensePane() {
             </span>
           </Field>
           <p className="help">
-            Active here since {day(license.since)}. Thank you for buying Mono Mail.
+            Active here since {day(license.since)}. Thank you for buying Keni Mail.
           </p>
         </div>
         <div className="panel-foot">
@@ -85,7 +85,7 @@ export function LicensePane() {
           {error ||
             (license.state === 'ended'
               ? 'The key on this device was refunded or turned off. Enter another one to go on.'
-              : `Mono Mail costs ${SHOP.price}. The key arrives by email right after you buy it.`)}
+              : `Keni Mail costs ${SHOP.price}. The key arrives by email right after you buy it.`)}
         </p>
       </form>
       <div className="panel-foot">

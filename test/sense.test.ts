@@ -74,6 +74,13 @@ test('it follows a parcel from shipped to delivered', () => {
     parcelOf('Your parcel', 'Parcel 4117 will be delivered tomorrow.', SENT)?.state,
     'coming',
   )
+  for (const text of [
+    'Your parcel 302-5518274-1190327 could not be delivered.',
+    'Parcel 302-5518274-1190327 has not yet been delivered.',
+    'Delivered: 1 of 3 parcels. Order 302-5518274-1190327.',
+    'Dein Paket 00340434161094042557 konnte nicht zugestellt werden.',
+  ])
+    assert.notEqual(parcelOf('Your parcel', text, SENT)?.state, 'there', text)
   assert.equal(parcelOf('Notes', 'The slides were delivered in room 4117.', SENT), null)
   assert.equal(parcelOf('On its way', 'Your parcel is on its way.', SENT), null)
 })

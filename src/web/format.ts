@@ -31,17 +31,36 @@ export const day = (at: number) => {
   return `${date.getDate()} ${MONTHS[date.getMonth()]}${year}`
 }
 
+const CLOSE = 330 * 86_400_000
+
 export function short(at: number) {
   const date = new Date(at)
   const now = new Date()
   if (sameDay(date, now)) return time(at)
-  if (date.getFullYear() === now.getFullYear()) return day(at)
+  if (date.getFullYear() === now.getFullYear() || Math.abs(at - now.getTime()) < CLOSE)
+    return `${date.getDate()} ${MONTHS[date.getMonth()]}`
   return `${MONTHS[date.getMonth()]} ${date.getFullYear()}`
 }
 
 export const FIRST_DAY =
   (new Intl.Locale(navigator.language) as { getWeekInfo?(): { firstDay: number } }).getWeekInfo?.()
     .firstDay ?? 1
+
+const weekday = (at: number) => DAYS[new Date(at).getDay()]
+
+/** When something happens, from start to end. */
+export function span(start: number, end: number, allDay: boolean) {
+  const one = (at: number) => `${weekday(at)}, ${day(at)}`
+  const same = sameDay(new Date(start), new Date(end))
+  if (allDay) return same ? `${one(start)}, all day` : `${one(start)} – ${one(end)}`
+  if (end <= start) return `${one(start)}, ${time(start)}`
+  if (same) return `${one(start)}, ${time(start)} – ${time(end)}`
+  return `${one(start)}, ${time(start)} – ${one(end)}, ${time(end)}`
+}
+
+/** With the year, for paper. */
+export const full = (at: number) =>
+  `${new Date(at).getDate()} ${MONTHS[new Date(at).getMonth()]} ${new Date(at).getFullYear()}, ${time(at)}`
 
 export const long = (at: number) => `${day(at)}, ${time(at)}`
 
@@ -52,11 +71,20 @@ export function when(at: number) {
   const tomorrow = new Date(now)
   tomorrow.setDate(now.getDate() + 1)
   if (sameDay(date, tomorrow)) return `tomorrow at ${time(at)}`
-  if (at - now.getTime() < 6 * 86_400_000) return `${DAYS[date.getDay()]} at ${time(at)}`
+  if (at > now.getTime() && at - now.getTime() < 6 * 86_400_000)
+    return `${DAYS[date.getDay()]} at ${time(at)}`
   return `${day(at)} at ${time(at)}`
 }
 
 /** “4 days”, “2 hours”: how long ago something was. */
+/** How old something is, as short as it gets. */
+export function age(at: number) {
+  const minutes = Math.floor((Date.now() - at) / 60_000)
+  if (minutes < 1) return 'now'
+  if (minutes < 60) return `${minutes}m`
+  return minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`
+}
+
 export function ago(at: number) {
   const hours = Math.max(1, Math.round((Date.now() - at) / 3_600_000))
   const days = Math.round(hours / 24)

@@ -32,3 +32,19 @@ export const endOf = (name: string) => {
 export const opens = (name: string) => PLAIN.has(endOf(name))
 export const runs = (name: string) => RUNS.has(endOf(name))
 export const isPage = (name: string) => PAGES.has(endOf(name))
+
+const LOOKS = {
+  image: new Set('png jpg jpeg jpe gif webp avif bmp svg ico'.split(' ')),
+  text: new Set(
+    `txt text log md csv tsv ics vcf eml json xml yml yaml ini conf toml css js mjs cjs ts tsx jsx html htm
+    c h cpp cs java go rs rb py php sh sql diff patch srt vtt tex`.split(/\s+/),
+  ),
+  pdf: new Set(['pdf']),
+}
+export type Look = keyof typeof LOOKS
+
+/** How a file can be shown inside Keni Mail. Code is only ever shown as text. */
+export function lookOf(name: string): Look | '' {
+  const end = endOf(name)
+  return (Object.keys(LOOKS) as Look[]).find((one) => LOOKS[one].has(end)) ?? ''
+}

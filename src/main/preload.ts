@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { MenuState } from '../shared/menu.ts'
+import type { Running } from '../shared/running.ts'
 import type { Update } from '../shared/update.ts'
 import type { DeskCard } from './desk.ts'
 
@@ -40,11 +41,11 @@ export type TextMenu = {
 
 const bridge = {
   platform: process.platform,
-  twelveHour: process.argv.includes('--mono-mail-clock=12'),
+  twelveHour: process.argv.includes('--keni-mail-clock=12'),
   ready: () => ipcRenderer.send('page-ready'),
   setTheme: (theme: 'system' | 'light' | 'dark') => ipcRenderer.send('theme', theme),
   setMenu: (state: MenuState) => ipcRenderer.send('menu', state),
-  windowDo: (what: 'min' | 'max' | 'close') => ipcRenderer.send('window', what),
+  windowDo: (what: 'min' | 'max' | 'close' | 'reload') => ipcRenderer.send('window', what),
   checkUpdate: () => ipcRenderer.send('update-check'),
   installUpdate: () => ipcRenderer.send('update-install'),
   edit: (what: 'undo' | 'redo' | 'selectAll' | 'cut' | 'copy' | 'paste') =>
@@ -57,6 +58,14 @@ const bridge = {
   noteSettings: () => ipcRenderer.send('note-settings'),
   spell: (word: string) => ipcRenderer.send('spell', word),
   openExternal: (url: string) => ipcRenderer.send('open-external', url),
+  ownWindow: (accountId: number, threadId: string) =>
+    ipcRenderer.send('own-window', accountId, threadId),
+  /** Returns where a PDF was saved, or nothing. */
+  print: (html: string, title: string, what: 'print' | 'pdf') =>
+    ipcRenderer.invoke('print', html, title, what) as Promise<string>,
+  running: () => ipcRenderer.invoke('running') as Promise<Running>,
+  setRunning: (patch: Partial<Running>) =>
+    ipcRenderer.invoke('set-running', patch) as Promise<Running>,
   copy: (text: string) => ipcRenderer.invoke('copy', text) as Promise<void>,
   downloads: () => ipcRenderer.invoke('downloads') as Promise<string>,
   reveal: (path: string) => ipcRenderer.send('reveal', path),
@@ -73,4 +82,4 @@ const bridge = {
 
 export type Bridge = typeof bridge
 
-contextBridge.exposeInMainWorld('monomail', bridge)
+contextBridge.exposeInMainWorld('keni', bridge)

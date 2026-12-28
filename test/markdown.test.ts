@@ -19,8 +19,8 @@ test('marks inside a line become styles', () => {
     ['*a **b** c*', '<i>a <b>b</b> c</i>'],
     ['use `a < b *c*` now', 'use <code>a &lt; b *c*</code> now'],
     [
-      '[Mono Mail](https://monomail.test/a?b=1&c=2)',
-      '<a href="https://monomail.test/a?b=1&amp;c=2">Mono Mail</a>',
+      '[Keni Mail](https://keni.test/a?b=1&c=2)',
+      '<a href="https://keni.test/a?b=1&amp;c=2">Keni Mail</a>',
     ],
     ['[**bold** link](own.test)', '<a href="https://own.test"><b>bold</b> link</a>'],
     [
@@ -99,7 +99,7 @@ test('only text that is Markdown counts as Markdown', () => {
     assert.equal(looksMarkdown(text), true, text)
   for (const text of [
     'Hello,\nhow are you?',
-    'Leon\n-- \nMono Mail',
+    'Leon\n-- \nKeni Mail',
     '1. January is fine',
     'Costs 5 * 3 * 2',
     '#hashtag',

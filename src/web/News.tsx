@@ -30,13 +30,9 @@ function Card({ note }: { note: News }) {
     >
       <button type="button" className="news-open" onClick={open}>
         <span className="news-face">
-          {note.logo ? (
-            <Avatar site={note.logo} size={32}>
-              <Icon name="mail" size={18} />
-            </Avatar>
-          ) : (
+          <Avatar site={note.logo} size={32}>
             <Icon name="mail" size={18} />
-          )}
+          </Avatar>
         </span>
         <span className="news-text">
           <strong>{note.title}</strong>

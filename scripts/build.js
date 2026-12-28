@@ -8,6 +8,9 @@ const node = {
   target: 'node24',
   format: 'cjs',
   external: ['electron'],
+  // Less to read at every start. Errors keep their names.
+  minify: true,
+  keepNames: true,
   sourcemap: true,
   logLevel: 'warning',
   loader: { '.png': 'dataurl' },
@@ -18,6 +21,12 @@ const node = {
 export const targets = [
   { ...node, entryPoints: ['src/main/index.ts'], outfile: 'dist/main.cjs' },
   { ...node, entryPoints: ['src/engine/index.ts'], outfile: 'dist/engine.cjs' },
+  {
+    ...node,
+    entryPoints: ['src/engine/boot.ts'],
+    outfile: 'dist/boot.cjs',
+    external: ['./engine.cjs'],
+  },
   {
     ...node,
     entryPoints: ['src/main/preload.ts'],

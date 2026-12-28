@@ -38,6 +38,7 @@ export function Finder({
     one.run()
   }
   const keys = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return
     const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
     if (by) {
       event.preventDefault()
