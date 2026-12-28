@@ -515,9 +515,13 @@ main {
   corner-shape: round round squircle squircle;
 }
 
+:root[data-os='darwin'] .frame {
+  /* Keep at least 4pt of the window's 16pt radius at high zoom. */
+  --inset: min(8px, 12px / var(--zoom, 1));
+}
+
 :root[data-os='darwin'] :is(.frame, .pane) {
-  /* The window's 16pt radius stays fixed as the inset zooms. */
-  --r-foot: max(0px, 16px / var(--zoom, 1) - var(--inset));
+  --r-foot: calc(16px / var(--zoom, 1) - var(--inset));
   corner-shape: round;
 }
 
