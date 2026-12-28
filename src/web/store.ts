@@ -386,7 +386,7 @@ export const keepPlace = (shown: string, top: number) => {
 
 export function goAccount(accountId: number): Promise<void> | void {
   const view = home(accountId)
-  const same = state.accountId === accountId
+  const same = !going && state.accountId === accountId
   if (same && state.route.name === 'list' && !state.searching && sameView(state.view, view)) return
   set({ selected: new Set() })
   if (state.settings && state.settings.account !== accountId)
