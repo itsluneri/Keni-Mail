@@ -6,7 +6,7 @@ import { compose } from './compose.ts'
 import { bridge, engine } from './engine.ts'
 import { count } from './format.ts'
 import { Icon } from './icons.tsx'
-import { Glide, Roll, Unfold } from './motion.tsx'
+import { Roll, Unfold } from './motion.tsx'
 import { Search } from './Search.tsx'
 import {
   act,
@@ -40,7 +40,6 @@ export function AccountTabs() {
   return (
     <header className={inset ? 'accounts inset' : 'accounts'}>
       <nav aria-label="Accounts">
-        <Glide jump />
         {accounts.length > 1 && (
           <button
             type="button"

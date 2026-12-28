@@ -235,10 +235,6 @@ button {
   transition: color 120ms ease;
 }
 
-button.account {
-  transition: none;
-}
-
 :is(
   .icon-button,
   .text-button,
@@ -658,8 +654,18 @@ main {
   transition: opacity 150ms ease;
 }
 
-.accounts .glide {
+/* Keep hover and selection on one surface so their fills never stack. */
+.accounts nav button::before {
+  transition:
+    opacity 160ms ease,
+    scale 280ms var(--glide),
+    background-color 160ms ease;
+}
+
+.accounts nav button[aria-current]::before {
   background: var(--account);
+  opacity: 1;
+  scale: 1;
 }
 
 .tabs .glide {
