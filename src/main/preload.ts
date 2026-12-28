@@ -1,7 +1,15 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { MenuState } from '../shared/menu.ts'
 import type { Update } from '../shared/update.ts'
 import type { DeskCard } from './desk.ts'
+
+if (process.platform === 'darwin') {
+  const updateZoom = () => {
+    document.documentElement.style.setProperty('--zoom', String(webFrame.getZoomFactor()))
+  }
+  window.addEventListener('DOMContentLoaded', updateZoom)
+  window.addEventListener('resize', updateZoom)
+}
 
 ipcRenderer.on('engine-port', (event) => {
   window.postMessage('engine-port', '*', event.ports as unknown as Transferable[])
