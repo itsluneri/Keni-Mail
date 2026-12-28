@@ -18,6 +18,7 @@ import type {
   View,
 } from '../shared/types.ts'
 import { tells } from '../shared/notify.ts'
+import { parcelOf } from '../shared/sense.ts'
 import { SHOP } from '../shared/shop.ts'
 import { Resend, ResendSync } from './resend.ts'
 import { createLicense } from './license.ts'
@@ -26,6 +27,7 @@ import { createAi, type AiPlace } from './ai.ts'
 import { Store, type AccountRow } from './db.ts'
 import { createGuard } from './guard.ts'
 import { findLogo } from './logos.ts'
+import { createMate } from './mate.ts'
 import { ENDPOINTS, GRAPH_SEND, refresh, signIn, type OAuthSecret } from './oauth.ts'
 import { discover, lookAt } from './providers.ts'
 import { buildMessage, htmlOf, plainMessage, smtpTransport, type SmtpAuth } from './send.ts'
@@ -47,6 +49,7 @@ export type EngineDeps = {
   ai?: Partial<AiPlace> & { wait?: number }
   shop?: { api: string; organization: string; devices?: string }
   resend?: string
+  ollama?: { base?: string; rest?: number }
 }
 
 const MAX_INLINE = 8_000_000
@@ -79,6 +82,10 @@ export async function createEngine(deps: EngineDeps) {
   const pending = new Map<number, NodeJS.Timeout>()
   let timer: NodeJS.Timeout | undefined
   let lastWake = Date.now()
+  const fresh = new Set<number>()
+  const undos = new Map<number, Undo>()
+  let undoing = 0
+  let relabeling = 0
   let closed = false
 
   const each = (accountId: number) => (accountId ? [accountId] : [...syncs.keys()])
@@ -139,6 +146,9 @@ export async function createEngine(deps: EngineDeps) {
     const { sound, banners } = settings
     const own = banners === 'own'
     for (const one of list) store.wake(one.threadId)
+    for (const { id } of list)
+      if (store.isLoaded(id)) track(id)
+      else fresh.add(id)
     const told = list.filter((one) => !one.seen && tells(settings, one.category))
     const [first] = told
     if (!first) return
@@ -168,6 +178,48 @@ export async function createEngine(deps: EngineDeps) {
         own,
       })
     }
+  }
+
+  /** Hides delivery mail until the parcel comes, and clears the old ones when it is there. */
+  function track(id: number) {
+    fresh.delete(id)
+    const mail = store.shipped(id)
+    const parcel = mail && parcelOf(mail.subject, mail.text, mail.date)
+    if (!parcel) return
+    const older = store.parcel(id, parcel)
+    if (!store.settings().parcels || Date.now() - mail.date > 3 * DAY) return
+    if (parcel.state === 'there') {
+      if (!older.length || !store.role(mail.accountId, 'archive')) return
+      const { undo } = store.act(older, 'archive')
+      const key = -++undoing
+      undos.set(key, undo)
+      poke([mail.accountId])
+      return deps.emit({
+        type: 'did',
+        text: `Delivered. ${older.length === 1 ? 'The older mail about it is' : `${older.length} older mails about it are`} archived`,
+        undo: key,
+        draftId: '',
+        wait: 0,
+      })
+    }
+    const until = new Date(parcel.day).setHours(8, 0, 0, 0)
+    if (!parcel.day || new Date(until).toDateString() === new Date().toDateString()) return
+    if (until < Date.now()) return
+    for (const threadId of [mail.threadId, ...older]) store.snooze(threadId, until)
+    changed(mail.accountId)
+    schedule()
+  }
+
+  /** Reads every mail again after the labels changed. */
+  async function relabel() {
+    const mine = ++relabeling
+    let last = store.senseMore(0, 60, true)
+    while (last) {
+      await new Promise((resolve) => setTimeout(resolve, 4))
+      if (closed || mine !== relabeling) return
+      last = store.senseMore(last, 60, true)
+    }
+    for (const account of store.accounts()) changed(account.id)
   }
 
   function caught(accountId: number, list: Arrival[]) {
@@ -206,7 +258,7 @@ export async function createEngine(deps: EngineDeps) {
       store.forgetHeads()
       store.version(2)
     }
-    if (store.version() >= 3) return
+    if (store.version() >= 4) return
     const pause = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(!closed), 4))
     if (store.version() < 2) {
       let rows = store.staleSnippets(0, 40)
@@ -217,12 +269,20 @@ export async function createEngine(deps: EngineDeps) {
       }
       store.version(2)
     }
-    let last = store.resort(0, 100)
+    if (store.version() < 3) {
+      let last = store.resort(0, 100)
+      while (last) {
+        if (!(await pause())) return
+        last = store.resort(last, 100)
+      }
+      store.version(3)
+    }
+    let last = store.senseMore(0, 60, false)
     while (last) {
       if (!(await pause())) return
-      last = store.resort(last, 100)
+      last = store.senseMore(last, 60, false)
     }
-    store.version(3)
+    store.version(4)
     for (const account of store.accounts()) changed(account.id)
   }
 
@@ -246,6 +306,9 @@ export async function createEngine(deps: EngineDeps) {
       caught,
       loaded(ids) {
         if (store.settings().spam !== 'off') guard.look(ids)
+        store.transaction(() => ids.forEach((one) => store.sense(one)))
+        for (const one of ids) if (fresh.has(one)) track(one)
+        mate.wake()
       },
       state(accountId, state, error) {
         const before = states.get(accountId)
@@ -392,6 +455,23 @@ export async function createEngine(deps: EngineDeps) {
         })
       changed(one.account_id)
     }
+    for (const one of store.dueFollows(since)) {
+      const row = store.thread(one.accountId, one.threadId)
+      const who = row?.messages.at(-1)?.to[0]
+      if (row && who && store.settings().notify !== 'none')
+        deps.emit({
+          type: 'notify',
+          accountId: one.accountId,
+          threadId: one.threadId,
+          title: `No answer from ${who.name || who.address} yet`,
+          body: row.subject,
+          snippet: 'A reminder is ready to send.',
+          logo: '',
+          quiet: !store.settings().sound,
+          own: store.settings().banners === 'own',
+        })
+      changed(one.accountId)
+    }
     await Promise.all(store.dueDrafts(Date.now()).map((draft) => deliver(draft.id)))
     schedule()
   }
@@ -399,7 +479,7 @@ export async function createEngine(deps: EngineDeps) {
   function schedule() {
     clearTimeout(timer)
     if (closed) return
-    const next = [store.nextDraft(), store.nextSnooze()].filter((at) => at > 0)
+    const next = [store.nextDraft(), store.nextSnooze(), store.nextFollow()].filter((at) => at > 0)
     if (!next.length) return
     const wait = Math.max(0, Math.min(...next) - Date.now())
     timer = setTimeout(() => void tick(), Math.min(wait + 5, 60_000))
@@ -537,7 +617,10 @@ export async function createEngine(deps: EngineDeps) {
       for (const sync of syncs.values()) void sync.stop()
       syncs.clear()
     }
-    if (store.settings().ai) void ai.apply()
+    if (store.settings().ai) {
+      void ai.apply()
+      mate.apply()
+    }
     schedule()
   }
   const checks = [
@@ -707,6 +790,7 @@ export async function createEngine(deps: EngineDeps) {
       return out
     },
     act(threadIds, action) {
+      const over = action === 'archive' || action === 'trash' ? store.finish(threadIds) : []
       const { undo, accounts } = store.act(threadIds, action)
       const moved = undo.map((one) => one.id)
       const wasJunk = undo.filter((one) => one.folder && store.folder(one.folder)?.role === 'junk')
@@ -720,14 +804,15 @@ export async function createEngine(deps: EngineDeps) {
       if (action === 'archive' || action === 'star' || (sorted && !wasJunk.length))
         guard.decide(moved, 'keep')
       poke(accounts)
-      return undo
+      return [...undo, ...over]
     },
-    undo(token: Undo) {
+    undo(all: Undo) {
+      const token = all.filter((one) => one.done === undefined)
       const role = (id: number | null) => (id ? store.folder(id)?.role : null)
       const crossed = token.filter(
         (one) => (role(store.placeOf(one.id)) === 'junk') !== (role(one.folder) === 'junk'),
       )
-      poke(store.undo(token))
+      poke(store.undo(all))
       guard.forget(crossed.map((one) => one.id))
     },
     snooze(threadIds, until) {
@@ -744,6 +829,47 @@ export async function createEngine(deps: EngineDeps) {
       changed(accountId)
     },
     subscriptions: (accountId) => store.subscriptions(accountId),
+    labels: () => store.labels(),
+    saveLabel({ id, name, color, about, on }) {
+      const clean = name.trim().slice(0, 30)
+      if (!clean) throw new Error('Give the label a name.')
+      const before = store.labels().find((one) => one.id === id)
+      const next = {
+        name: clean,
+        color: isColor(color) ? color : ('' as const),
+        about: about.trim().slice(0, 400),
+        on,
+      }
+      const saved = store.saveLabel({ ...(id ? { id } : {}), ...next })
+      deps.emit({ type: 'labels' })
+      if (before?.about === next.about && before.on === on)
+        for (const one of store.accounts()) changed(one.id)
+      else void relabel()
+      return saved
+    },
+    removeLabel(id) {
+      store.removeLabel(id)
+      deps.emit({ type: 'labels' })
+      void relabel()
+    },
+    setLabel(threadIds, label) {
+      if (label > 0 && !store.labels().some((one) => one.id === label)) return
+      for (const id of threadIds) {
+        const accountId = store.setLabel(id, label)
+        if (accountId !== undefined) changed(accountId)
+      }
+    },
+    finish(threadIds) {
+      const undo = store.finish(threadIds)
+      for (const id of new Set(threadIds.map((one) => store.threadAccount(one))))
+        if (id !== undefined) changed(id)
+      return undo
+    },
+    expect(threadId, until) {
+      const accountId = store.expect(threadId, until)
+      if (accountId !== undefined) changed(accountId)
+      schedule()
+    },
     async leaveList(accountId, address, messageId = 0) {
       const who = address.toLowerCase()
       const account = store.account(accountId)
@@ -900,6 +1026,11 @@ export async function createEngine(deps: EngineDeps) {
       const now = shown(store.setSettings(patch))
       if (googleClientSecret !== undefined) seal(googleClientSecret)
       if ('ai' in patch || 'aiMay' in patch || 'aiHidden' in patch) void ai.apply()
+      if ('ai' in patch || 'aiModel' in patch || 'aiAhead' in patch) mate.apply()
+      if ('followDays' in patch) {
+        for (const one of store.accounts()) changed(one.id)
+        schedule()
+      }
       deps.emit({ type: 'settings' })
       return googleClientSecret === undefined
         ? now
@@ -910,8 +1041,26 @@ export async function createEngine(deps: EngineDeps) {
     connectDesktop: (on) => ai.connectDesktop(on),
     asks: () => ai.asks(),
     answerAsk: (id, yes) => ai.answer(id, yes),
-    undoAi: (key) => ai.undo(key),
+    undoAi(key) {
+      const mine = undos.get(key)
+      undos.delete(key)
+      if (mine) api.undo(mine)
+      else ai.undo(key)
+    },
     editing: (id) => ai.editing(id),
+    local: () => mate.look(),
+    pullModel: (name) => mate.pull(name),
+    stopPull: () => mate.stopPull(),
+    chat: () => mate.chat(),
+    say: (text, threadId) => mate.say(text, threadId),
+    stopChat: () => mate.stop(),
+    clearChat: () => mate.clear(),
+    async suggest(threadId) {
+      const accountId = store.threadAccount(threadId)
+      if (accountId === undefined) throw new Error('This mail is gone.')
+      return mate.suggest(accountId, threadId)
+    },
+    rewrite: (text, how) => mate.rewrite(text, how),
   }
 
   const ai = createAi({
@@ -934,7 +1083,18 @@ export async function createEngine(deps: EngineDeps) {
       return store.thread(accountId, threadId)
     },
   })
-  if (store.settings().ai) void ai.apply()
+  const mate = createMate({
+    kit: ai.kit,
+    base: deps.ollama?.base,
+    rest: deps.ollama?.rest,
+    allowed: open,
+    emit: deps.emit,
+    changed,
+  })
+  if (store.settings().ai) {
+    void ai.apply()
+    mate.apply()
+  }
 
   if (open()) for (const account of store.accounts()) begin(account.id)
   void tick()
@@ -957,6 +1117,7 @@ export async function createEngine(deps: EngineDeps) {
     newId: () => randomUUID(),
     async close() {
       checks.forEach(clearTimeout)
+      mate.close()
       await ai.close().catch(() => {})
       const soon = !open() ? [] : store.dueDrafts(Date.now() + store.settings().undoSeconds * 1000)
       await Promise.all(soon.map((draft) => deliver(draft.id)))

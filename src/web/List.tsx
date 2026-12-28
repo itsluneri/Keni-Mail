@@ -15,19 +15,23 @@ import { compose, openDraft } from './compose.ts'
 import { leaveSender } from './leave.ts'
 import { Subscriptions } from './Subscriptions.tsx'
 import { FolderTag } from './Folders.tsx'
-import { FIRST_DAY, TITLES, count, nameOf, short, time, when } from './format.ts'
+import { LabelTag } from './Labels.tsx'
+import { FIRST_DAY, TITLES, ago, count, nameOf, short, time, when } from './format.ts'
 import { placeItems } from './groups.ts'
 import { Icon } from './icons.tsx'
-import { ListHeader, Trouble } from './Header.tsx'
-import { rowLeaves } from './motion.tsx'
+import { Trouble } from './Header.tsx'
+import { rowLeaves, useShift } from './motion.tsx'
 import { addresses, iconOfView, viewName } from './boxes.ts'
 import { usePaint } from './paint.ts'
 import {
   CATEGORIES,
   act,
+  expect,
+  finish,
   get,
   goView,
   keepPlace,
+  openLabel,
   openMove,
   openRow,
   placeOf,
@@ -61,8 +65,13 @@ const letter = (text: string) => {
   return first && /\p{L}/u.test(first) ? first.toUpperCase() : '#'
 }
 
-function naming(sort: Sort): (row: ThreadRow) => string {
+const HIGH = 'High priority'
+const LOW = 'Waiting for your answer'
+
+function naming(sort: Sort | 'needs'): (row: ThreadRow) => string {
   switch (sort) {
+    case 'needs':
+      return (row) => (row.task?.high ? HIGH : LOW)
     case 'unread':
       return (row) => (row.unread ? 'Unread' : 'Read')
     case 'starred':
@@ -87,7 +96,11 @@ export const brief = (text: string, preview: Settings['preview']) => {
   return `${cut.slice(0, Math.max(24, cut.lastIndexOf(' '))).replace(/[\s,;:.–-]+$/, '')}…`
 }
 
-function plan(rows: ThreadRow[], grouped: boolean, sort: Sort): Plan {
+/** Why a mail is on “Needs you”, in one line. */
+const reason = ({ task }: ThreadRow) =>
+  task?.kind === 'follow' ? `No answer for ${ago(task.since)}` : (task?.why ?? '')
+
+function plan(rows: ThreadRow[], grouped: boolean, sort: Sort | 'needs'): Plan {
   const era = naming(sort)
   const out: Plan = { tops: [], names: [], heads: [], height: 0 }
   for (const row of rows) {
@@ -179,6 +192,7 @@ function Row({
   join,
   plain,
   inside,
+  labeled,
   preview,
   from,
   onSnooze,
@@ -195,6 +209,7 @@ function Row({
   join: string
   plain: boolean
   inside: number
+  labeled: number
   preview: Settings['preview']
   from: string
   onSnooze(anchor: HTMLElement, id: string): void
@@ -257,35 +272,43 @@ function Row({
         )}
       </button>
       <span className="sender" {...(row.mine ? {} : { 'data-tip': row.address })}>
-        {row.verdict !== 'ok' ? (
-          <span className="face">
-            <i className="wary" data-kind={row.verdict}>
-              <Icon name="shield-alert" size={17} />
-            </i>
-          </span>
-        ) : (
-          row.logo && <Face site={row.logo} />
-        )}
+        {row.verdict === 'ok' && row.logo && <Face site={row.logo} />}
         <span className="name">{plain && !row.mine ? row.address : row.sender}</span>
+        {row.verdict !== 'ok' && (
+          <i className="wary" data-kind={row.verdict}>
+            <Icon name="shield-alert" size={16} />
+          </i>
+        )}
       </span>
       <span className="line">
         <span className="subject">{row.subject}</span>
+        {row.label > 0 && row.label !== labeled && <LabelTag id={row.label} />}
         {row.folder > 0 && row.folder !== inside && <FolderTag id={row.folder} />}
         {row.count > 1 && <span className="count">{row.count}</span>}
-        <span className="snippet">{brief(row.snippet, preview)}</span>
+        <span className="snippet" data-late={row.task?.kind === 'follow' || undefined}>
+          {reason(row) || brief(row.snippet, preview)}
+        </span>
       </span>
       {from && <span className="from">{from}</span>}
       <span className="clip">
-        {row.attachments && <Icon name="paperclip" size={17} />}
-        {row.starred && <Icon name="star" size={15} className="starred" />}
+        {row.attachments && <Icon name="paperclip" size={16} />}
+        {row.starred && <Icon name="star" size={16} className="starred" />}
       </span>
       <time>{row.snoozed ? short(row.snoozed) : clock ? time(row.date) : short(row.date)}</time>
       <span className="quick">
-        <IconButton
-          icon={row.unread ? 'check-circle' : 'mail-unread'}
-          label={row.unread ? 'Mark as read  U' : 'Mark as unread  U'}
-          onClick={stop(() => void act(row.unread ? 'read' : 'unread', [row.id]))}
-        />
+        {row.task ? (
+          <IconButton
+            icon="check-circle"
+            label="Done  D"
+            onClick={stop(() => void finish([row.id]))}
+          />
+        ) : (
+          <IconButton
+            icon={row.unread ? 'check-circle' : 'mail-unread'}
+            label={row.unread ? 'Mark as read  U' : 'Mark as unread  U'}
+            onClick={stop(() => void act(row.unread ? 'read' : 'unread', [row.id]))}
+          />
+        )}
         <IconButton
           icon="archive"
           label="Archive  E"
@@ -331,7 +354,7 @@ function DraftRow({ draft }: { draft: Draft }) {
               : text}
         </span>
       </span>
-      <span className="clip">{draft.files.length > 0 && <Icon name="paperclip" size={17} />}</span>
+      <span className="clip">{draft.files.length > 0 && <Icon name="paperclip" size={16} />}</span>
       <time>{short(draft.updated)}</time>
     </div>
   )
@@ -355,6 +378,10 @@ function blank(view: View, name: string): Words {
       }
     case 'lists':
       return { title: 'No newsletters', text: '' }
+    case 'needs':
+      return { title: 'Nothing needs you', text: 'Questions and unanswered mail show up here.' }
+    case 'label':
+      return { title: `No mail in ${name}`, text: ['Press', 'L', 'on a mail to label it.'] }
     case 'folder':
       return {
         title: `No mail in ${name}`,
@@ -463,6 +490,7 @@ export function List() {
   const [snoozing, setSnoozing] = useState<{ anchor: HTMLElement; id: string } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
   const drafts = view.kind === 'role' && view.role === 'drafts' ? all : []
+  useShift(scroller, drafts.map((one) => one.id).join(), shown)
   const rows = page.rows
   const query = view.kind === 'search' ? view.query : ''
   const { arriving, calm } = useArrivals(rows, shown)
@@ -470,8 +498,10 @@ export function List() {
   const logos = useApp((s) => s.settings?.logos !== false)
   const today = useToday()
   const headings = useApp((s) => s.settings?.headings !== false)
-  const grouped = headings && view.kind !== 'search' && view.kind !== 'snoozed'
-  const sort = useApp((s) => s.sorted)
+  const needs = view.kind === 'needs'
+  const grouped = needs || (headings && view.kind !== 'search' && view.kind !== 'snoozed')
+  const sorted = useApp((s) => s.sorted)
+  const sort = needs ? 'needs' : sorted
   const preview = useApp((s) => s.settings?.preview ?? 'short')
   const every = useApp((s) => !s.accountId)
   const accounts = useApp((s) => s.accounts)
@@ -529,7 +559,6 @@ export function List() {
   const who = chosen && !chosen.mine ? { name: chosen.sender, address: chosen.address } : null
   return (
     <>
-      <ListHeader />
       <section className="pane">
         <Trouble />
         <div className="list" ref={scroller} onScroll={measure} role="grid" aria-label="Messages">
@@ -576,6 +605,7 @@ export function List() {
                   join={joined(range.from + offset)}
                   plain={plain}
                   inside={view.kind === 'folder' ? view.id : 0}
+                  labeled={view.kind === 'label' ? view.id : 0}
                   preview={preview}
                   from={names.get(row.accountId) ?? ''}
                   onSnooze={(anchor, id) => setSnoozing({ anchor, id })}
@@ -621,6 +651,31 @@ export function List() {
               hint: 'V',
               run: () => openMove({ x: menu.x, y: menu.y }, [chosen.id]),
             },
+            {
+              label: 'Label…',
+              icon: 'tag',
+              hint: 'L',
+              run: () => openLabel({ x: menu.x, y: menu.y }, [chosen.id]),
+            },
+            ...(chosen.task
+              ? [
+                  {
+                    label: 'Done',
+                    icon: 'check' as const,
+                    hint: 'D',
+                    run: () => void finish([chosen.id]),
+                  },
+                ]
+              : []),
+            ...(chosen.task?.kind === 'follow'
+              ? [
+                  {
+                    label: 'Stop waiting for an answer',
+                    icon: 'x-circle' as const,
+                    run: () => void expect(chosen.id, -1),
+                  },
+                ]
+              : []),
             {
               label: chosen.unread ? 'Mark as read' : 'Mark as unread',
               icon: chosen.unread ? 'check-circle' : 'mail-unread',

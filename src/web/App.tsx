@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { TextMenu } from '../main/preload.ts'
 import { AddAccount } from './AddAccount.tsx'
+import { toggleBeside } from './Beside.tsx'
 import { Asking } from './Asking.tsx'
 import { BoxSide } from './Boxes.tsx'
 import { arrange, home } from './boxes.ts'
@@ -8,13 +9,16 @@ import { ComposeView } from './ComposeView.tsx'
 import { closeCompose, compose, forward, mailto, reply } from './compose.ts'
 import { bridge, engine } from './engine.ts'
 import { MoveMenu } from './Folders.tsx'
+import { LabelMenu } from './Labels.tsx'
 import { Locked } from './Locked.tsx'
 import { NewsStack } from './News.tsx'
-import { AccountTabs } from './Header.tsx'
+import { Assist, isReady, suggest, toggleAssist } from './Assist.tsx'
+import { AccountTabs, ListHeader } from './Header.tsx'
 import { Icon } from './icons.tsx'
 import { List } from './List.tsx'
-import { useLeave } from './motion.tsx'
+import { Unfold, useLeave } from './motion.tsx'
 import { SettingsMenu } from './SettingsMenu.tsx'
+import { Palette, usePalette } from './Palette.tsx'
 import { LinkHint, Tips } from './Tip.tsx'
 import { ThreadView } from './ThreadView.tsx'
 import { reportMenu, typing } from './menu.ts'
@@ -25,12 +29,14 @@ import type { Toast as Note } from './store.ts'
 import {
   act,
   closeSearch,
+  finish,
   get,
   goAccount,
   goList,
   goView,
   toggleRead,
   isLocked,
+  openLabel,
   openMove,
   openPanel,
   openRow,
@@ -85,6 +91,15 @@ function keys(event: KeyboardEvent) {
     if (account) goAccount(account.id)
     return event.preventDefault()
   }
+  if (mod && !event.altKey && event.key.toLowerCase() === 'k' && state.accounts.length) {
+    if (event.defaultPrevented) return
+    set({ palette: !state.palette })
+    return event.preventDefault()
+  }
+  if (mod && !event.altKey && event.key.toLowerCase() === 'j' && state.accounts.length) {
+    toggleAssist()
+    return event.preventDefault()
+  }
   if (event.key === 'Escape') {
     event.preventDefault()
     return escape()
@@ -132,8 +147,18 @@ function keys(event: KeyboardEvent) {
         return targets().length ? snoozeKey() : null
       case 'v':
         return targets().length ? openMove() : null
+      case 'l':
+        return targets().length ? openLabel() : null
+      case 'd':
+        return targets().length ? finish() : null
+      case 'w':
+        return document.querySelector('[data-wait]') ? press('[data-wait]') : null
+      case 'i':
+        return reading && isReady() ? suggest(reading) : null
       case 'z':
         return undoLast()
+      case 'b':
+        return reading ? toggleBeside() : null
       case '?':
         return openPanel('keys')
       case 'c':
@@ -348,6 +373,8 @@ export function App() {
   const panel = useApp((s) => s.panel)
   const moving = useApp((s) => s.moving)
   const welcome = useApp((s) => s.welcome)
+  const labeling = useApp((s) => s.labeling)
+  const palette = usePalette()
   const locked = useApp(isLocked)
   const textMenu = useApp((s) => s.textMenu)
   const side = useApp((s) => s.settings?.layout === 'side' && s.accounts.length > 0)
@@ -375,8 +402,11 @@ export function App() {
       {locked ? <Locked /> : welcome ? <Welcome /> : <AccountTabs />}
       {ready && !welcome && !locked && (
         <div className="body">
-          {side && <BoxSide />}
+          <Unfold side open={side}>
+            <BoxSide />
+          </Unfold>
           <main className={route.name === 'add' ? undefined : 'frame'}>
+            {(route.name === 'list' || route.name === 'thread') && <ListHeader />}
             {route.name === 'list' && <List />}
             {route.name === 'thread' && <ThreadView />}
             {route.name === 'compose' && (
@@ -384,9 +414,12 @@ export function App() {
             )}
             {route.name === 'add' && <AddAccount />}
           </main>
+          <Assist />
         </div>
       )}
       {moving && <MoveMenu key={moving.ids.join()} moving={moving} />}
+      {labeling && <LabelMenu key={labeling.ids.join()} moving={labeling} />}
+      {palette && <Palette />}
       <Asking />
       <NewsStack />
       <Toast />

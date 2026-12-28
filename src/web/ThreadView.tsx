@@ -14,25 +14,31 @@ import type { Attachment, Message, Thread, ThreadRow } from '../shared/types.ts'
 import { splitQuote } from '../shared/quote.ts'
 import { endOf, opens, runs } from '../shared/files.ts'
 import { Avatar } from './Avatar.tsx'
+import { Beside } from './Beside.tsx'
 import { placeItems, put } from './groups.ts'
 import { WhoMenu } from './Who.tsx'
 import { forward, reply } from './compose.ts'
 import { hasLeft, leaveSender } from './leave.ts'
 import { FolderTag } from './Folders.tsx'
+import { FollowCard, Waiting } from './Follow.tsx'
+import { suggest, useReady } from './Assist.tsx'
+import { LabelTag } from './Labels.tsx'
 import { bridge, engine } from './engine.ts'
 import { Frame, follow, point, useDark } from './Frame.tsx'
 import { TITLES, day, long, nameOf, short, size, time, when } from './format.ts'
 import { prepare } from './html.ts'
 import { Icon } from './icons.tsx'
-import { GLIDE, Roll, still, useTurned } from './motion.tsx'
+import { GLIDE, Grow, Roll, Shift, still, Unfold, useShift, useTurned } from './motion.tsx'
 import {
   CATEGORIES,
   act,
   copy,
   fail,
+  finish,
   goList,
   goView,
   markUnread,
+  openLabel,
   openMove,
   openSearch,
   openThread,
@@ -98,10 +104,11 @@ function Body({
   const text = useMemo(() => splitQuote(message.text.trim()), [message.text])
   const images = allowed || (!wary && (always || message.images))
   const quoted = ready ? !!ready.quote : !!text.quoted
+  const turned = useTurned(quote)
 
   return (
     <>
-      {ready?.kind === 'full' && ready.remote > 0 && !images && (
+      <Unfold open={ready?.kind === 'full' && ready.remote > 0 && !images}>
         <div className="images-off">
           <Icon name="image" size={16} />
           <span>Pictures are off</span>
@@ -121,7 +128,7 @@ function Body({
             </button>
           )}
         </div>
-      )}
+      </Unfold>
       {!message.loaded ? (
         <div className="body-ghost" role="status" aria-label="Getting this message">
           <i />
@@ -130,14 +137,16 @@ function Body({
         </div>
       ) : ready?.kind === 'full' ? (
         <div className="sheet">
-          <Frame
-            content={ready}
-            images={images}
-            quote={quote}
-            original={original}
-            inline={inline}
-            wary={wary}
-          />
+          <Grow when={!!turned}>
+            <Frame
+              content={ready}
+              images={images}
+              quote={quote}
+              original={original}
+              inline={inline}
+              wary={wary}
+            />
+          </Grow>
         </div>
       ) : ready ? (
         <div
@@ -147,7 +156,9 @@ function Body({
           onMouseOver={point}
         >
           <div dangerouslySetInnerHTML={{ __html: ready.body }} />
-          {quote && <div className="quoted" dangerouslySetInnerHTML={{ __html: ready.quote }} />}
+          <Unfold open={quote}>
+            <div className="quoted" dangerouslySetInnerHTML={{ __html: ready.quote }} />
+          </Unfold>
         </div>
       ) : (
         <div
@@ -157,11 +168,11 @@ function Body({
           onMouseOver={point}
         >
           <Linked text={text.visible.trim() || 'This message is empty.'} />
-          {quote && (
+          <Unfold open={quote}>
             <div className="quoted">
               <Linked text={text.quoted} />
             </div>
-          )}
+          </Unfold>
         </div>
       )}
       {quoted && (
@@ -183,7 +194,6 @@ function Body({
 
 function Warning({ thread, message }: { thread: Thread; message: Message }) {
   const junk = thread.role === 'junk'
-  if (!junk && message.verdict === 'ok') return null
   const danger = message.verdict === 'danger'
   const title = junk
     ? 'This is in Spam'
@@ -193,38 +203,40 @@ function Warning({ thread, message }: { thread: Thread; message: Message }) {
         ? 'This looks like spam'
         : 'This could be spam'
   return (
-    <div className="warning" data-danger={(danger && !junk) || undefined} role="alert">
-      <Icon name="shield-alert" size={18} />
-      <div>
-        <strong>{title}</strong>
-        {message.why.map((one) => (
-          <p key={one}>{one}</p>
-        ))}
-        {junk && <p>Pictures are off, and links ask before they open.</p>}
-      </div>
-      <span>
-        {!junk && (
+    <Unfold open={junk || message.verdict !== 'ok'}>
+      <div className="warning" data-danger={(danger && !junk) || undefined} role="alert">
+        <Icon name="shield-alert" size={18} />
+        <div>
+          <strong>{title}</strong>
+          {message.why.map((one) => (
+            <p key={one}>{one}</p>
+          ))}
+          {junk && <p>Pictures are off, and links ask before they open.</p>}
+        </div>
+        <span>
+          {!junk && (
+            <button
+              type="button"
+              className="soft-button"
+              onClick={() => void act('junk', [thread.id])}
+            >
+              Move to Spam
+            </button>
+          )}
           <button
             type="button"
             className="soft-button"
-            onClick={() => void act('junk', [thread.id])}
+            onClick={() =>
+              junk
+                ? void act('inbox', [thread.id])
+                : void engine.trustSender(thread.accountId, thread.id)
+            }
           >
-            Move to Spam
+            {junk ? 'Not spam' : 'It’s fine'}
           </button>
-        )}
-        <button
-          type="button"
-          className="soft-button"
-          onClick={() =>
-            junk
-              ? void act('inbox', [thread.id])
-              : void engine.trustSender(thread.accountId, thread.id)
-          }
-        >
-          {junk ? 'Not spam' : 'It’s fine'}
-        </button>
-      </span>
-    </div>
+        </span>
+      </div>
+    </Unfold>
   )
 }
 
@@ -331,7 +343,7 @@ function File({ file, wary }: { file: Attachment; wary: boolean }) {
         <small>{size(file.size)}</small>
       </button>
       <IconButton label={`Save ${file.name} to Downloads`} onClick={() => void save()}>
-        <Icon name="arrow-down" size={15} />
+        <Icon name="arrow-down" size={16} />
       </IconButton>
     </div>
   )
@@ -497,8 +509,11 @@ export function ThreadView() {
   const thread = useApp((s) => s.thread)
   const rows = useApp((s) => s.page.rows)
   const total = useApp((s) => s.page.total)
+  const suggesting = useApp((s) => !!s.suggesting)
+  const ready = useReady()
   const [opened, setOpened] = useState<Record<number, boolean>>({})
   const [snoozing, setSnoozing] = useState(false)
+  const [docked, setDocked] = useState(false)
   const [menu, setMenu] = useState<{
     at: HTMLElement | { x: number; y: number }
     message: Message
@@ -507,7 +522,9 @@ export function ThreadView() {
   const dark = useDark()
   const clock = useRef<HTMLSpanElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const id = thread?.id
+  useShift(heading, `${thread?.label} ${thread?.folder}`, id)
   const messages = useMemo(() => thread?.messages ?? [], [thread])
   const start = useRef<{ id: string; open: Set<number> }>({ id: '', open: new Set() })
   const place = useRef({ id: '', index: 0, up: false })
@@ -587,68 +604,88 @@ export function ThreadView() {
         ]),
   ]
   return (
-    <>
-      <div className="bar">
-        <div className="bar-left">
-          <IconButton icon="arrow-left" label="Back  Esc" onClick={goList} />
-          <IconButton
-            icon="arrow-up"
-            label="Previous  K"
-            disabled={index <= 0}
-            onClick={() => step(-1)}
-          />
-          <IconButton
-            icon="arrow-down"
-            label="Next  J"
-            disabled={index < 0 || index >= rows.length - 1}
-            onClick={() => step(1)}
-          />
-          {index >= 0 && (
-            <span className="position">
-              <Roll value={index + 1} text={String(index + 1)} /> of {total}
-            </span>
-          )}
-        </div>
-        <div className="bar-right">
-          {gone || thread.role === 'archive' ? (
+    <section className="pane reading" data-docked={docked || undefined}>
+      <Beside onDock={setDocked} />
+      <div className="mail-bar">
+        <div>
+          <div className="bar-left">
+            <IconButton icon="arrow-left" label="Back  Esc" onClick={goList} />
             <IconButton
-              icon={thread.role === 'junk' ? 'shield-check' : 'inbox'}
-              label={thread.role === 'junk' ? 'Not spam' : 'Move to Inbox'}
-              onClick={() => void act('inbox', [thread.id])}
+              icon="arrow-up"
+              label="Previous  K"
+              disabled={index <= 0}
+              onClick={() => step(-1)}
             />
-          ) : (
             <IconButton
-              icon="archive"
-              label="Archive  E"
-              onClick={() => void act('archive', [thread.id])}
+              icon="arrow-down"
+              label="Next  J"
+              disabled={index < 0 || index >= rows.length - 1}
+              onClick={() => step(1)}
             />
-          )}
-          <IconButton
-            icon="folder"
-            label="Move to a folder  V"
-            data-move
-            onClick={(event) => openMove(event.currentTarget, [thread.id], 'end')}
-          />
-          <span ref={clock}>
-            <IconButton
-              icon="clock"
-              label={thread.snoozed ? `Back ${when(thread.snoozed)}` : 'Snooze  H'}
-              data-on={!!thread.snoozed || undefined}
-              data-snooze
-              onClick={() => setSnoozing(true)}
-            />
-          </span>
-          <IconButton
-            label={thread.starred ? 'Remove star  S' : 'Star  S'}
-            onClick={() => void toggleStar([thread.id])}
+            {index >= 0 && (
+              <span className="position">
+                <Roll value={index + 1} text={String(index + 1)} /> of {total}
+              </span>
+            )}
+          </div>
+          <Shift
+            className="bar-right"
+            now={String(!!thread.task && thread.task.kind !== 'wait')}
+            page={thread.id}
           >
-            <Icon name="star" className={thread.starred ? 'star' : undefined} />
-          </IconButton>
-          <IconButton
-            icon="trash"
-            label={gone ? 'Delete for good' : 'Trash  #'}
-            onClick={() => void act(gone ? 'delete' : 'trash', [thread.id])}
-          />
+            {thread.task && thread.task.kind !== 'wait' && (
+              <IconButton
+                icon="check-circle"
+                label="Done, nothing left to do  D"
+                onClick={() => void finish([thread.id])}
+              />
+            )}
+            {gone || thread.role === 'archive' ? (
+              <IconButton
+                icon={thread.role === 'junk' ? 'shield-check' : 'inbox'}
+                label={thread.role === 'junk' ? 'Not spam' : 'Move to Inbox'}
+                onClick={() => void act('inbox', [thread.id])}
+              />
+            ) : (
+              <IconButton
+                icon="archive"
+                label="Archive  E"
+                onClick={() => void act('archive', [thread.id])}
+              />
+            )}
+            <IconButton
+              icon="folder"
+              label="Move to a folder  V"
+              data-move
+              onClick={(event) => openMove(event.currentTarget, [thread.id], 'end')}
+            />
+            <IconButton
+              icon="tag"
+              label="Label  L"
+              data-label
+              onClick={(event) => openLabel(event.currentTarget, [thread.id], 'end')}
+            />
+            <span ref={clock}>
+              <IconButton
+                icon="clock"
+                label={thread.snoozed ? `Back ${when(thread.snoozed)}` : 'Snooze  H'}
+                data-on={!!thread.snoozed || undefined}
+                data-snooze
+                onClick={() => setSnoozing(true)}
+              />
+            </span>
+            <IconButton
+              label={thread.starred ? 'Remove star  S' : 'Star  S'}
+              onClick={() => void toggleStar([thread.id])}
+            >
+              <Icon name="star" className={thread.starred ? 'star' : undefined} />
+            </IconButton>
+            <IconButton
+              icon="trash"
+              label={gone ? 'Delete for good' : 'Trash  #'}
+              onClick={() => void act(gone ? 'delete' : 'trash', [thread.id])}
+            />
+          </Shift>
         </div>
       </div>
       {snoozing && clock.current && (
@@ -663,59 +700,70 @@ export function ThreadView() {
             : {})}
         />
       )}
-      <section className="pane">
-        <div className="page" ref={scroller}>
-          <div key={thread.id} className="column thread" data-up={place.current.up || undefined}>
-            <h1>
-              {thread.subject}
-              {thread.folder > 0 && !gone && <FolderTag id={thread.folder} open />}
-            </h1>
-            {messages.map((message, order) => (
-              <Card
-                key={message.id}
-                message={message}
-                thread={thread}
-                original={original.has(message.id)}
-                list={message === news && !gone}
-                last={message === last}
-                order={Math.min(order, 6)}
-                open={opened[message.id] ?? start.current.open.has(message.id)}
-                onToggle={(one) =>
-                  setOpened((old) => ({
-                    ...old,
-                    [one]: !(old[one] ?? start.current.open.has(one)),
-                  }))
-                }
-                onMenu={(event, one) => {
-                  event.preventDefault()
-                  const at =
-                    event.type === 'click'
-                      ? (event.currentTarget as HTMLElement)
-                      : { x: event.clientX, y: event.clientY }
-                  setMenu({ at, message: one })
-                }}
-              />
-            ))}
-            <footer
-              className="replies"
-              data-mine={last?.mine || undefined}
-              style={{ '--n': Math.min(messages.length - 1, 6) } as CSSProperties}
-            >
-              <button type="button" onClick={() => reply(thread, false)}>
-                Reply <kbd>R</kbd>
+      <div className="page" ref={scroller}>
+        <div key={thread.id} className="column thread" data-up={place.current.up || undefined}>
+          <h1 ref={heading}>
+            {thread.subject}
+            {thread.label > 0 && <LabelTag id={thread.label} link />}
+            {thread.folder > 0 && !gone && <FolderTag id={thread.folder} open />}
+          </h1>
+          {messages.map((message, order) => (
+            <Card
+              key={message.id}
+              message={message}
+              thread={thread}
+              original={original.has(message.id)}
+              list={message === news && !gone}
+              last={message === last}
+              order={Math.min(order, 6)}
+              open={opened[message.id] ?? start.current.open.has(message.id)}
+              onToggle={(one) =>
+                setOpened((old) => ({
+                  ...old,
+                  [one]: !(old[one] ?? start.current.open.has(one)),
+                }))
+              }
+              onMenu={(event, one) => {
+                event.preventDefault()
+                const at =
+                  event.type === 'click'
+                    ? (event.currentTarget as HTMLElement)
+                    : { x: event.clientX, y: event.clientY }
+                setMenu({ at, message: one })
+              }}
+            />
+          ))}
+          <FollowCard thread={thread} />
+          <footer
+            className="replies"
+            data-mine={last?.mine || undefined}
+            style={{ '--n': Math.min(messages.length - 1, 6) } as CSSProperties}
+          >
+            <button type="button" onClick={() => reply(thread, false)}>
+              Reply <kbd>R</kbd>
+            </button>
+            <button type="button" onClick={() => reply(thread, true)}>
+              Reply all <kbd>A</kbd>
+            </button>
+            <button type="button" onClick={() => void forward(thread)}>
+              Forward <kbd>F</kbd>
+            </button>
+            <Unfold side open={ready && !last?.mine && !note}>
+              <button
+                type="button"
+                data-busy={suggesting || undefined}
+                disabled={suggesting}
+                onClick={() => void suggest(thread)}
+              >
+                {suggesting ? 'Writing' : 'Suggest a reply'} <kbd>I</kbd>
               </button>
-              <button type="button" onClick={() => reply(thread, true)}>
-                Reply all <kbd>A</kbd>
-              </button>
-              <button type="button" onClick={() => void forward(thread)}>
-                Forward <kbd>F</kbd>
-              </button>
-              {note && <span className="replies-note">Replies aren’t read</span>}
-            </footer>
-            <Related key={thread.id} thread={thread} />
-          </div>
+            </Unfold>
+            {note && <span className="replies-note">Replies aren’t read</span>}
+            {last?.mine && !gone && thread.task?.kind !== 'follow' && <Waiting thread={thread} />}
+          </footer>
+          <Related key={thread.id} thread={thread} />
         </div>
-      </section>
+      </div>
       {menu && (
         <Menu
           anchor={menu.at}
@@ -724,6 +772,6 @@ export function ThreadView() {
           items={menuFor(menu.message)}
         />
       )}
-    </>
+    </section>
   )
 }

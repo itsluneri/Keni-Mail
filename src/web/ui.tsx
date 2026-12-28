@@ -77,12 +77,13 @@ export function Popover({
       anchor instanceof HTMLElement
         ? anchor.getBoundingClientRect()
         : new DOMRect(anchor.x, anchor.y, 0, 0)
-    const { offsetWidth: width } = it
     // A page that is still sliding in hasn't got its full height yet.
     const slides = it.querySelector<HTMLElement>('.slides')
     const page = slides?.firstElementChild
     const late = slides && page instanceof HTMLElement ? page.offsetHeight - slides.offsetHeight : 0
     const height = it.offsetHeight + late
+    const wider = slides && page instanceof HTMLElement ? page.offsetWidth - slides.offsetWidth : 0
+    const width = it.offsetWidth + wider
     const foot = anchor instanceof HTMLElement ? under(anchor) : at.bottom
     const left =
       align === 'edge' ? innerWidth : align === 'end' ? at.right - width + 6 : at.left - 6
@@ -236,31 +237,19 @@ export type MenuItem =
       danger?: boolean
       current?: boolean
       color?: string
+      /** Leads to another page of the same panel. */
+      into?: boolean
       edit?(at: { x: number; y: number }): void
       run(): void
     }
   | { title: string }
   | 'line'
 
-export function Menu({
-  items,
-  onClose,
-  head,
-  ...rest
-}: {
-  items: MenuItem[]
-  head?: ReactNode
-  onClose(): void
-  anchor: HTMLElement | { x: number; y: number }
-  align?: 'start' | 'end'
-  keep?: boolean
-  over?: boolean | undefined
-}) {
-  const line = items.indexOf('line')
-  const part = (list: MenuItem[]) => (
+export function MenuPart({ items, onClose }: { items: MenuItem[]; onClose(): void }) {
+  return (
     <div className="menu" role="menu">
       <Trail />
-      {list.map((item) => {
+      {items.map((item) => {
         if (item === 'line') return null
         if ('title' in item)
           return (
@@ -283,7 +272,7 @@ export function Menu({
               aria-current={item.current || undefined}
               data-color={item.color || undefined}
               onClick={() => {
-                onClose()
+                if (!item.into) onClose()
                 item.run()
               }}
             >
@@ -306,6 +295,24 @@ export function Menu({
       })}
     </div>
   )
+}
+
+export function Menu({
+  items,
+  onClose,
+  head,
+  ...rest
+}: {
+  items: MenuItem[]
+  head?: ReactNode
+  onClose(): void
+  anchor: HTMLElement | { x: number; y: number }
+  align?: 'start' | 'end'
+  keep?: boolean
+  over?: boolean | undefined
+}) {
+  const line = items.indexOf('line')
+  const part = (list: MenuItem[]) => <MenuPart items={list} onClose={onClose} />
   return (
     <Popover onClose={onClose} tray={line >= 0 && part(items.slice(line))} {...rest}>
       {head}

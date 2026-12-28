@@ -1,4 +1,4 @@
-import { SIGNATURE, blankDraft, forwardDraft, replyDraft } from '../shared/draft.ts'
+import { SIGNATURE, blankDraft, bodyHtml, forwardDraft, replyDraft } from '../shared/draft.ts'
 import { textToHtml } from '../shared/escape.ts'
 import type { Draft, Message, Thread } from '../shared/types.ts'
 import { engine } from './engine.ts'
@@ -39,6 +39,19 @@ export async function reply(thread: Thread, all: boolean, message = thread.messa
       : replyNote(message),
   )
 }
+
+/** Opens a reply that already says something. Nothing is sent before you press Send. */
+export async function replyWith(thread: Thread, text: string, all = true) {
+  const message = thread.messages.at(-1)
+  if (!message) return
+  const me = mine(thread.accountId)
+  show({
+    ...replyDraft(me, thread, message, all, await carry(message)),
+    html: bodyHtml(textToHtml(text), me.signature),
+  })
+}
+
+export const remind = (thread: Thread) => replyWith(thread, thread.nudge)
 
 export async function forward(
   thread: Thread,
@@ -144,6 +157,7 @@ const FILES =
 export function doubts(draft: Draft) {
   if (!draft.files.length && FILES.test(plain(draft.html)) && !draft.html.includes('<img'))
     return 'You mention a file, but none is attached.'
+  if (/_{3}/.test(plain(draft.html))) return 'There is still a gap ___ to fill in.'
   if (!draft.subject.trim()) return 'This has no subject yet.'
   return ''
 }

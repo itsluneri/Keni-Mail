@@ -3,6 +3,7 @@ import { cleanFolder, COLORS } from '../shared/folders.ts'
 import { tellAbout, tells } from '../shared/notify.ts'
 import type { Account, Address, Category, Color, Folder, Group, Own } from '../shared/types.ts'
 import { AboutPane } from './About.tsx'
+import { MoreList } from './Boxes.tsx'
 import { ClientId, Field } from './AddAccount.tsx'
 import { DIVIDER, move, orderOf, setIcon, show, useBoxes, type Box } from './boxes.ts'
 import { ADDRESS } from '../shared/draft.ts'
@@ -12,9 +13,10 @@ import { IconPick } from './IconPick.tsx'
 import { nameOf } from './format.ts'
 import { allGroups, dropGroup, keyOf, titleOf } from './groups.ts'
 import { Icon, type IconName } from './icons.tsx'
+import { LabelPane, LabelsPane } from './Labels.tsx'
 import { LicensePane } from './License.tsx'
-import { Fold, Slides, Trail, Unfold } from './motion.tsx'
-import { AiAccounts, AiApps, AiPane } from './AiPane.tsx'
+import { Fold, Grow, Shift, Slides, Trail, Unfold } from './motion.tsx'
+import { AiAccounts, AiApps, AiMay, AiModels, AiPane } from './AiPane.tsx'
 import { alone, done, Head, Line, open } from './Panel.tsx'
 import { useSort } from './sort.ts'
 import { CATEGORIES, fail, saveSettings, toast, useApp, type Panel } from './store.ts'
@@ -89,7 +91,8 @@ function Main() {
           note={settings.notify === 'none' ? 'Off' : ''}
         />
         <Way to="boxes" icon="sort" label="Mailboxes and categories" />
-        <Way to="ai" icon="robot" label="AI access" note={settings.ai ? 'On' : ''} />
+        <Way to="labels" icon="tag" label="Labels" />
+        <Way to="ai" icon="robot" label="AI" note={settings.ai ? 'On' : ''} />
         <Way
           to="license"
           icon="license"
@@ -222,6 +225,26 @@ function MailPane() {
             onChange={(undoSeconds) => void saveSettings({ undoSeconds })}
           />
         </Line>
+        <Line label="Remind me" note="If nobody answers">
+          <Choice
+            label="Remind me if nobody answers"
+            value={settings.followDays}
+            options={[
+              [0, 'Off'],
+              [2, '2 d'],
+              [3, '3 d'],
+              [7, '7 d'],
+            ]}
+            onChange={(followDays) => void saveSettings({ followDays })}
+          />
+        </Line>
+        <Line label="Deliveries" note="Hidden until the parcel comes">
+          <Switch
+            label="Deliveries"
+            on={settings.parcels}
+            onChange={(parcels) => void saveSettings({ parcels })}
+          />
+        </Line>
         <Line label="Load pictures" note="Senders can tell when you do">
           <Switch
             label="Load pictures"
@@ -330,7 +353,7 @@ function NewsPane() {
           )}
         </div>
       </Unfold>
-      <div className="panel-foot">
+      <Shift className="panel-foot" now={settings.banners}>
         {SYSTEM && settings.banners === 'system' && (
           <button type="button" className="text-button" onClick={() => bridge.noteSettings()}>
             {bridge.platform === 'win32' ? 'Windows settings' : `Settings of ${SYSTEM}`}
@@ -346,7 +369,7 @@ function NewsPane() {
         >
           Send a test
         </button>
-      </div>
+      </Shift>
     </>
   )
 }
@@ -418,20 +441,20 @@ function AccountPane({ account }: { account: Account }) {
                 placeholder="Enter a new one to replace it"
                 onChange={(event) => setPassword(event.target.value)}
               />
-              {password && (
-                <button type="submit" className="text-button strong">
-                  Save
-                </button>
-              )}
+              <button type="submit" className="text-button strong late" disabled={!password}>
+                Save
+              </button>
             </Field>
           </form>
         )}
-        {error && <p className="help problem">{error}</p>}
+        <Unfold open={!!error}>
+          <p className="help problem">{error}</p>
+        </Unfold>
       </div>
-      <div className="panel-foot">
+      <Shift className="panel-foot" now={String(sure)}>
         {sure ? (
           <>
-            <p className="help">Mail stays on the server. Unsent drafts here are deleted.</p>
+            <p className="help">Your mail stays online. Unsent drafts are deleted.</p>
             <button type="button" className="text-button" onClick={() => setSure(false)}>
               Keep it
             </button>
@@ -451,34 +474,39 @@ function AccountPane({ account }: { account: Account }) {
             Remove account…
           </button>
         )}
-      </div>
+      </Shift>
     </>
   )
 }
 
 const Pin = ({ box }: { box: Box }) => {
   const settings = useApp((s) => s.settings)
-  if (settings?.layout === 'side') return null
   const up = orderOf(settings).indexOf(box.key) < orderOf(settings).indexOf(DIVIDER)
   return (
-    <IconButton
-      icon="tabs"
-      label={up ? 'Put into •••' : 'Show in the bar'}
-      aria-label={`${up ? 'Put into •••' : 'Show in the bar'}: ${box.label}`}
-      aria-pressed={up}
-      className="icon-button pin"
-      onClick={() => (up ? move(box.key, null, DIVIDER) : move(box.key, DIVIDER))}
-    />
+    <Unfold side open={settings?.layout !== 'side'}>
+      <IconButton
+        icon="tabs"
+        label={up ? 'Put into •••' : 'Show in the bar'}
+        aria-label={`${up ? 'Put into •••' : 'Show in the bar'}: ${box.label}`}
+        aria-pressed={up}
+        className="icon-button pin"
+        onClick={() => (up ? move(box.key, null, DIVIDER) : move(box.key, DIVIDER))}
+      />
+    </Unfold>
   )
 }
 
 const boxRow = (box: Box, on: boolean) => (
-  <div key={box.key} className="setting box-row" {...(on ? { 'data-key': box.key } : {})}>
+  <div
+    key={box.key}
+    className="setting box-row"
+    data-shift={box.key}
+    {...(on ? { 'data-key': box.key } : {})}
+  >
     <Icon name="grip" size={16} className="grip" />
     <Icon name={box.icon} size={16} data-color={box.color || undefined} />
     <span>{box.label}</span>
     <span data-no-sort>
-      {on && <Pin box={box} />}
       {(box.icon === 'tag' || box.view.kind === 'folder') && (
         <IconButton
           icon="pencil"
@@ -489,6 +517,7 @@ const boxRow = (box: Box, on: boolean) => (
           }
         />
       )}
+      {on && <Pin box={box} />}
       <IconButton
         icon={on ? 'eye' : 'eye-off'}
         label={on ? 'Hide' : 'Show'}
@@ -498,6 +527,9 @@ const boxRow = (box: Box, on: boolean) => (
     </span>
   </div>
 )
+
+const names = (...lists: (Box | null)[][]) =>
+  lists.map((list) => list.map((one) => one?.key ?? '|').join()).join(' / ')
 
 function Folders() {
   const every = useApp((s) => !s.accountId)
@@ -516,16 +548,18 @@ function Folders() {
           New folder
         </button>
       </Head>
-      {folders.length > 0 && (
-        <div className="panel-part box-list" onPointerDown={sort}>
-          {folders.map((box) => boxRow(box, true))}
-        </div>
-      )}
-      {gone.length > 0 && (
-        <div className="panel-part box-list" data-away>
-          {gone.map((box) => boxRow(box, false))}
-        </div>
-      )}
+      <Shift className="box-lists" now={names(folders, gone)}>
+        {folders.length > 0 && (
+          <div className="panel-part box-list" onPointerDown={sort}>
+            {folders.map((box) => boxRow(box, true))}
+          </div>
+        )}
+        {gone.length > 0 && (
+          <div className="panel-part box-list" data-away>
+            {gone.map((box) => boxRow(box, false))}
+          </div>
+        )}
+      </Shift>
       {!folders.length && !gone.length && (
         <div className="panel-part padded">
           <p className="help">
@@ -564,24 +598,28 @@ function Boxes() {
           />
         </Line>
       </div>
-      <div className="panel-part box-list" onPointerDown={sort}>
-        {shown.map((box) =>
-          box ? (
-            boxRow(box, true)
-          ) : (
-            <div key="|" className="setting box-row box-line" data-key="|">
-              <Icon name="grip" size={16} className="grip" />
-              <i />
-              {settings?.layout !== 'side' && <small>In the ••• menu</small>}
-            </div>
-          ),
-        )}
-      </div>
-      {away.length > 0 && (
-        <div className="panel-part box-list" data-away>
-          {away.map((box) => boxRow(box, false))}
+      <Shift className="box-lists" now={names(shown, away)}>
+        <div className="panel-part box-list" onPointerDown={sort}>
+          {shown.map((box) =>
+            box ? (
+              boxRow(box, true)
+            ) : (
+              <div key="|" className="setting box-row box-line" data-key="|" data-shift="|">
+                <Icon name="grip" size={16} className="grip" />
+                <i />
+                <Unfold side open={settings?.layout !== 'side'}>
+                  <small>In the ••• menu</small>
+                </Unfold>
+              </div>
+            ),
+          )}
         </div>
-      )}
+        {away.length > 0 && (
+          <div className="panel-part box-list" data-away>
+            {away.map((box) => boxRow(box, false))}
+          </div>
+        )}
+      </Shift>
       <div className="panel-part">
         <button type="button" className="setting link-row" onClick={() => open('folders')}>
           <Icon name="folder" size={16} />
@@ -590,7 +628,7 @@ function Boxes() {
           <Icon name="chevron-right" size={14} />
         </button>
       </div>
-      {settings?.boxes.length || settings?.hidden.length ? (
+      <Unfold open={!!(settings?.boxes.length || settings?.hidden.length)}>
         <div className="panel-foot">
           <button
             type="button"
@@ -600,7 +638,7 @@ function Boxes() {
             Put everything back
           </button>
         </div>
-      ) : null}
+      </Unfold>
     </>
   )
 }
@@ -719,13 +757,13 @@ function IconPane({ box }: { box: string }) {
       <div className="panel-part">
         <Tabs />
       </div>
-      {settings?.icons[box] && (
+      <Unfold open={!!settings?.icons[box]}>
         <div className="panel-foot">
           <button type="button" className="text-button" onClick={() => setIcon(box, 'tag')}>
             Use the first one again
           </button>
         </div>
-      )}
+      </Unfold>
     </>
   )
 }
@@ -826,7 +864,7 @@ function FolderPane({ folder }: { folder: Folder | undefined }) {
         </div>
         <IconPick value={icon} color={color} onPick={draw} />
       </form>
-      <div className="panel-foot">
+      <Shift className="panel-foot" now={String(sure)}>
         {folder && sure ? (
           <>
             <span className="help">Its mail moves to Archive.</span>
@@ -856,7 +894,7 @@ function FolderPane({ folder }: { folder: Folder | undefined }) {
             </button>
           </>
         )}
-      </div>
+      </Shift>
     </>
   )
 }
@@ -868,6 +906,13 @@ const KEYS: [string, string[]][] = [
   ['Archive', ['E']],
   ['Move to Trash', ['#']],
   ['Move to Spam', ['!']],
+  ['Do anything', [MAC ? '⌘K' : 'Ctrl K']],
+  ['Ask about your mail', [MAC ? '⌘J' : 'Ctrl J']],
+  ['Suggest a reply, with AI on', ['I']],
+  ['Done, off “Needs you”', ['D']],
+  ['Label', ['L']],
+  ['Wait for an answer', ['W']],
+  ['Show other mails while reading', ['B']],
   ['Move to a folder', ['V']],
   ['Snooze', ['H']],
   ['Star', ['S']],
@@ -922,15 +967,15 @@ function Ids() {
 }
 
 const depthOf = (panel: Panel) =>
-  panel === 'main'
+  panel === 'main' || panel === 'more'
     ? 0
     : /^folder(:|$)/.test(String(panel))
       ? 3
-      : /^(ai-|own|folders|icon:)/.test(String(panel))
+      : /^(ai-|own|folders|icon:|label$|label:)/.test(String(panel))
         ? 2
         : 1
 
-export function SettingsMenu({ panel }: { panel: Panel }) {
+function Page({ panel }: { panel: Panel }) {
   const account = useApp((s) => s.accounts.find((one) => one.id === panel))
   const group = useApp((s) =>
     s.accounts.flatMap((one) => one.groups).find((one) => keyOf(one) === panel),
@@ -938,6 +983,31 @@ export function SettingsMenu({ panel }: { panel: Panel }) {
   const folder = useApp((s) =>
     s.accounts.flatMap((one) => one.folders).find((one) => `folder:${one.id}` === panel),
   )
+  const label = useApp((s) => s.labels.find((one) => `label:${one.id}` === panel))
+  if (panel === 'ids') return <Ids />
+  if (panel === 'license') return <LicensePane />
+  if (panel === 'list') return <ListPane />
+  if (panel === 'mail') return <MailPane />
+  if (panel === 'news') return <NewsPane />
+  if (panel === 'about') return <AboutPane />
+  if (String(panel).startsWith('icon:')) return <IconPane box={String(panel).slice(5)} />
+  if (panel === 'ai') return <AiPane />
+  if (panel === 'ai-may') return <AiMay />
+  if (panel === 'ai-models') return <AiModels />
+  if (panel === 'ai-apps') return <AiApps />
+  if (panel === 'ai-accounts') return <AiAccounts />
+  if (panel === 'label' || label) return <LabelPane label={label} />
+  if (panel === 'labels' || String(panel).startsWith('label:')) return <LabelsPane />
+  if (panel === 'keys') return <Keys />
+  if (panel === 'own' || group) return <GroupPane group={group} />
+  if (panel === 'folder' || folder) return <FolderPane folder={folder} />
+  if (panel === 'folders' || String(panel).startsWith('folder:')) return <Folders />
+  if (panel === 'boxes' || String(panel).startsWith('own:')) return <Boxes />
+  if (account) return <AccountPane account={account} />
+  return <Main />
+}
+
+export function SettingsMenu({ panel }: { panel: Panel }) {
   const spot = useApp((s) => s.spot)
   const [gear] = useState(
     () => document.querySelector<HTMLElement>('[data-settings]') ?? { x: innerWidth - 22, y: 56 },
@@ -948,44 +1018,17 @@ export function SettingsMenu({ panel }: { panel: Panel }) {
       anchor={spot?.at ?? gear}
       align={spot ? 'start' : 'edge'}
       stay
+      fit={spot?.first === 'more' ? panel : undefined}
       onClose={() => open(null)}
     >
-      <div className="panel">
+      <div className="panel" data-small={panel === 'more' || undefined}>
         <Slides page={String(panel)} depth={depthOf(panel)}>
-          {panel === 'ids' ? (
-            <Ids />
-          ) : panel === 'license' ? (
-            <LicensePane />
-          ) : panel === 'list' ? (
-            <ListPane />
-          ) : panel === 'mail' ? (
-            <MailPane />
-          ) : panel === 'news' ? (
-            <NewsPane />
-          ) : panel === 'about' ? (
-            <AboutPane />
-          ) : String(panel).startsWith('icon:') ? (
-            <IconPane box={String(panel).slice(5)} />
-          ) : panel === 'ai' ? (
-            <AiPane />
-          ) : panel === 'ai-apps' ? (
-            <AiApps />
-          ) : panel === 'ai-accounts' ? (
-            <AiAccounts />
-          ) : panel === 'keys' ? (
-            <Keys />
-          ) : panel === 'own' || group ? (
-            <GroupPane group={group} />
-          ) : panel === 'folder' || folder ? (
-            <FolderPane folder={folder} />
-          ) : panel === 'folders' || String(panel).startsWith('folder:') ? (
-            <Folders />
-          ) : panel === 'boxes' || String(panel).startsWith('own:') ? (
-            <Boxes />
-          ) : account ? (
-            <AccountPane account={account} />
+          {panel === 'more' ? (
+            <MoreList />
           ) : (
-            <Main />
+            <Grow>
+              <Page panel={panel} />
+            </Grow>
           )}
         </Slides>
       </div>

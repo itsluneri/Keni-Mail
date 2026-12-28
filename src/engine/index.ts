@@ -43,6 +43,9 @@ const ready = createEngine({
     desktop: process.env.MONOMAIL_AI_DESKTOP ?? '',
     downloads: process.env.MONOMAIL_DOWNLOADS ?? '',
   },
+  ...(process.env.MONOMAIL_DEMO && process.env.MONOMAIL_OLLAMA
+    ? { ollama: { base: process.env.MONOMAIL_OLLAMA } }
+    : {}),
   ...(process.env.MONOMAIL_LOGOS ? { findLogo: demoLogo, leave: async () => true } : {}),
 })
 

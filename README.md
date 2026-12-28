@@ -73,6 +73,12 @@ Microsoft only accepts its own sign-in, and every mail app needs an ID for that.
 | `E`                                       | Archive                      |
 | `#` or `Backspace`                        | Trash                        |
 | `V`                                       | Move to a folder             |
+| `D`                                       | Done, off “Needs you”        |
+| `L`                                       | Label                        |
+| `W`                                       | Wait for an answer           |
+| `B`                                       | Other mails while reading    |
+| `⌘K`                                      | Do anything by typing it     |
+| `⌘J` / `I`                                | Ask, suggest a reply (AI)    |
 | `H`                                       | Snooze                       |
 | `S` / `U` / `!`                           | Star / read or unread / spam |
 | `R` / `A` / `F`                           | Reply / reply all / forward  |
@@ -104,6 +110,18 @@ Type Markdown and it turns into real formatting as you go. People get a normal, 
 
 `Backspace` or `⌘Z` right after a change brings back what you typed. Pasted Markdown is formatted too, and `⌘Z` turns it back into plain text.
 
+## Needs you, labels and deliveries
+
+**Needs you** collects the mail that waits for you. What is urgent is at the top under **High priority**, with the sentence that asks for something next to it. Press `D` when a mail is done. It stays in your inbox and comes back if the person writes again.
+
+- **Nobody answered:** when you ask somebody something and hear nothing for 3 days, your mail comes back under High priority with a reminder that is ready to send. Press `W` on a mail to pick another day. Mono Mail goes by answers, not by whether somebody opened your mail, because that would need tracking.
+- **Labels:** Delivery, Order, Bill, Travel, Meeting and Sign-in are set for you. Press `L` to change one, and mail from the same shop or service gets it from then on. **Settings, Labels** has your own ones: say what belongs in there with a few words.
+- **Deliveries:** a mail about a parcel hides until the day it comes. If the parcel is late, it hides until the new day. When it arrived, you see that mail and the older ones about the same order move to Archive.
+
+All of this works without AI and stays on your computer. **Settings, Reading and sending** turns the reminders and the deliveries off.
+
+While you read, the tabs stay where they are. Move the pointer to the left edge to see the other mails, or press `B` to keep them open.
+
 ## Mailboxes, folders and categories
 
 Categories and the inbox are tabs. Starred, Sent, Spam and the others are in the `•••` menu, together with your folders. Drag the tabs to sort them, or right-click one to move it into the menu and back. **Settings, Mailboxes and categories** shows them all in one list, and can put them on the left instead of on top.
@@ -118,12 +136,26 @@ To give a sender a category of their own, click their name in a message, or righ
 
 New mail shows up as a notification of your system, and as a small card in the corner while you use Mono Mail. **Settings, Notifications** decides which mail, with a switch for each category, and has a button for a test. If nothing pops up, press **No** after the test. Mono Mail then shows its own cards at the top right of the screen, also while your computer is set to quiet. They are left out of screen recordings and shared screens where the system allows it.
 
-## Use it with AI apps
+## AI
+
+**Settings, AI** has one switch. While it is off, there is no AI anywhere in the app.
+
+### On your computer
+
+The AI in Mono Mail runs on your own computer with [Ollama](https://ollama.com/download), a free app, so your mail stays there. Turn the switch on, open Ollama once and pick a size: small (1.6 GB), medium (3.2 GB) or large (8.3 GB).
+
+- **The sidebar** (`⌘J`) answers questions about your mail, sorts it and writes drafts. It can’t send or delete anything. Hide it whenever you like.
+- **New mail** gets a priority with a reason, and a label where the simple rules found none. Reminders are written to fit the mail.
+- **Writing:** `I` writes a first reply, with `___` where only you know the answer. The robot button fixes spelling or makes a text shorter, friendlier or more formal.
+
+Models that Ollama runs on its own servers are left out.
+
+### Other AI apps
 
 Mono Mail has an MCP server, so an AI app can work with your mail: find things, sort the inbox, write replies and send them.
 
-1. Open **Settings**, **AI access** and turn it on.
-2. Open **Connect an app** and pick yours. After **Add**, quit that app and open it again. For one in the terminal, copy the command and run it there. All others take the copied setup.
+1. Open **Settings**, **AI** and turn it on.
+2. Open **Connect other AI apps** and pick yours. After **Add**, quit that app and open it again. For one in the terminal, copy the command and run it there. All others take the copied setup.
 3. Ask something like "What came in today that I need to answer?"
 
 You decide what it may do. Each ability is **Off**, **Ask** or **Allow**:
@@ -131,7 +163,7 @@ You decide what it may do. Each ability is **Off**, **Ask** or **Allow**:
 | Ability               | At first | What it covers                                            |
 | --------------------- | -------- | --------------------------------------------------------- |
 | Read and search       | Allow    | Mail, attachments, contacts                               |
-| Sort and snooze       | Allow    | Archive, star, read, spam, snooze, folders, categories    |
+| Sort and snooze       | Allow    | Archive, star, spam, snooze, folders, categories, labels  |
 | Write drafts          | Allow    | New mail, replies and forwards, without sending           |
 | Send mail             | Ask      | Now or later                                              |
 | Delete mail           | Ask      | Trash, for good, and whole folders                        |
@@ -143,8 +175,7 @@ You decide what it may do. Each ability is **Off**, **Ask** or **Allow**:
 - You can hide accounts from AI apps. They can never see passwords, add or remove accounts, or change these permissions.
 - Mail is written by strangers and can try to trick an AI. Keep **Send mail** on Ask unless you have a good reason.
 - What an AI app reads goes to the company behind it.
-- It works over a private file on your computer, not over the network. If Mono Mail is closed on a Mac, it starts in the background without a window.
-- It doesn't work on Windows yet.
+- It works over a private connection on your computer, not over the network. If Mono Mail is closed on a Mac, it starts in the background without a window. On Windows, open Mono Mail first.
 
 ## Spam
 

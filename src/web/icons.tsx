@@ -5,7 +5,7 @@ export type IconName = keyof typeof SOLID
 
 export function Icon({
   name,
-  size = 17,
+  size = 16,
   bold,
   ...rest
 }: { name: IconName; size?: number; bold?: boolean } & SVGProps<SVGSVGElement>) {
