@@ -11,12 +11,16 @@ import type {
   EngineApi,
   EngineEvent,
   EngineMethod,
+  LeaveResult,
+  Leaving,
+  ListTarget,
   NewAccount,
   Settings,
   SyncState,
   Undo,
   View,
 } from '../shared/types.ts'
+import { hasLeft } from '../shared/leave.ts'
 import { tells } from '../shared/notify.ts'
 import { SHOP } from '../shared/shop.ts'
 import { Resend, ResendSync } from './resend.ts'
@@ -546,6 +550,56 @@ export async function createEngine(deps: EngineDeps) {
   ]
   for (const one of checks) one.unref()
 
+  const leaving = new Set<string>()
+  const listKey = (accountId: number, address: string) =>
+    `${accountId} ${address.trim().toLowerCase()}`
+
+  async function requestLeave(
+    accountId: number,
+    who: string,
+    messageId: number,
+    bulk: boolean,
+  ): Promise<Leaving | null> {
+    const account = store.account(accountId)
+    const mail = store.listMail(accountId, who, messageId)
+    if (!account || !mail || (bulk && (!mail.eligible || hasLeft(mail.left, mail.date))))
+      return null
+    if (mail.verdict === 'spam')
+      throw new Error('This looks like spam. Move it to Spam instead of answering it.')
+    const ways = waysOut(mail.unsubscribe)
+    const done = (how: 'done' | 'mail') => {
+      if (!mail.notice) store.leave(accountId, who, Date.now())
+      changed(accountId)
+      return { how, url: '' }
+    }
+    const sync = syncs.get(accountId)
+    let failed = false
+    if (ways.web && mail.srv_uid && mail.srv_folder_id && sync instanceof AccountSync) {
+      const headers = await sync.headersOf(mail.srv_folder_id, mail.srv_uid).catch(() => null)
+      if (!headers) failed = true
+      else if (isOneClick(headers)) {
+        if (await (deps.leave ?? postOneClick)(ways.web).catch(() => false)) return done('done')
+        failed = true
+      }
+    }
+    const to = readMailto(ways.mail)
+    if (to && sync instanceof AccountSync) {
+      const { raw, envelope } = await plainMessage(account, to.address, to.subject, to.body)
+      const sent = await hand(account, envelope, raw).then(
+        () => true,
+        (error: unknown) => {
+          if (bulk || !ways.web)
+            throw new Error(explain(error, account.smtp.host), { cause: error })
+          return false
+        },
+      )
+      if (sent) return done('mail')
+    }
+    if (bulk && failed) throw new Error('Unsubscribe request failed.')
+    if (ways.web) return { how: 'page', url: ways.web }
+    throw new Error('This sender didn’t add a way to unsubscribe.')
+  }
+
   const api: EngineApi = {
     license: () => {
       void license.count().catch(() => {})
@@ -744,45 +798,59 @@ export async function createEngine(deps: EngineDeps) {
       changed(accountId)
     },
     subscriptions: (accountId) => store.subscriptions(accountId),
+    listsToLeave(threadIds) {
+      const lists = new Map<string, ListTarget>()
+      for (const { accountId, address, messageId, unsubscribe, left, date } of store.selectedLists(
+        threadIds,
+      )) {
+        const key = listKey(accountId, address)
+        if (lists.has(key) || leaving.has(key) || hasLeft(left, date)) continue
+        const { web, mail } = waysOut(unsubscribe)
+        if (!URL.canParse(web) && !readMailto(mail)) continue
+        lists.set(key, { accountId, address, messageId })
+      }
+      return [...lists.values()]
+    },
+    async leaveLists(lists) {
+      const result: LeaveResult = { sent: 0, manual: [], failed: [], skipped: 0 }
+      // Reserve the entire selection before the first network call.
+      const reserved = lists.filter(({ accountId, address, messageId }) => {
+        const key = listKey(accountId, address)
+        if (!messageId || leaving.has(key)) return false
+        leaving.add(key)
+        return true
+      })
+      result.skipped = lists.length - reserved.length
+      for (const list of reserved) {
+        const { accountId, address, messageId } = list
+        try {
+          const answer = await requestLeave(accountId, address, messageId, true)
+          if (!answer) result.skipped++
+          else if (answer.how === 'page') result.manual.push(list)
+          else result.sent++
+        } catch {
+          result.failed.push(list)
+        } finally {
+          leaving.delete(listKey(accountId, address))
+        }
+      }
+      return result
+    },
     async leaveList(accountId, address, messageId = 0) {
-      const who = address.toLowerCase()
-      const account = store.account(accountId)
-      const mail = store.listMail(accountId, who, messageId)
-      if (!account || !mail) throw new Error('This sender didn’t add a way to unsubscribe.')
-      if (mail.verdict === 'spam')
-        throw new Error('This looks like spam. Move it to Spam instead of answering it.')
-      const ways = waysOut(mail.unsubscribe)
-      const done = (how: 'done' | 'mail') => {
-        if (!mail.notice) store.leave(accountId, who, Date.now())
-        changed(accountId)
-        return { how, url: '' }
+      const who = address.trim().toLowerCase()
+      const key = listKey(accountId, who)
+      if (leaving.has(key)) throw new Error('Already unsubscribing from this sender.')
+      leaving.add(key)
+      try {
+        const answer = await requestLeave(accountId, who, messageId, false)
+        if (!answer) throw new Error('This sender didn’t add a way to unsubscribe.')
+        return answer
+      } finally {
+        leaving.delete(key)
       }
-      const sync = syncs.get(accountId)
-      if (ways.web && mail.srv_uid && mail.srv_folder_id && sync instanceof AccountSync) {
-        const headers = await sync.headersOf(mail.srv_folder_id, mail.srv_uid).catch(() => ({}))
-        if (
-          isOneClick(headers) &&
-          (await (deps.leave ?? postOneClick)(ways.web).catch(() => false))
-        )
-          return done('done')
-      }
-      const to = readMailto(ways.mail)
-      if (to && sync instanceof AccountSync) {
-        const { raw, envelope } = await plainMessage(account, to.address, to.subject, to.body)
-        const sent = await hand(account, envelope, raw).then(
-          () => true,
-          (error: unknown) => {
-            if (!ways.web) throw new Error(explain(error, account.smtp.host), { cause: error })
-            return false
-          },
-        )
-        if (sent) return done('mail')
-      }
-      if (ways.web) return { how: 'page', url: ways.web }
-      throw new Error('This sender didn’t add a way to unsubscribe.')
     },
     markLeft(accountId, address) {
-      store.leave(accountId, address.toLowerCase(), Date.now())
+      store.leave(accountId, address.trim().toLowerCase(), Date.now())
       changed(accountId)
     },
     async addFolder(accountId, name, color = '', icon = '') {

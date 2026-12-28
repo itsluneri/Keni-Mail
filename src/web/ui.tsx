@@ -228,6 +228,19 @@ export function Suggest({
   )
 }
 
+// The menu can disappear or change under the second click of a double-click.
+function preventClickThrough() {
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (event.detail < 2) return
+      event.stopPropagation()
+      event.preventDefault()
+    },
+    { capture: true, once: true, signal: AbortSignal.timeout(600) },
+  )
+}
+
 export type MenuItem =
   | {
       label: string
@@ -236,6 +249,10 @@ export type MenuItem =
       danger?: boolean
       current?: boolean
       color?: string
+      submenu?: { label: string; additional: number; open(): void }
+      preventClickThrough?: boolean
+      checked?: boolean
+      disabled?: boolean
       edit?(at: { x: number; y: number }): void
       run(): void
     }
@@ -278,19 +295,55 @@ export function Menu({
           <div key={item.label} className="menu-line" onContextMenu={more}>
             <button
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              aria-checked={item.checked}
+              disabled={item.disabled}
               className={item.danger ? 'menu-item danger' : 'menu-item'}
               aria-current={item.current || undefined}
               data-color={item.color || undefined}
               onClick={() => {
-                onClose()
+                if (item.preventClickThrough) preventClickThrough()
+                if (item.checked === undefined) onClose()
                 item.run()
               }}
             >
+              {item.checked !== undefined && (
+                <i className={item.checked ? 'tick on' : 'tick'}>
+                  {item.checked && <Icon name="check" size={12} bold />}
+                </i>
+              )}
               {item.icon && <Icon name={item.icon} size={16} />}
               <span>{item.label}</span>
               {item.hint && <small>{item.hint}</small>}
             </button>
+            {item.submenu && (
+              <button
+                type="button"
+                className="menu-more submenu"
+                aria-label={item.submenu.label}
+                aria-haspopup="menu"
+                onClick={() => {
+                  preventClickThrough()
+                  onClose()
+                  item.submenu?.open()
+                }}
+              >
+                +{item.submenu.additional}
+                <svg
+                  width="5"
+                  height="10"
+                  viewBox="0 0 5 10"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden
+                >
+                  <path d="M.7 1.4 4.3 5 .7 8.6" />
+                </svg>
+              </button>
+            )}
             {item.edit && (
               <button
                 type="button"

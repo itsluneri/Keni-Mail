@@ -12,7 +12,10 @@ import { eras } from '../shared/eras.ts'
 import { Avatar, isKnown, useLogo } from './Avatar.tsx'
 import { Blank } from './Blank.tsx'
 import { compose, openDraft } from './compose.ts'
-import { leaveSender } from './leave.ts'
+import { engine } from './engine.ts'
+import { leaveSelected, leaveSender } from './leave.ts'
+import { LeaveMenu } from './LeaveMenu.tsx'
+import { nameLists, type NamedList } from './listNames.ts'
 import { Subscriptions } from './Subscriptions.tsx'
 import { FolderTag } from './Folders.tsx'
 import { FIRST_DAY, TITLES, count, nameOf, short, time, when } from './format.ts'
@@ -25,6 +28,7 @@ import { usePaint } from './paint.ts'
 import {
   CATEGORIES,
   act,
+  fail,
   get,
   goView,
   keepPlace,
@@ -461,7 +465,14 @@ export function List() {
   const scroller = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState({ from: 0, to: 40 })
   const [snoozing, setSnoozing] = useState<{ anchor: HTMLElement; id: string } | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
+  const [menu, setMenu] = useState<{
+    x: number
+    y: number
+    id: string
+    selection: ReadonlySet<string>
+    lists?: NamedList[]
+    chooseLists?: boolean
+  } | null>(null)
   const drafts = view.kind === 'role' && view.role === 'drafts' ? all : []
   const rows = page.rows
   const query = view.kind === 'search' ? view.query : ''
@@ -525,8 +536,21 @@ export function List() {
     return [beside(index - 1) && 'up', beside(index + 1) && 'down'].filter(Boolean).join(' ')
   }
   const junk = view.kind === 'role' && view.role === 'junk'
-  const chosen = menu && rows.find((row) => row.id === menu.id)
+  const chosen = menu && menu.selection === selected && rows.find((row) => row.id === menu.id)
   const who = chosen && !chosen.mine ? { name: chosen.sender, address: chosen.address } : null
+  const openMenu = (event: MouseEvent, id: string) => {
+    event.preventDefault()
+    set({ cursor: rows.findIndex((one) => one.id === id) })
+    const at = { x: event.clientX, y: event.clientY, id, selection: selected }
+    setMenu(at)
+    if (junk || selected.size < 2 || !selected.has(id)) return
+    void engine.listsToLeave([...selected]).then((found) => {
+      const lists = nameLists(found, addresses(accounts))
+      setMenu((current) => (current === at ? { ...at, lists } : current))
+    }, fail)
+  }
+  const lists = menu?.lists ?? []
+  const multiple = chosen && selected.size > 1 && selected.has(chosen.id)
   return (
     <>
       <ListHeader />
@@ -579,11 +603,7 @@ export function List() {
                   preview={preview}
                   from={names.get(row.accountId) ?? ''}
                   onSnooze={(anchor, id) => setSnoozing({ anchor, id })}
-                  onMenu={(event, id) => {
-                    event.preventDefault()
-                    set({ cursor: rows.findIndex((one) => one.id === id) })
-                    setMenu({ x: event.clientX, y: event.clientY, id })
-                  }}
+                  onMenu={openMenu}
                 />
               ))}
             </div>
@@ -603,7 +623,10 @@ export function List() {
           onPick={(at) => void snooze(at, [snoozing.id])}
         />
       )}
-      {menu && chosen && (
+      {menu?.chooseLists && chosen && (
+        <LeaveMenu anchor={menu} lists={lists} onClose={() => setMenu(null)} />
+      )}
+      {menu && !menu.chooseLists && chosen && (
         <Menu
           anchor={menu}
           onClose={() => setMenu(null)}
@@ -644,15 +667,32 @@ export function List() {
               : []),
             'line',
             ...(who && !junk ? placeItems(who, chosen.accountId) : []),
-            ...(who && !junk && chosen.list
+            ...(lists.length
               ? [
                   {
                     label: 'Unsubscribe',
                     icon: 'mail-open' as const,
-                    run: () => void leaveSender(chosen.accountId, who.address, who.name),
+                    preventClickThrough: true,
+                    submenu:
+                      lists.length > 1
+                        ? {
+                            label: `Choose mailing lists (${lists.length} total)`,
+                            additional: lists.length - 1,
+                            open: () => setMenu({ ...menu, chooseLists: true }),
+                          }
+                        : undefined,
+                    run: () => void leaveSelected(lists.map((one) => one.target)),
                   },
                 ]
-              : []),
+              : !multiple && who && !junk && chosen.list
+                ? [
+                    {
+                      label: 'Unsubscribe',
+                      icon: 'mail-open' as const,
+                      run: () => void leaveSender(chosen.accountId, who.address, who.name),
+                    },
+                  ]
+                : []),
             junk
               ? {
                   label: 'Not spam',
