@@ -290,6 +290,11 @@ function guard() {
 
 const VIEWER = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/'
 
+// Center the native 14pt buttons in the zoomed 52px account row (minimum 28pt).
+function trafficLightPosition(zoom: number) {
+  return { x: 19, y: Math.round(Math.max(14, 26 * zoom) - 7) }
+}
+
 /** A window with the app in it. `hash` tells the page which mail it is only for. */
 function makePage(
   size: { width: number; height: number; minWidth: number; minHeight: number },
@@ -302,7 +307,7 @@ function makePage(
     backgroundColor: background(),
     titleBarStyle: 'hidden',
     ...(MAC
-      ? { trafficLightPosition: { x: 19, y: 19 } }
+      ? { trafficLightPosition: trafficLightPosition(1) }
       : { icon: nativeImage.createFromDataURL(icon) }),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -315,6 +320,10 @@ function makePage(
       additionalArguments: [`--keni-mail-clock=${clock()}`],
     },
   })
+  if (MAC)
+    page.webContents.ipc.on('zoom-changed', () => {
+      page.setWindowButtonPosition(trafficLightPosition(page.webContents.getZoomFactor()))
+    })
   // Unpackaged, a Start menu shortcut with our app ID would decide the taskbar icon, so the window has its own.
   if (process.platform === 'win32' && !app.isPackaged)
     page.setAppDetails({
