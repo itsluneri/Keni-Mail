@@ -459,7 +459,7 @@ test('the client secret is encrypted, also one saved by an older version', async
     emit: () => {},
   })
   const { api } = engine
-  assert.equal((await stat(dir)).mode & 0o777, 0o700)
+  if (process.platform !== 'win32') assert.equal((await stat(dir)).mode & 0o777, 0o700)
   assert.equal(api.settings().googleClientSecret, 'saved')
   let text = 'old-and-readable'
   const gone = async () => {

@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import type { Address, Draft, DraftFile } from '../shared/types.ts'
+import type { Address, Draft, DraftFile, Rewrite } from '../shared/types.ts'
+import { textToHtml } from '../shared/escape.ts'
 import type { ReplyNote } from '../shared/notes.ts'
+import { useReady } from './Assist.tsx'
 import { Avatar, siteFor } from './Avatar.tsx'
 import { ADDRESS, SIGNATURE, people as parse, signatureHtml } from '../shared/draft.ts'
 import { closeCompose, doubts, isEmpty, send } from './compose.ts'
@@ -8,13 +10,20 @@ import { bridge, engine } from './engine.ts'
 import { Format, FormatBubble } from './Format.tsx'
 import { nameOf, size } from './format.ts'
 import { cleanSimple } from './html.ts'
-import { Icon } from './icons.tsx'
+import { Icon, type IconName } from './icons.tsx'
 import { insertPlain, pasteText, tidy, useMarks } from './marks.ts'
 import { Original } from './Original.tsx'
-import { Unfold, useLeave } from './motion.tsx'
-import { hideToast, set, toast, useApp } from './store.ts'
+import { Grow, Shift, Unfold, useLeave, useShift } from './motion.tsx'
+import { fail, hideToast, set, toast, useApp } from './store.ts'
 import { tip } from './Tip.tsx'
 import { IconButton, Menu, Popover, Suggest, WhenMenu } from './ui.tsx'
+
+const REWRITES: [Rewrite, string, IconName][] = [
+  ['fix', 'Fix spelling', 'check'],
+  ['short', 'Shorter', 'scissors'],
+  ['kind', 'Friendlier', 'heart'],
+  ['formal', 'More formal', 'briefcase'],
+]
 
 const isBlank = (it: HTMLElement) => {
   const copy = it.cloneNode(true) as HTMLElement
@@ -46,6 +55,7 @@ export function People({
   const [at, setAt] = useState(0)
   const box = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
+  useShift(box, value.map((one) => one.address).join())
   const query = text.trim()
 
   const look = async (what: string) => {
@@ -225,7 +235,15 @@ function SignatureEditor({
   )
 }
 
-function Frequent({ accountId, onPick }: { accountId: number; onPick(who: Address): void }) {
+function Frequent({
+  accountId,
+  open,
+  onPick,
+}: {
+  accountId: number
+  open: boolean
+  onPick(who: Address): void
+}) {
   const [list, setList] = useState<Address[]>([])
   useEffect(() => {
     let live = true
@@ -234,22 +252,23 @@ function Frequent({ accountId, onPick }: { accountId: number; onPick(who: Addres
       live = false
     }
   }, [accountId])
-  if (!list.length) return null
   return (
-    <div className="frequent">
-      {list.map((one) => (
-        <button
-          key={one.address}
-          type="button"
-          data-tip={one.address}
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={() => onPick(one)}
-        >
-          <Avatar site={siteFor(one)} size={18} />
-          <span>{nameOf(one)}</span>
-        </button>
-      ))}
-    </div>
+    <Unfold open={open && list.length > 0}>
+      <div className="frequent">
+        {list.map((one) => (
+          <button
+            key={one.address}
+            type="button"
+            data-tip={one.address}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => onPick(one)}
+          >
+            <Avatar site={siteFor(one)} size={18} />
+            <span>{nameOf(one)}</span>
+          </button>
+        ))}
+      </div>
+    </Unfold>
   )
 }
 
@@ -264,7 +283,9 @@ export function ComposeView({
   const [draft, setDraft] = useState(first)
   const [more, setMore] = useState(first.cc.length > 0 || first.bcc.length > 0)
   const forwarding = first.quote.includes('lm-forward')
-  const [menu, setMenu] = useState<'from' | 'later' | 'signature' | null>(null)
+  const [menu, setMenu] = useState<'from' | 'later' | 'signature' | 'rewrite' | null>(null)
+  const [rewriting, setRewriting] = useState(false)
+  const ready = useReady()
   const [dropping, setDropping] = useState(false)
   const [styling, setStyling] = useState(false)
   const [saved, setSaved] = useState(first.updated > 0)
@@ -274,6 +295,7 @@ export function ComposeView({
   const from = useRef<HTMLButtonElement>(null)
   const later = useRef<HTMLSpanElement>(null)
   const pen = useRef<HTMLSpanElement>(null)
+  const robot = useRef<HTMLSpanElement>(null)
   const latest = useRef(first)
   const done = useRef(false)
   const sent = useRef(false)
@@ -388,6 +410,57 @@ export function ComposeView({
     typed()
   }
 
+  /** Changes the selected words, or everything above the signature. Ctrl Z brings them back. */
+  const rewrite = async (how: Rewrite) => {
+    const it = editor.current
+    const picked = getSelection()
+    if (!it || !picked) return
+    const range = document.createRange()
+    const some =
+      !picked.isCollapsed && it.contains(picked.anchorNode) && it.contains(picked.focusNode)
+    if (some && picked.rangeCount) {
+      const now = picked.getRangeAt(0)
+      range.setStart(now.startContainer, now.startOffset)
+      range.setEnd(now.endContainer, now.endOffset)
+    } else {
+      const end = it.querySelector(`.${SIGNATURE}`)
+      range.selectNodeContents(it)
+      if (end) range.setEndBefore(end)
+    }
+    if (range.cloneContents().querySelector('img'))
+      return toast('Select only words. Pictures can’t be rewritten.')
+    picked.removeAllRanges()
+    picked.addRange(range)
+    const words = picked.toString().trim()
+    picked.collapseToEnd()
+    if (!words) return
+    const before = it.innerHTML
+    setRewriting(true)
+    try {
+      const text = await engine.rewrite(words, how)
+      if (it.innerHTML !== before) return toast('You kept writing, so nothing was changed.')
+      if (text === words) return toast('Nothing to change')
+      it.focus()
+      picked.removeAllRanges()
+      picked.addRange(range)
+      document.execCommand('insertHTML', false, textToHtml(text))
+      typed()
+      toast('Changed', {
+        label: 'Undo',
+        run: () => {
+          hideToast()
+          it.focus()
+          document.execCommand('undo')
+          typed()
+        },
+      })
+    } catch (error) {
+      fail(error)
+    } finally {
+      setRewriting(false)
+    }
+  }
+
   const discard = () => {
     done.current = true
     const it = latest.current
@@ -431,7 +504,7 @@ export function ComposeView({
       <div className="bar">
         <div className="bar-left">
           <IconButton icon="arrow-left" label="Save and close  Esc" onClick={closeCompose} />
-          <span className="position">
+          <span className="bar-title">
             {first.threadId
               ? forwarding
                 ? 'Forward'
@@ -451,31 +524,33 @@ export function ComposeView({
       <section className="pane compose">
         <div className="page">
           <div className="column">
-            {warned && note && (
-              <div className="warning" role="alert">
-                <Icon name="alert-circle" size={18} />
-                <div>
-                  <strong>{note.text}</strong>
-                  {note.other && <p>{note.other} is named in the message.</p>}
+            {note && (
+              <Unfold open={warned}>
+                <div className="warning" role="alert">
+                  <Icon name="alert-circle" size={18} />
+                  <div>
+                    <strong>{note.text}</strong>
+                    {note.other && <p>{note.other} is named in the message.</p>}
+                  </div>
+                  <span>
+                    {note.other && (
+                      <button
+                        type="button"
+                        className="soft-button"
+                        onClick={() => {
+                          change({ to: [{ name: '', address: note.other }] })
+                          setWarned(false)
+                        }}
+                      >
+                        Write there instead
+                      </button>
+                    )}
+                    <IconButton label="Close this note" onClick={() => setWarned(false)}>
+                      <Icon name="x" size={14} />
+                    </IconButton>
+                  </span>
                 </div>
-                <span>
-                  {note.other && (
-                    <button
-                      type="button"
-                      className="soft-button"
-                      onClick={() => {
-                        change({ to: [{ name: '', address: note.other }] })
-                        setWarned(false)
-                      }}
-                    >
-                      Write there instead
-                    </button>
-                  )}
-                  <IconButton label="Close this note" onClick={() => setWarned(false)}>
-                    <Icon name="x" size={14} />
-                  </IconButton>
-                </span>
-              </div>
+              </Unfold>
             )}
             <div ref={box} className="tray writer">
               <div className="paper letter">
@@ -493,7 +568,7 @@ export function ComposeView({
                       {accounts.length > 1 && <Icon name="chevron-down" size={14} />}
                     </button>
                   </div>
-                  <div className="field">
+                  <Shift className="field" now={String(more)}>
                     <label>To</label>
                     <People
                       label="To"
@@ -507,35 +582,32 @@ export function ComposeView({
                         Cc Bcc
                       </button>
                     )}
-                  </div>
-                  {!draft.to.length && (
-                    <Frequent
-                      accountId={draft.accountId}
-                      onPick={(who) => change({ to: [...latest.current.to, who] })}
-                    />
-                  )}
-                  {more && (
-                    <Unfold>
-                      <div className="field">
-                        <label>Cc</label>
-                        <People
-                          label="Cc"
-                          value={draft.cc}
-                          accountId={draft.accountId}
-                          onChange={(cc) => change({ cc })}
-                        />
-                      </div>
-                      <div className="field">
-                        <label>Bcc</label>
-                        <People
-                          label="Bcc"
-                          value={draft.bcc}
-                          accountId={draft.accountId}
-                          onChange={(bcc) => change({ bcc })}
-                        />
-                      </div>
-                    </Unfold>
-                  )}
+                  </Shift>
+                  <Frequent
+                    accountId={draft.accountId}
+                    open={!draft.to.length}
+                    onPick={(who) => change({ to: [...latest.current.to, who] })}
+                  />
+                  <Unfold open={more}>
+                    <div className="field">
+                      <label>Cc</label>
+                      <People
+                        label="Cc"
+                        value={draft.cc}
+                        accountId={draft.accountId}
+                        onChange={(cc) => change({ cc })}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Bcc</label>
+                      <People
+                        label="Bcc"
+                        value={draft.bcc}
+                        accountId={draft.accountId}
+                        onChange={(bcc) => change({ bcc })}
+                      />
+                    </div>
+                  </Unfold>
                 </div>
                 <input
                   className="subject-field"
@@ -596,34 +668,34 @@ export function ComposeView({
                     }
                   }}
                 />
+                <Unfold open={draft.files.length > 0}>
+                  <Grow>
+                    <Shift className="files" now={draft.files.map((one) => one.path).join('|')}>
+                      {draft.files.map((file) => (
+                        <div key={file.path} className="file">
+                          <span className="file-open">
+                            <Icon name="file-text" size={16} />
+                            <span>{file.name}</span>
+                            <small>{size(file.size)}</small>
+                          </span>
+                          <IconButton
+                            label={`Remove ${file.name}`}
+                            onClick={() =>
+                              change({ files: draft.files.filter((one) => one !== file) })
+                            }
+                          >
+                            <Icon name="x" size={14} />
+                          </IconButton>
+                        </div>
+                      ))}
+                    </Shift>
+                  </Grow>
+                </Unfold>
               </div>
               <div className="compose-foot">
-                {draft.files.length > 0 && (
-                  <div className="files">
-                    {draft.files.map((file) => (
-                      <div key={file.path} className="file">
-                        <span className="file-open">
-                          <Icon name="file-text" size={16} />
-                          <span>{file.name}</span>
-                          <small>{size(file.size)}</small>
-                        </span>
-                        <IconButton
-                          label={`Remove ${file.name}`}
-                          onClick={() =>
-                            change({ files: draft.files.filter((one) => one !== file) })
-                          }
-                        >
-                          <Icon name="x" size={14} />
-                        </IconButton>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {styling && (
-                  <Unfold>
-                    <Format editor={editor} onChange={typed} />
-                  </Unfold>
-                )}
+                <Unfold open={styling}>
+                  <Format editor={editor} onChange={typed} />
+                </Unfold>
                 <div className="compose-bar">
                   <button
                     type="button"
@@ -632,7 +704,7 @@ export function ComposeView({
                     {...tip('Send  ⌘↵')}
                     onClick={() => sendNow()}
                   >
-                    <Icon name="send" size={15} />
+                    <Icon name="send" size={16} />
                     Send
                   </button>
                   <span ref={later}>
@@ -650,6 +722,18 @@ export function ComposeView({
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={() => setStyling(!styling)}
                   />
+                  <Unfold side open={ready}>
+                    <span ref={robot}>
+                      <IconButton
+                        icon="robot"
+                        label={rewriting ? 'Rewriting' : 'Fix or rewrite'}
+                        data-busy={rewriting || undefined}
+                        disabled={blank || rewriting}
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={() => setMenu('rewrite')}
+                      />
+                    </span>
+                  </Unfold>
                   <IconButton icon="paperclip" label="Attach files" data-attach onClick={pick} />
                   <span ref={pen}>
                     <IconButton
@@ -665,7 +749,9 @@ export function ComposeView({
             {draft.quote && <Original draft={draft} start={forwarding} />}
           </div>
         </div>
-        {dropping && <div className="drop">Drop to attach</div>}
+        <div className="drop" data-on={dropping || undefined} aria-hidden={!dropping}>
+          Drop to attach
+        </div>
       </section>
       {!styling && <FormatBubble editor={editor} onChange={typed} />}
       {menu === 'from' && from.current && (
@@ -679,6 +765,18 @@ export function ComposeView({
               const mine = editor.current?.querySelector(`.${SIGNATURE}`)
               if (mine || one.signature) setTimeout(() => applySignature(one.signature))
             },
+          }))}
+        />
+      )}
+      {menu === 'rewrite' && robot.current && (
+        <Menu
+          anchor={robot.current}
+          align="end"
+          onClose={() => setMenu(null)}
+          items={REWRITES.map(([how, label, icon]) => ({
+            label,
+            icon,
+            run: () => void rewrite(how),
           }))}
         />
       )}

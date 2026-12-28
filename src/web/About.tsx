@@ -55,8 +55,8 @@ export function AboutPane() {
         </span>
       </div>
       <div className="panel-part">
-        <Line label={label} note={note}>
-          {button}
+        <Line label={label} {...(button ? { note } : {})}>
+          {button ?? <small>{note}</small>}
         </Line>
         <Line label="Built by">
           <button
@@ -69,7 +69,7 @@ export function AboutPane() {
         </Line>
       </div>
       <div className="panel-part padded">
-        <p className="help">This is a beta. Some things may still break or change.</p>
+        <p className="help">This is a beta, so some things may still break.</p>
       </div>
     </>
   )

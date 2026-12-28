@@ -6,9 +6,10 @@ import { compose } from './compose.ts'
 import { bridge, engine } from './engine.ts'
 import { count } from './format.ts'
 import { Icon } from './icons.tsx'
-import { Roll, Unfold } from './motion.tsx'
+import { Roll, Shift, Unfold, useShift } from './motion.tsx'
 import { Search } from './Search.tsx'
 import {
+  saveSettings,
   act,
   get,
   goAccount,
@@ -37,9 +38,11 @@ export function AccountTabs() {
     tab: HTMLElement
   } | null>(null)
   const inset = bridge.platform === 'darwin' && !fullscreen
+  const list = useRef<HTMLElement>(null)
+  useShift(list, accounts.map((one) => one.id).join())
   return (
     <header className={inset ? 'accounts inset' : 'accounts'}>
-      <nav aria-label="Accounts">
+      <nav ref={list} aria-label="Accounts">
         {accounts.length > 1 && (
           <button
             type="button"
@@ -47,7 +50,7 @@ export function AccountTabs() {
             aria-current={(!accountId && !adding) || undefined}
             onClick={() => goAccount(0)}
           >
-            <Icon name="layers" size={15} />
+            <Icon name="layers" size={16} />
             <span>All</span>
           </button>
         )}
@@ -185,8 +188,10 @@ function SortButton() {
 
 export function ListHeader() {
   const side = useApp((s) => s.settings?.layout === 'side')
+  const ai = useApp((s) => !!s.settings?.ai)
+  const asking = useApp((s) => !!s.settings?.aiSide)
   const searching = useApp((s) => s.searching)
-  const picked = useApp((s) => s.selected.size)
+  const picked = useApp((s) => (s.route.name === 'list' ? s.selected.size : 0))
   const unread = useApp((s) => s.page.rows.some((row) => row.unread && s.selected.has(row.id)))
   const clock = useRef<HTMLSpanElement>(null)
   const [snoozing, setSnoozing] = useState(false)
@@ -200,7 +205,7 @@ export function ListHeader() {
             label="Clear selection"
             onClick={() => set({ selected: new Set() })}
           />
-          <span className="position">
+          <span className="bar-title">
             <Roll value={picked} text={String(picked)} /> selected
           </span>
         </div>
@@ -243,11 +248,19 @@ export function ListHeader() {
   return (
     <div key="tabs" className="bar" data-searching={searching || undefined}>
       {side ? <BoxTitle /> : <BoxTabs />}
-      <div className="bar-right">
+      <Shift className="bar-right" now={String(ai)}>
         <Search />
         <RefreshButton />
         <SortButton />
         <IconButton icon="edit" label="New message  C" onClick={() => compose()} />
+        {ai && (
+          <IconButton
+            icon="robot"
+            label="Ask  ⌘J"
+            aria-pressed={asking}
+            onClick={() => void saveSettings({ aiSide: !asking })}
+          />
+        )}
         <IconButton
           icon="settings"
           label="Settings  ⌘,"
@@ -255,30 +268,31 @@ export function ListHeader() {
           data-toggles
           onClick={() => (get().panel === null ? openPanel('main') : set({ panel: null }))}
         />
-      </div>
+      </Shift>
     </div>
   )
 }
 
 export function Trouble() {
   const account = useAccount()
-  if (!account || (account.state !== 'auth' && account.state !== 'offline')) return null
-  const auth = account.state === 'auth'
+  const auth = account?.state === 'auth'
   return (
-    <Unfold>
-      <div className="trouble-line" role="status">
-        <Icon name="alert-circle" size={16} />
-        <span>{auth ? account.error : `${account.error} Trying again.`}</span>
-        <button
-          type="button"
-          className="text-button strong"
-          onClick={(event) =>
-            auth ? openPanel(account.id, event.currentTarget) : void engine.reconnect(account.id)
-          }
-        >
-          {auth ? 'Fix it' : 'Try now'}
-        </button>
-      </div>
+    <Unfold key={account?.id ?? 0} open={auth || account?.state === 'offline'}>
+      {account && (
+        <div className="trouble-line" role="status">
+          <Icon name="alert-circle" size={16} />
+          <span>{auth ? account.error : `${account.error} Trying again.`}</span>
+          <button
+            type="button"
+            className="text-button strong"
+            onClick={(event) =>
+              auth ? openPanel(account.id, event.currentTarget) : void engine.reconnect(account.id)
+            }
+          >
+            {auth ? 'Fix it' : 'Try now'}
+          </button>
+        </div>
+      )}
     </Unfold>
   )
 }

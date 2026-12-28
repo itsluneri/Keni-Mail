@@ -1,4 +1,5 @@
 import { chmod, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
 import { createServer, type Server, type Socket } from 'node:net'
 import { dirname, join } from 'node:path'
 import { CLIENT_INFO_META_KEY, McpServer, type ServerContext } from '@modelcontextprotocol/server'
@@ -43,7 +44,7 @@ export const script = (app: string) => `#!/bin/sh
 here="$(cd "$(dirname "$0")" && pwd)"
 app=${quote(app)}
 if [ ! -f "$here/on" ]; then
-  echo "AI access is off. Turn it on in Mono Mail under Settings, AI access." >&2
+  echo "AI access is off. Turn it on in Mono Mail under Settings, AI." >&2
   exit 1
 fi
 up() { nc -U "$here/mono-mail.sock" </dev/null >/dev/null 2>&1; }
@@ -64,7 +65,43 @@ fi
 exec nc -U "$here/mono-mail.sock"
 `
 
-export async function joinDesktop(path: string, command: string, on: boolean) {
+/** The same for Windows, which has pipes with names instead of socket files. */
+const bridge = `$ErrorActionPreference = 'Stop'
+$note = Join-Path $PSScriptRoot 'on'
+function Stop-With($text) { [Console]::Error.WriteLine($text); exit 1 }
+$pipe = $null
+for ($n = 0; $n -lt 80; $n++) {
+  if (-not (Test-Path -LiteralPath $note)) {
+    Stop-With 'AI access is off. Turn it on in Mono Mail under Settings, AI.'
+  }
+  $name = [IO.File]::ReadAllText($note).Trim()
+  if ($name) {
+    $pipe = New-Object IO.Pipes.NamedPipeClientStream('.', $name, 'InOut', 'Asynchronous')
+    try { $pipe.Connect(250); break } catch { $pipe.Dispose(); $pipe = $null }
+  }
+  Start-Sleep -Milliseconds 250
+}
+if (-not $pipe) { Stop-With 'Mono Mail is not open.' }
+$in = [Console]::OpenStandardInput()
+$out = [Console]::OpenStandardOutput()
+$up = $in.CopyToAsync($pipe, 4096)
+$buffer = New-Object byte[] 65536
+try {
+  while ($true) {
+    $down = $pipe.ReadAsync($buffer, 0, $buffer.Length)
+    if ([Threading.Tasks.Task]::WaitAny($up, $down) -eq 0) { break }
+    $count = $down.Result
+    if ($count -le 0) { break }
+    $out.Write($buffer, 0, $count)
+    $out.Flush()
+  }
+} catch {}
+[Environment]::Exit(0)
+`
+
+export type Run = { command: string; args: string[] }
+
+export async function joinDesktop(path: string, { command, args }: Run, on: boolean) {
   const at = await realpath(path).catch(() => path)
   const text = await readFile(at, 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return ''
@@ -82,7 +119,7 @@ export async function joinDesktop(path: string, command: string, on: boolean) {
   if (!isObject(config) || !isObject(servers))
     throw new Error('The settings file of that app looks unusual, so Mono Mail left it alone.')
   const { 'mono-mail': _old, ...rest } = servers
-  config.mcpServers = on ? { ...rest, 'mono-mail': { command, args: [] } } : rest
+  config.mcpServers = on ? { ...rest, 'mono-mail': { command, args } } : rest
   const mode = (await stat(at).catch(() => null))?.mode ?? 0o600
   const fresh = `${at}.mono-mail`
   await writeFile(fresh, `${JSON.stringify(config, null, 2)}\n`, { mode: mode & 0o777 })
@@ -112,9 +149,15 @@ export function createAi({
   wait?: number | undefined
 } & Pick<Kit, 'whole' | 'file'>) {
   const home = join(dir, 'ai')
+  const windows = process.platform === 'win32'
   const pipe = join(home, 'mono-mail.sock')
-  const command = join(home, 'mono-mail-mcp')
-  const able = process.platform !== 'win32'
+  const launcher = join(home, windows ? 'mono-mail-mcp.ps1' : 'mono-mail-mcp')
+  const run: Run = windows
+    ? {
+        command: 'powershell.exe',
+        args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', launcher],
+      }
+    : { command: launcher, args: [] }
   const gate = createGate({
     settings: () => store.settings(),
     emit,
@@ -204,21 +247,22 @@ export function createAi({
     if (door) return
     await mkdir(home, { recursive: true, mode: 0o700 })
     await chmod(home, 0o700)
-    await rm(pipe, { force: true })
+    if (!windows) await rm(pipe, { force: true })
+    const name = windows ? `mono-mail-${randomBytes(16).toString('hex')}` : ''
     const server = createServer(plug)
     await new Promise<void>((done, failed) => {
       server.once('error', failed)
-      server.listen(pipe, done)
+      server.listen(windows ? `\\\\.\\pipe\\${name}` : pipe, done)
     })
     door = server
-    await chmod(pipe, 0o600)
-    const text = script(place.app)
-    if ((await readFile(command, 'utf8').catch(() => '')) !== text) {
-      await writeFile(`${command}.new`, text, { mode: 0o700 })
-      await chmod(`${command}.new`, 0o700)
-      await rename(`${command}.new`, command)
+    if (!windows) await chmod(pipe, 0o600)
+    const text = windows ? bridge : script(place.app)
+    if ((await readFile(launcher, 'utf8').catch(() => '')) !== text) {
+      await writeFile(`${launcher}.new`, text, { mode: 0o700 })
+      await chmod(`${launcher}.new`, 0o700)
+      await rename(`${launcher}.new`, launcher)
     }
-    await writeFile(join(home, 'on'), '')
+    await writeFile(join(home, 'on'), name, { mode: 0o600 })
   }
 
   async function shut(off: boolean) {
@@ -231,7 +275,7 @@ export function createAi({
   }
 
   function apply() {
-    const on = able && allowed() && store.settings().ai
+    const on = allowed() && store.settings().ai
     gate.review()
     for (const one of plugs.values()) for (const run of one.refresh) run()
     turn = turn
@@ -244,6 +288,7 @@ export function createAi({
   }
 
   return {
+    kit,
     apply,
     asks: gate.list,
     answer: gate.answer,
@@ -259,9 +304,9 @@ export function createAi({
       const there = place.desktop && (await stat(dirname(place.desktop)).catch(() => null))
       let joined = false
       try {
-        const servers = (JSON.parse(text) as { mcpServers?: Record<string, { command?: string }> })
-          .mcpServers
-        joined = servers?.['mono-mail']?.command === command
+        const servers = (JSON.parse(text) as { mcpServers?: Record<string, Run> }).mcpServers
+        const { command, args } = servers?.['mono-mail'] ?? {}
+        joined = command === run.command && (args?.at(-1) ?? '') === (run.args.at(-1) ?? '')
       } catch {}
       return {
         apps: [
@@ -269,12 +314,12 @@ export function createAi({
             [...plugs.values()].map((one) => one.caller.name).filter((one) => one !== SOME),
           ),
         ],
-        command: able ? command : '',
+        ...run,
         desktop: !there ? 'missing' : joined ? 'yes' : 'no',
         problem,
       }
     },
-    connectDesktop: (on: boolean) => joinDesktop(place.desktop, command, on),
+    connectDesktop: (on: boolean) => joinDesktop(place.desktop, run, on),
     async close() {
       await turn
       await shut(false)

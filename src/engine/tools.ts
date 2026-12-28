@@ -91,6 +91,7 @@ const ROLES: Record<string, View> = {
   spam: { kind: 'role', role: 'junk' },
   starred: { kind: 'starred' },
   snoozed: { kind: 'snoozed' },
+  needs_you: { kind: 'needs' },
 }
 const SORTED = ['important', 'news', 'notifications', 'other'] as const
 
@@ -214,6 +215,8 @@ export function addTools(
       .publicFolders(from.id)
       .find((one) => one.path.toLowerCase() === key || one.name.toLowerCase() === key)
     if (folder) return { kind: 'folder', id: folder.id }
+    const label = store.labels().find((one) => one.name.toLowerCase() === key)
+    if (label) return { kind: 'label', id: label.id }
     throw new Refused(`${from.email} has no mailbox “${shorten(name, 40)}”. See list_accounts.`)
   }
 
@@ -234,6 +237,14 @@ export function addTools(
     ...(row.snoozed ? { snoozed_until: ISO(row.snoozed) } : {}),
     category: title(from, row.category),
     ...(row.folder ? { folder: store.folder(row.folder)?.name } : {}),
+    ...(row.label ? { label: store.labels().find((one) => one.id === row.label)?.name } : {}),
+    ...(row.task && row.task.kind !== 'wait'
+      ? {
+          needs_user: row.task.kind === 'follow' ? 'nobody answered yet' : 'waits for an answer',
+          ...(row.task.high ? { high_priority: true } : {}),
+          ...(row.task.why ? { why: row.task.why } : {}),
+        }
+      : {}),
     ...(row.verdict === 'ok' ? {} : { warning: 'Mono Mail thinks this may be a scam or spam.' }),
   })
 
@@ -360,6 +371,10 @@ export function addTools(
           state: state?.error || state?.state,
           unread: store.unread(one.id),
           mailboxes: [...Object.keys(ROLES), ...SORTED],
+          labels: store
+            .labels()
+            .filter((label) => label.on)
+            .map((label) => label.name),
           categories: store.groups(one.id).map((group) => ({
             name: group.name,
             senders: group.senders.map((who) => who.address),
@@ -389,7 +404,7 @@ export function addTools(
           .string()
           .default('inbox')
           .describe(
-            'inbox, important, news, notifications, other, starred, snoozed, sent, archive, spam, trash, or the name of a category or folder',
+            'needs_you (waits for the user), inbox, important, news, notifications, other, starred, snoozed, sent, archive, spam, trash, or the name of a category, folder or label',
           ),
         unread_only: z.boolean().default(false),
         limit: z.number().int().min(1).max(200).default(30),
@@ -624,6 +639,82 @@ export function addTools(
             undo: () => list.forEach((id, index) => api.snooze([id], before[index] ?? 0)),
           })
           return { done, ...(at ? { until: ISO(at) } : {}) }
+        },
+      )
+    },
+  )
+
+  tool(
+    'label_mail',
+    'sort',
+    {
+      title: 'Label mail',
+      about:
+        'Put a label on conversations, or take it off. Mono Mail remembers it for the sender. See list_accounts for the labels.',
+      input: z.object({
+        ids,
+        label: z.string().max(60).nullable().describe('Name of a label, or null for none'),
+      }),
+      hints: { idempotentHint: true },
+    },
+    ({ ids: given, label: name }, caller) => {
+      const list = known(given)
+      const key = name?.trim().toLowerCase()
+      const label = key ? store.labels().find((one) => one.name.toLowerCase() === key) : null
+      if (key && !label)
+        throw new Refused(
+          `There is no label “${shorten(name ?? '', 40)}”. There is ${store
+            .labels()
+            .map((one) => one.name)
+            .join(', ')}.`,
+        )
+      const verb = label ? `Label as ${label.name}` : 'Remove the label'
+      return gate.pass(
+        caller,
+        'sort',
+        () => ({ title: `${verb}: ${count(list.length)}`, lines: about(list), yes: 'Label' }),
+        () => {
+          const before = list.map((id) => store.thread(owner(id).id, id)?.label ?? 0)
+          api.setLabel(list, label?.id ?? 0)
+          const done = `${count(list.length)} ${label ? `labeled ${label.name}` : 'without a label now'}`
+          kit.did(caller, done, {
+            undo: () => list.forEach((id, index) => api.setLabel([id], before[index] ?? 0)),
+          })
+          return { done }
+        },
+      )
+    },
+  )
+
+  tool(
+    'follow_up',
+    'sort',
+    {
+      title: 'Wait for an answer',
+      about:
+        'Bring a conversation back if nobody answers the user’s last mail in it by a day. null stops waiting.',
+      input: z.object({
+        id: z.string(),
+        until: z.string().nullable().describe('Local time like 2027-01-31T09:00, or null'),
+      }),
+      hints: { idempotentHint: true },
+    },
+    ({ id, until }, caller) => {
+      known([id])
+      const at = until === null ? -1 : moment(until)
+      return gate.pass(
+        caller,
+        'sort',
+        () => ({
+          title: at > 0 ? `Come back if nobody answers by ${ISO(at).slice(0, 10)}` : 'Stop waiting',
+          lines: about([id]),
+          yes: 'Yes',
+        }),
+        () => {
+          api.expect(id, at)
+          const done = at > 0 ? 'Comes back if nobody answers' : 'No longer waiting for an answer'
+          kit.did(caller, done, { undo: () => api.expect(id, 0) })
+          return { done, ...(at > 0 ? { until: ISO(at) } : {}) }
         },
       )
     },
@@ -1476,6 +1567,6 @@ const PRIVATE = /^(library|appdata|programdata|windows|etc|var|private|system)$/
 export function secret(path: string, home = homedir()) {
   const inside = relative(home, path)
   const own = !!inside && !inside.startsWith('..') && !isAbsolute(inside)
-  const parts = (own ? inside : path).split(sep).filter(Boolean)
+  const parts = (own ? inside : path).split(sep).filter((one) => one && !/^[a-z]:$/i.test(one))
   return parts.some((one) => one.startsWith('.')) || PRIVATE.test(parts[0] ?? '')
 }

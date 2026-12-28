@@ -45,7 +45,7 @@ export function numbers(
   if (mode === 'off') return {}
   if (mode === 'all') return { ...unread, drafts }
   const few = Object.entries(unread).filter(
-    ([key]) => key === 'important' || key === 'inbox' || key.startsWith('f:'),
+    ([key]) => key === 'needs' || key === 'important' || key === 'inbox' || key.startsWith('f:'),
   )
   return { ...Object.fromEntries(few), drafts }
 }
@@ -54,6 +54,7 @@ export const addresses = (accounts: Account[]) =>
   new Map(accounts.map((one) => [one.id, one.email]))
 
 const FIXED: Box[] = [
+  { key: 'needs', view: { kind: 'needs' }, label: 'Needs you', icon: 'reply' },
   ...(
     [
       ['important', 'flag'],
@@ -87,18 +88,30 @@ const FIXED: Box[] = [
   })),
 ]
 
+/** How many of them start in the bar. The rest starts in the ••• menu. */
+const UP = 6
+
+export const labelKey = (id: number) => `l:${id}`
+
 const BY_KEY = new Map(FIXED.map((one) => [one.key, one]))
 const START = [
-  ...FIXED.slice(0, 5).map((one) => one.key),
+  ...FIXED.slice(0, UP).map((one) => one.key),
   DIVIDER,
-  ...FIXED.slice(5).map((one) => one.key),
+  ...FIXED.slice(UP).map((one) => one.key),
 ]
 
 export function orderOf(settings: Settings | null) {
   const own: string[] = allGroups().map(keyOf)
+  const labels = get().labels.flatMap((one) => (one.on ? [labelKey(one.id)] : []))
   const kept = [...new Set(settings?.boxes ?? [])].filter(
-    (key) => key === DIVIDER || key.startsWith('f:') || BY_KEY.has(key) || own.includes(key),
+    (key) =>
+      key === DIVIDER ||
+      key.startsWith('f:') ||
+      BY_KEY.has(key) ||
+      own.includes(key) ||
+      labels.includes(key),
   )
+  if (kept.length && !kept.includes('needs')) kept.unshift('needs')
   const order = kept.length ? [...kept, ...START.filter((key) => !kept.includes(key))] : [...START]
   const line = order.indexOf(DIVIDER)
   const inbox = order.indexOf('inbox')
@@ -125,6 +138,19 @@ function ownBox(key: string, account: Account | undefined): Box | null {
     : null
 }
 
+function labelBox(key: string): Box | null {
+  const label = get().labels.find((one) => labelKey(one.id) === key)
+  return label
+    ? {
+        key,
+        view: { kind: 'label', id: label.id },
+        label: label.name,
+        icon: 'tag',
+        color: label.color,
+      }
+    : null
+}
+
 const folderBox = (key: string, folder: Folder): Box => ({
   key,
   view: { kind: 'folder', id: folder.id },
@@ -143,7 +169,7 @@ export function arrange(settings: Settings | null, account: Account | undefined)
   )
   const icons = settings?.icons ?? {}
   const find = (key: string) => {
-    const box = BY_KEY.get(key) ?? ownBox(key, account)
+    const box = BY_KEY.get(key) ?? ownBox(key, account) ?? labelBox(key)
     const icon = icons[key]
     return box && icon && isIcon(icon) ? { ...box, icon } : box
   }
@@ -206,6 +232,8 @@ export function viewName(view: View, folders: { id: number; name: string }[]) {
       return 'Search'
     case 'category':
       return titleOf(view.category)
+    case 'label':
+      return get().labels.find((one) => one.id === view.id)?.name ?? 'Label'
     default:
       return FIXED.find((one) => JSON.stringify(one.view) === JSON.stringify(view))?.label ?? ''
   }
@@ -221,7 +249,9 @@ export function boxViews(): View[] {
 export function home(id = get().accountId): View {
   const { settings, accounts } = get()
   const account = accounts.find((one) => one.id === id)
-  return arrange(settings, account).shown.find((one) => one)?.view ?? FIXED[0]!.view
+  const { shown } = arrange(settings, account)
+  // “Needs you” is empty on a good day, so the app starts in the mailbox next to it.
+  return shown.find((one) => one && one.key !== 'needs')?.view ?? FIXED[1]!.view
 }
 
 export const allUp = (settings: Settings | null) => {
@@ -232,7 +262,7 @@ export const allUp = (settings: Settings | null) => {
 
 export function raise(all: boolean) {
   const rest = orderOf(get().settings).filter((one) => one !== DIVIDER)
-  const system = FIXED.slice(5).map((one) => one.key)
+  const system = FIXED.slice(UP).map((one) => one.key)
   const folders = rest.filter((one) => one.startsWith('f:'))
   const low = rest.filter((one) => system.includes(one))
   const high = rest.filter((one) => !system.includes(one) && !one.startsWith('f:'))
@@ -241,7 +271,7 @@ export function raise(all: boolean) {
   })
 }
 
-export const isSystem = (box: Box) => FIXED.indexOf(BY_KEY.get(box.key) ?? FIXED[0]!) >= 5
+export const isSystem = (box: Box) => FIXED.indexOf(BY_KEY.get(box.key) ?? FIXED[0]!) >= UP
 
 export const setIcon = (key: string, icon: string) => {
   const { [key]: _, ...rest } = get().settings?.icons ?? {}
@@ -250,6 +280,7 @@ export const setIcon = (key: string, icon: string) => {
 
 export function iconOfView(view: View): IconName {
   if (view.kind === 'search') return 'search'
+  if (view.kind === 'label') return 'tag'
   const { settings, accounts, accountId } = get()
   const same = JSON.stringify(view)
   const { shown, away, folders, gone } = arrange(

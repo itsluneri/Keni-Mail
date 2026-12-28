@@ -1,11 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import type {
+  Chat,
+  LocalInfo,
   Account,
   Action,
   Ask,
   Counts,
   Draft,
   EngineEvent,
+  Label,
   License,
   Own,
   Settings,
@@ -40,6 +43,7 @@ export type Toast = {
 
 export type Panel =
   | 'main'
+  | 'more'
   | 'ids'
   | 'license'
   | 'list'
@@ -52,8 +56,13 @@ export type Panel =
   | 'folders'
   | 'own'
   | 'folder'
+  | 'labels'
+  | 'label'
+  | `label:${number}`
   | 'ai'
   | 'ai-apps'
+  | 'ai-models'
+  | 'ai-may'
   | 'ai-accounts'
   | Own
   | `folder:${number}`
@@ -97,7 +106,8 @@ export type State = {
   thread: Thread | null
   settings: Settings | null
   panel: Panel | null
-  spot: { at: Spot; first: Panel; back?: (() => void) | undefined } | null
+  /** Where a panel hangs. `entry` is the page that was opened from the ••• menu. */
+  spot: { at: Spot; first: Panel; entry?: Panel; back?: (() => void) | undefined } | null
   license: License
   welcome: boolean
   textMenu: TextMenu | null
@@ -107,7 +117,13 @@ export type State = {
   before: View
   toast: Toast | null
   asks: Ask[]
+  labels: Label[]
+  local: LocalInfo | null
+  chat: Chat
+  suggesting: string
   moving: Moving | null
+  labeling: Moving | null
+  palette: boolean
 }
 
 const PAGE = 100
@@ -154,6 +170,12 @@ let state: State = {
   before: HOME,
   toast: null,
   moving: null,
+  labeling: null,
+  palette: false,
+  labels: [],
+  local: null,
+  chat: { lines: [], doing: '', busy: false },
+  suggesting: '',
   asks: [],
 }
 
@@ -520,10 +542,28 @@ export const accountFor = (id = targets()[0] ?? '') =>
 export const openPanel = (panel: Panel, at?: Spot | null, back?: () => void) =>
   set({ panel, spot: at ? { at, first: panel, back } : null })
 
+/** Slides from the ••• menu to one of its pages. */
+export const intoPanel = (panel: Panel) =>
+  set({ panel, spot: state.spot && { ...state.spot, entry: panel } })
+
 export const moveTo = (ids: string[], folder: { id: number; name: string }) =>
   act(`folder:${folder.id}`, ids, (n) =>
     n > 1 ? `${n} moved to ${folder.name}` : `Moved to ${folder.name}`,
   )
+
+/** Finds the button of an open mail, or the place under the chosen row. */
+function hang(selector: string, open: (at: Pick<Moving, 'anchor' | 'align'>) => void) {
+  const button = document.querySelector<HTMLElement>(selector)
+  if (button) return open({ anchor: button, align: 'end' })
+  set({ reveal: state.reveal + 1 })
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const line = document.querySelector('.row[data-current] .line')?.getBoundingClientRect()
+      const at = line ? { x: line.left, y: line.bottom + 2 } : { x: innerWidth / 2 - 130, y: 104 }
+      open({ anchor: at })
+    }),
+  )
+}
 
 export function openMove(
   anchor?: Moving['anchor'],
@@ -534,16 +574,61 @@ export function openMove(
   if (new Set(ids.map(accountFor)).size > 1)
     return toast('These mails are in different accounts. Pick some from one account.')
   if (anchor) return set({ moving: { ids, anchor, align } })
-  const button = document.querySelector<HTMLElement>('[data-move]')
-  if (button) return set({ moving: { ids, anchor: button, align: 'end' } })
-  set({ reveal: state.reveal + 1 })
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      const line = document.querySelector('.row[data-current] .line')?.getBoundingClientRect()
-      const at = line ? { x: line.left, y: line.bottom + 2 } : { x: innerWidth / 2 - 130, y: 104 }
-      set({ moving: { ids, anchor: at } })
-    }),
-  )
+  hang('[data-move]', (at) => set({ moving: { ids, ...at } }))
+}
+
+export function openLabel(
+  anchor?: Moving['anchor'],
+  ids = targets(),
+  align: Moving['align'] = 'start',
+) {
+  if (!ids.length) return
+  if (anchor) return set({ labeling: { ids, anchor, align } })
+  hang('[data-label]', (at) => set({ labeling: { ids, ...at } }))
+}
+
+export async function setLabel(label: number, ids = targets()) {
+  if (!ids.length) return
+  forget()
+  const { thread, page, labels } = state
+  const before = ids.map((id) => {
+    const row = page.rows.find((one) => one.id === id) ?? (thread?.id === id ? thread : null)
+    return [id, row?.label ?? 0] as const
+  })
+  await engine.setLabel(ids, label)
+  if (state.selected.size) set({ selected: new Set() })
+  lastUndo = () => {
+    hideToast()
+    forget()
+    void Promise.all(before.map(([id, old]) => engine.setLabel([id], old))).then(refresh)
+  }
+  const name = labels.find((one) => one.id === label)?.name
+  toast(name ? `Labeled ${name}` : 'Label removed', { label: 'Undo', run: undoLast })
+  await refresh()
+}
+
+/** Takes mail off “Needs you” without moving it. */
+export async function finish(ids = targets()) {
+  if (!ids.length) return
+  const undo = await engine.finish(ids)
+  if (!undo.length) return toast('Nothing was open here', undefined, 2500)
+  forget()
+  if (state.view.kind === 'needs') leave(ids)
+  lastUndo = () => {
+    hideToast()
+    void engine.undo(undo).then(refresh)
+  }
+  toast(ids.length > 1 ? `${ids.length} done` : 'Done', { label: 'Undo', run: undoLast })
+  await refresh()
+}
+
+/** Waits for an answer until a day. -1 stops waiting. */
+export async function expect(threadId: string, until: number) {
+  forget()
+  await engine.expect(threadId, until)
+  toast(until > 0 ? `Comes back ${when(until)} if nobody answers` : 'Not waiting for an answer')
+  if (until < 0 && state.view.kind === 'needs' && state.route.name === 'list') leave([threadId])
+  await refresh()
 }
 
 export async function toggleStar(ids = targets()) {
@@ -649,6 +734,8 @@ function did({ text, undo, draftId, wait }: Extract<EngineEvent, { type: 'did' }
   toast(text, { label: 'Undo', run: undoLast })
 }
 
+const loadLabels = async () => set({ labels: keep(state.labels, await engine.labels()) })
+
 const loadAsks = async () => set({ asks: keep(state.asks, await engine.asks()) })
 
 async function loadSettings() {
@@ -670,6 +757,9 @@ onEngine((event) => {
     void loadAsks()
   }
   if (event.type === 'settings') void loadSettings()
+  if (event.type === 'labels') void loadLabels()
+  if (event.type === 'local') set({ local: event.info })
+  if (event.type === 'chat') set({ chat: event.chat })
   if (event.type === 'license') void loadLicense()
   if (event.type === 'accounts') void loadAccounts()
   if (event.type === 'changed') {
@@ -724,9 +814,14 @@ export async function begin() {
   const settings = await engine.settings()
   bridge.setTheme(settings.theme)
   set({ settings })
+  await loadLabels()
   set({ view: home() })
   await loadLicense()
   await Promise.all([loadAccounts(), loadAsks(), engine.editing('')])
+  if (state.settings?.ai) {
+    set({ chat: await engine.chat() })
+    void engine.local().then((local) => set({ local }))
+  }
 }
 
 if (import.meta.hot) import.meta.hot.accept(() => location.reload())

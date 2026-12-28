@@ -56,6 +56,15 @@ export function when(at: number) {
   return `${day(at)} at ${time(at)}`
 }
 
+/** “4 days”, “2 hours”: how long ago something was. */
+export function ago(at: number) {
+  const hours = Math.max(1, Math.round((Date.now() - at) / 3_600_000))
+  const days = Math.round(hours / 24)
+  return hours < 24
+    ? `${hours} ${hours === 1 ? 'hour' : 'hours'}`
+    : `${days} ${days === 1 ? 'day' : 'days'}`
+}
+
 export function size(bytes: number) {
   if (bytes < 1000) return `${bytes} B`
   if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} KB`
