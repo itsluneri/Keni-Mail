@@ -4,8 +4,13 @@ import type { Update } from '../shared/update.ts'
 import type { DeskCard } from './desk.ts'
 
 if (process.platform === 'darwin') {
+  let zoom = 0
   const updateZoom = () => {
-    document.documentElement.style.setProperty('--zoom', String(webFrame.getZoomFactor()))
+    const next = webFrame.getZoomFactor()
+    if (zoom === next) return
+    zoom = next
+    document.documentElement.style.setProperty('--zoom', String(zoom))
+    ipcRenderer.send('zoom-changed')
   }
   window.addEventListener('DOMContentLoaded', updateZoom)
   window.addEventListener('resize', updateZoom)
