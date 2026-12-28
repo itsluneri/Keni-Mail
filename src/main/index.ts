@@ -201,6 +201,11 @@ function show() {
   window.focus()
 }
 
+// Center the native 14pt buttons in the zoomed 52px account row (minimum 28pt).
+function trafficLightPosition(zoom: number) {
+  return { x: 19, y: Math.round(Math.max(14, 26 * zoom) - 7) }
+}
+
 function createWindow() {
   const page = new BrowserWindow({
     width: 1000,
@@ -212,7 +217,7 @@ function createWindow() {
     backgroundColor: background(),
     titleBarStyle: 'hidden',
     ...(MAC
-      ? { trafficLightPosition: { x: 19, y: 19 } }
+      ? { trafficLightPosition: trafficLightPosition(1) }
       : { icon: nativeImage.createFromDataURL(icon) }),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -224,6 +229,10 @@ function createWindow() {
     },
   })
   window = page
+  if (MAC)
+    page.webContents.ipc.on('zoom-changed', () => {
+      page.setWindowButtonPosition(trafficLightPosition(page.webContents.getZoomFactor()))
+    })
   // Unpackaged, a Start menu shortcut with our app ID would decide the taskbar icon, so the window has its own.
   if (process.platform === 'win32' && !app.isPackaged)
     page.setAppDetails({
