@@ -109,7 +109,8 @@ function keys(event: KeyboardEvent) {
   }
   if (mod && !event.altKey && event.key.toLowerCase() === 'k' && state.accounts.length) {
     if (event.defaultPrevented || alone) return
-    set({ palette: !state.palette })
+    // What it does happens behind the settings, so they make room.
+    set({ palette: !state.palette, ...(state.palette ? {} : { panel: null }) })
     return event.preventDefault()
   }
   if (mod && !event.altKey && event.key.toLowerCase() === 'j' && state.accounts.length && !alone) {
@@ -180,7 +181,7 @@ function keys(event: KeyboardEvent) {
       case 'w':
         return document.querySelector('[data-wait]') ? press('[data-wait]') : null
       case 'i':
-        return reading && isReady() ? suggest(reading) : null
+        return reading && isReady(reading.accountId) ? suggest(reading) : null
       case 'z':
         return undoLast()
       case 'b':
@@ -416,6 +417,7 @@ export function App() {
   const side = useApp((s) => s.settings?.layout === 'side' && s.accounts.length > 0)
   const column = useColumn()
   const searching = useApp((s) => s.searching)
+  const asking = useApp((s) => !!s.settings?.ai && s.settings.aiSide && s.accounts.length > 0)
 
   useEffect(() => {
     addEventListener('keydown', keys)
@@ -473,8 +475,12 @@ export function App() {
               </div>
             </aside>
           </Unfold>
-          <main className={route.name === 'add' ? undefined : 'frame'}>
-            {(route.name === 'list' || (route.name === 'thread' && (!side || searching))) && (
+          <main
+            className={route.name === 'add' ? undefined : 'frame'}
+            data-beside={asking || undefined}
+          >
+            {/* It stays while you read and write, so only what is below it changes. */}
+            {(route.name === 'list' || (route.name !== 'add' && (!side || searching))) && (
               <ListHeader />
             )}
             {route.name === 'list' && <List />}

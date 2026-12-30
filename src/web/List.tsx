@@ -12,6 +12,7 @@ import {
 import type { Draft, Settings, Sort, ThreadRow, View } from '../shared/types.ts'
 import { eras } from '../shared/eras.ts'
 import { Avatar } from './Avatar.tsx'
+import { AddressLine } from './AddressPane.tsx'
 import { AwayLine } from './Away.tsx'
 import { Clear } from './Clear.tsx'
 import { Blank } from './Blank.tsx'
@@ -178,6 +179,7 @@ const Row = memo(function Row({
   clock,
   wait,
   current,
+  asking,
   picked,
   picking,
   join,
@@ -195,6 +197,8 @@ const Row = memo(function Row({
   clock: boolean
   wait: number | undefined
   current: boolean
+  /** Its snooze menu is open. */
+  asking: boolean
   picked: boolean
   picking: boolean
   join: string
@@ -231,6 +235,7 @@ const Row = memo(function Row({
       ref={box}
       role="row"
       className="row"
+      data-mail={row.id}
       style={{
         transform: `translateY(${top}px)`,
         ...(wait === undefined ? {} : { animationDelay: `${wait}ms` }),
@@ -238,6 +243,7 @@ const Row = memo(function Row({
       data-enter={wait === undefined ? undefined : ''}
       data-unread={row.unread || undefined}
       data-current={current || undefined}
+      data-asking={asking || undefined}
       data-picked={picked || undefined}
       data-join={join || undefined}
       onClick={(event) => {
@@ -256,13 +262,13 @@ const Row = memo(function Row({
         data-picking={picking || undefined}
         onClick={stop((event) => toggleSelect(row.id, event.shiftKey))}
       >
+        {row.verdict === 'ok' && <Avatar site={row.logo} size={20} />}
         {row.unread && <i className="dot" role="img" aria-label="Unread" />}
         <i className={picked ? 'tick on' : 'tick'}>
           {picked && <Icon name="check" size={12} bold />}
         </i>
       </button>
       <span className="sender" {...(row.mine ? {} : { 'data-tip': row.address })}>
-        {row.verdict === 'ok' && <Avatar site={row.logo} />}
         <span className="name">{plain && !row.mine ? row.address : row.sender}</span>
         {row.verdict !== 'ok' && (
           <i className="wary" data-kind={row.verdict}>
@@ -272,12 +278,14 @@ const Row = memo(function Row({
       </span>
       <span className="line">
         <span className="subject">{row.subject}</span>
-        {row.label > 0 && row.label !== labeled && <LabelTag id={row.label} />}
-        {row.folder > 0 && row.folder !== inside && <FolderTag id={row.folder} />}
         {row.count > 1 && <span className="count">{row.count}</span>}
         <span className="snippet" data-late={row.task?.kind === 'follow' || undefined}>
           {reason(row) || brief(row.snippet, preview)}
         </span>
+      </span>
+      <span className="tags">
+        {row.label > 0 && row.label !== labeled && <LabelTag id={row.label} />}
+        {row.folder > 0 && row.folder !== inside && <FolderTag id={row.folder} />}
       </span>
       {from && <span className="from">{from}</span>}
       <span className="clip">
@@ -285,7 +293,7 @@ const Row = memo(function Row({
         {row.starred && <Icon name="star" size={16} className="starred" />}
       </span>
       <time>{row.snoozed ? short(row.snoozed) : clock ? time(row.date) : short(row.date)}</time>
-      {near && (
+      {(near || current) && (
         <span className="quick">
           {row.task ? (
             <IconButton
@@ -308,6 +316,7 @@ const Row = memo(function Row({
           <IconButton
             icon="clock"
             label="Snooze  H"
+            aria-expanded={asking}
             onClick={stop((event) => onSnooze(event.currentTarget, row.id))}
           />
           <IconButton
@@ -354,6 +363,7 @@ function DraftRow({ draft }: { draft: Draft }) {
               : text}
         </span>
       </span>
+      <span className="tags" />
       <span className="clip">{draft.files.length > 0 && <Icon name="paperclip" size={16} />}</span>
       <time>{short(draft.updated)}</time>
     </div>
@@ -589,6 +599,7 @@ export function List() {
     <>
       <section className="pane">
         <Trouble />
+        <AddressLine />
         <AwayLine />
         <Clear />
         <div className="list" ref={scroller} onScroll={measure} role="grid" aria-label="Messages">
@@ -616,6 +627,7 @@ export function List() {
                     key={key}
                     role="row"
                     className="era"
+                    data-mail={key}
                     style={{ transform: `translateY(${top}px)` }}
                   >
                     {name}
@@ -630,6 +642,7 @@ export function List() {
                   clock={lay.names[range.from + offset] === 'Yesterday'}
                   wait={arriving.get(row.id)}
                   current={range.from + offset === cursor}
+                  asking={snoozing?.id === row.id}
                   picked={selected.has(row.id)}
                   picking={selected.size > 0}
                   join={joined(range.from + offset)}
@@ -654,7 +667,6 @@ export function List() {
         <WhenMenu
           title="Snooze until"
           anchor={snoozing.anchor}
-          align="end"
           onClose={() => setSnoozing(null)}
           onPick={(at) => void snooze(at, [snoozing.id])}
         />

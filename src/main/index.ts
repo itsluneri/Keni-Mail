@@ -150,9 +150,33 @@ function startEngine() {
     if (engine === child) engine = null
     if (quitting) return
     pageReady = false
-    startEngine()
-    for (const page of pages()) page.webContents.reload()
+    void again()
   })
+}
+
+/** When the engine stopped by itself lately. */
+let stops: number[] = []
+
+/** Starts the engine once more. If it keeps stopping, the user should know. */
+async function again() {
+  const now = Date.now()
+  stops = [...stops.filter((at) => now - at < 60_000), now]
+  if (stops.length > 4) {
+    const { response } = await dialog.showMessageBox({
+      type: 'error',
+      message: 'Keni Mail can’t start',
+      detail: `It can’t open its data on this computer. The disk may be full, or the file may be damaged:\n${join(app.getPath('userData'), 'mail', 'mail.db')}\n\nYour mail is still on the server.`,
+      buttons: ['Try again', 'Quit'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    })
+    if (response === 1) return app.exit(0)
+    stops = []
+  } else if (stops.length > 1) await new Promise((done) => setTimeout(done, 500 * stops.length))
+  if (quitting) return
+  startEngine()
+  for (const page of pages()) page.webContents.reload()
 }
 
 function onEvent(event: EngineEvent) {
@@ -166,7 +190,8 @@ function onEvent(event: EngineEvent) {
     show()
     window?.flashFrame(true)
   }
-  if (pages().some((page) => page.isFocused()) && !test) return
+  // A window with a single mail doesn’t show what’s new.
+  if (window?.isFocused() && !test) return
   if (event.type === 'notify' && event.own) {
     const { accountId, threadId, title, body, snippet } = event
     return showCard({ accountId, threadId, title, body, snippet }, event.quiet, PAGE + 'desk.html')
@@ -403,7 +428,11 @@ function closeEngine() {
     ? Promise.resolve()
     : new Promise((resolve) => {
         // A mail with big files may still be on its way out.
-        const limit = setTimeout(resolve, 60_000)
+        const limit = setTimeout(() => {
+          engine = null
+          child.kill()
+          resolve()
+        }, 60_000)
         child.once('exit', () => {
           clearTimeout(limit)
           resolve()
@@ -430,8 +459,9 @@ function setMenu(next: MenuState | null) {
   Menu.setApplicationMenu(buildMenu(next ?? NOTHING, command, show))
 }
 
-// Painting on the graphics card takes 40 MB more here, and the first mails show up later.
-if (process.platform === 'win32') app.commandLine.appendSwitch('disable-gpu-rasterization')
+// Windows would draw some text with colored edges and some without, so it looked bold in one place
+// and thin in the next, and changed whenever something moved.
+if (process.platform === 'win32') app.commandLine.appendSwitch('disable-lcd-text')
 
 if (QUIT) {
   // Tells the open copy to quit, and waits until it has.
@@ -458,9 +488,10 @@ else {
   // Closing the window decides that, see createWindow.
   app.on('window-all-closed', () => {})
   app.on('before-quit', (event) => {
-    if (!engine || quitting) return
+    if (!engine) return
+    // Mail may still be on its way out, so asking twice doesn’t make it any faster.
     event.preventDefault()
-    void closeEngine().then(() => app.exit(0))
+    if (!quitting) void closeEngine().then(() => app.exit(0))
   })
 
   void app.whenReady().then(() => {

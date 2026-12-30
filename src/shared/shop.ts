@@ -1,5 +1,5 @@
 export const SHOP = {
-  price: '$5.99',
+  price: '$12.99',
   organization: '',
   checkout: '',
   api: 'https://api.polar.sh',

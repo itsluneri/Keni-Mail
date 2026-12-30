@@ -1,0 +1,631 @@
+/* The new look gets built here, piece by piece. */
+@font-face {
+  font-family: Inter;
+  src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2')
+    format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* Takes as much room as Inter, for the moment before Inter is there. */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial');
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+  size-adjust: 107.12%;
+}
+
+:root {
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: #f4f4f5;
+}
+
+/* Small text and headings have the values from the user's two pictures. */
+body {
+  color: #171717;
+  font:
+    500 14px/20px Inter,
+    'Inter Fallback',
+    Arial,
+    Helvetica,
+    sans-serif;
+  letter-spacing: 0;
+  user-select: none;
+  cursor: default;
+}
+
+h1 {
+  margin: 0;
+  color: #000000;
+  font-size: 36px;
+  font-weight: 450;
+  line-height: 40px;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: default;
+}
+
+/* The gray of the page shows all around the card, with more of it on top for the accounts. */
+#root {
+  display: grid;
+  grid-template: 50px minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 0 8px 8px;
+  /* The search has its full size also while it is folded up. */
+  overflow: clip;
+}
+
+/* Above the card and inside it. Both rows start on one line, where the corner of the card ends. */
+.row {
+  display: flex;
+  gap: 4px;
+  padding: 0 8px;
+}
+
+/* In a small window the words scroll, and the button behind them stays. */
+.row nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.accounts {
+  --ground: #f4f4f5;
+  position: relative;
+  z-index: 1;
+}
+
+.boxes {
+  --ground: #ffffff;
+  padding-block: 8px;
+}
+
+/* Words that don't fit fade out at the edge. */
+.row nav {
+  container-type: scroll-state;
+  isolation: isolate;
+}
+
+.row nav::before,
+.row nav::after {
+  content: '';
+  position: sticky;
+  z-index: 1;
+  flex: none;
+  align-self: stretch;
+  width: 28px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.row nav::before {
+  left: 0;
+  margin-right: -32px;
+  background: linear-gradient(to left, transparent, var(--ground));
+}
+
+.row nav::after {
+  right: 0;
+  margin-left: -32px;
+  background: linear-gradient(to right, transparent, var(--ground));
+}
+
+@container scroll-state(scrollable: left) {
+  .row nav::before {
+    opacity: 1;
+  }
+}
+
+@container scroll-state(scrollable: right) {
+  .row nav::after {
+    opacity: 1;
+  }
+}
+
+/* At the end of the first row stands only what moves the window, everything else is in the second. */
+.end {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+/* Stands in front of the buttons without pushing anything. The ring pops up, the word follows it. */
+.syncing {
+  position: absolute;
+  right: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 14px;
+  color: #6b6b6b;
+  white-space: nowrap;
+  visibility: hidden;
+  transition: visibility 320ms;
+}
+
+.syncing[data-on] {
+  visibility: visible;
+}
+
+.syncing svg {
+  opacity: 0;
+  scale: 0.4;
+  transition:
+    opacity 200ms ease,
+    scale 360ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* A quarter of the ring runs around. When everything is there, it closes and gets its check. */
+.syncing .ring {
+  stroke-dasharray: 0.25 1;
+  transform-origin: 12px 12px;
+  animation: turn 900ms linear infinite paused;
+  transition: stroke-dasharray 420ms var(--calm);
+}
+
+.syncing .track {
+  opacity: 0.3;
+}
+
+.syncing .tick {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1.02;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 280ms var(--calm) 200ms,
+    opacity 60ms ease 200ms;
+}
+
+.syncing[data-done] .ring {
+  stroke-dasharray: 1 1;
+}
+
+.syncing[data-done] .tick {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+
+.syncing i {
+  display: inline-grid;
+  font-style: normal;
+}
+
+/* The two endings of the word lie on each other. */
+.syncing i b {
+  grid-area: 1 / 1;
+  font-weight: inherit;
+  transition: opacity 160ms ease;
+}
+
+.syncing[data-done] i b:first-child,
+.syncing:not([data-done]) i b:last-child {
+  opacity: 0;
+}
+
+.syncing span {
+  opacity: 0;
+  filter: blur(4px);
+  translate: 8px 0;
+  transition:
+    opacity 200ms ease,
+    filter 240ms ease,
+    translate 360ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.syncing[data-on] :is(svg, span) {
+  opacity: 1;
+  filter: none;
+  scale: 1;
+  translate: 0;
+}
+
+.syncing[data-on] span {
+  transition-delay: 70ms;
+}
+
+.syncing[data-on] .ring {
+  animation-play-state: running;
+}
+
+/* The same when the page opens and it is there from the start. */
+@starting-style {
+  .syncing[data-on] svg {
+    opacity: 0;
+    scale: 0.4;
+  }
+
+  .syncing[data-on] span {
+    opacity: 0;
+    filter: blur(4px);
+    translate: 8px 0;
+  }
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* Like the button in the user's picture: white with one fine edge. */
+.pill {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  margin-left: 6px;
+  padding: 0 13px 0 9px;
+  border-radius: var(--round);
+  box-shadow: inset 0 0 0 1px #e4e4e7;
+  color: #171717;
+}
+
+.pill:focus-visible {
+  outline: 2px solid #1332d3;
+  outline-offset: 2px;
+}
+
+/* In smaller windows the names of the mailboxes come first: syncing keeps only its ring, in a place
+   of its own. */
+@media (max-width: 810px) {
+  .syncing {
+    position: static;
+    margin-right: 4px;
+  }
+
+  .syncing span {
+    display: none;
+  }
+}
+
+/* As wide as its word, rounded up to a whole pixel. So everything behind it stands on whole pixels too,
+   and no letter jumps when it starts to move. */
+.tab,
+.pill,
+.syncing {
+  width: calc-size(max-content, round(up, size, 1px));
+}
+
+.tab {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--round);
+  color: #6b6b6b;
+  transition: color 160ms ease;
+}
+
+/* Looks in the middle with and without a card around the last word: 10px to its card, 6px to the button. */
+.divider {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 16px;
+  margin: 0 2px 0 6px;
+  background: #d4d4d8;
+}
+
+.tab.only-icon {
+  align-self: center;
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+}
+
+.tab:focus-visible {
+  outline: 2px solid #1332d3;
+  outline-offset: -2px;
+}
+
+.tab:is(:hover, [aria-current]) {
+  color: #171717;
+}
+
+.tab.only-icon:hover {
+  color: #0a0a0a;
+}
+
+.tab[data-icon='close']:hover {
+  color: #ffffff;
+}
+
+/* The card behind a word. It fades in and grows the last bit when you point at it, and stays
+   behind the mailbox you are on. */
+.tab::before,
+.pill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #f4f4f5;
+  opacity: 0;
+  scale: 0.9;
+  transition:
+    opacity 160ms ease,
+    scale 280ms cubic-bezier(0.25, 1, 0.5, 1),
+    background-color 160ms ease;
+}
+
+.tab:not([aria-current]):hover::before,
+.tab[aria-expanded='true']::before,
+.pill:hover::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.accounts .tab::before,
+.pill::before {
+  background: #e4e4e7;
+}
+
+/* A mailbox has two of them: the light one for the mouse, and above it the one of the mailbox you are
+   in, which glides from one to the next (line.ts). */
+.boxes nav .tab::before {
+  background: #e4e4e7;
+  opacity: 0;
+  scale: 1;
+  transition: opacity 160ms ease;
+}
+
+.boxes nav .tab[aria-current]::before {
+  opacity: 1;
+}
+
+.boxes nav[data-slides] .tab::before {
+  transition: none;
+}
+
+/* On its way it passes below the names of the others. */
+.boxes nav[data-slides] .tab[aria-current] {
+  z-index: -1;
+  will-change: translate;
+}
+
+.boxes nav .tab::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  background: #f4f4f5;
+  opacity: 0;
+  scale: 0.9;
+  transition:
+    opacity 160ms ease,
+    scale 280ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.boxes nav .tab:hover::after {
+  opacity: 1;
+  scale: 1;
+}
+
+/* Below the gray one it isn't needed, and two edges on each other would look rough. */
+.boxes nav:not([data-slides]) .tab[aria-current]::after {
+  opacity: 0;
+  transition: none;
+}
+
+.accounts .tab[data-icon='close']::before {
+  background: #dc2626;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .syncing .ring {
+    animation: none;
+  }
+
+  .tab::before,
+  .pill::before {
+    scale: 1;
+  }
+}
+
+/* The account you are on has a line that stands on the big card. */
+.accounts .tab::after {
+  content: '';
+  position: absolute;
+  inset: auto 12px -10px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: #1332d3;
+  opacity: 0;
+  transform-origin: 0 100%;
+}
+
+.accounts .tab[aria-current]::after {
+  opacity: 1;
+}
+
+.card {
+  position: relative;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  border-radius: var(--round-card);
+  background: #ffffff;
+}
+
+/* The gray of the page over the two lower corners of the list. Cutting the whole list into this shape
+   would be a lot of work with every picture while it scrolls. */
+.card::before,
+.card::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  z-index: 7;
+  width: 28px;
+  height: 28px;
+  background: #f4f4f5;
+  clip-path: shape(
+    from 0px 0px,
+    curve to 28px 28px with 0px 20.86px / 7.14px 28px,
+    line to 0px 28px,
+    close
+  );
+  pointer-events: none;
+}
+
+.card::after {
+  right: 0;
+  left: auto;
+  scale: -1 1;
+}
+
+.row[data-ready] :is(nav > .tab, .divider, .only-icon),
+.ghost {
+  will-change: translate;
+}
+
+/* Dragging. In the row only the place stays, what was picked up floats above everything. */
+.row nav[data-moving] {
+  overflow: visible;
+}
+
+/* Only the word goes. Its color stays, so nothing has to fade when the word is back. */
+.tab[data-held] {
+  z-index: -1;
+  -webkit-text-fill-color: transparent;
+}
+
+.tab[data-held]::before,
+.boxes nav .tab[data-held]::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.boxes nav .tab[data-held]::before {
+  background: #f4f4f5;
+}
+
+.accounts .tab[data-held]::before {
+  background: #e9e9ec;
+}
+
+/* The blue line comes along in the hand. */
+.accounts .tab[data-held]::after {
+  opacity: 0;
+}
+
+/* The others step back a little, so what you hold stands out. */
+[data-dragging] nav:has([data-held]) .tab {
+  color: #a1a1a8;
+}
+
+.ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  isolation: isolate;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--round);
+  color: #6b6b6b;
+  line-height: 30px;
+  white-space: nowrap;
+  pointer-events: none;
+  transition:
+    color 200ms ease,
+    opacity 200ms ease,
+    scale 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.ghost:is([data-up], [data-on], [data-under]) {
+  color: #171717;
+}
+
+/* Over the three dots it slips below them, that is where it would go in. */
+.ghost[data-into] {
+  scale: 0.8;
+  opacity: 0.5;
+}
+
+[data-dragging='into'] .boxes .tab[data-icon='dots'] {
+  z-index: 31;
+}
+
+[data-dragging='into'] .boxes .tab[data-icon='dots']::before {
+  background: #e4e4e7;
+}
+
+.ghost[data-on][data-kind='account']::after {
+  content: '';
+  position: absolute;
+  inset: auto 12px -10px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: #1332d3;
+}
+
+/* Lifted, it lies on a white card. Put down on the mailbox you are in, it gets the gray one back. */
+.ghost::before,
+.ghost[data-on][data-kind='box']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px #e4e4e7,
+    0 2px 6px rgb(0 0 0 / 6%),
+    0 10px 24px rgb(0 0 0 / 14%);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.ghost[data-up]::before {
+  opacity: 1;
+}
+
+.ghost[data-on][data-kind='box']::after {
+  z-index: -2;
+  background: #e4e4e7;
+  box-shadow: none;
+  opacity: 1;
+}
+
+[data-dragging],
+[data-dragging] * {
+  cursor: grabbing !important;
+}
+
+/* Nothing lights up while something is dragged over it. */
+[data-dragging] button {
+  pointer-events: none;
+}

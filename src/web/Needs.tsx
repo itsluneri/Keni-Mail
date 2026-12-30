@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from
 import type { Shelves, Task, ThreadRow } from '../shared/types.ts'
 import { age, ago, count, short } from './format.ts'
 import { Icon } from './icons.tsx'
-import { Fold, Glide, Shift, Trail } from './motion.tsx'
+import { Fold, Glide, Shift } from './motion.tsx'
 import {
   act,
   expect,
@@ -232,7 +232,6 @@ function Shelf({ kind, rows }: { kind: keyof typeof BACK; rows: ThreadRow[] }) {
       <Fold open={open}>
         <Shift className="side-list" now={seen.map((row) => row.id).join()} page={all}>
           <Glide jump />
-          <Trail />
           {seen.map((row) => (
             <Put key={row.id} row={row} kind={kind} />
           ))}
@@ -261,7 +260,6 @@ export function Needs({ alone }: { alone?: boolean }) {
     >
       <div className="side-list needs-head" data-shift="head">
         <Glide jump />
-        <Trail />
         <button
           type="button"
           className="side-row"
@@ -276,7 +274,6 @@ export function Needs({ alone }: { alone?: boolean }) {
       </div>
       <div className="side-list">
         <Glide jump />
-        <Trail />
         {cards.map((row) => (
           <Card key={row.id} row={row} />
         ))}

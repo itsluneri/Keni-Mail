@@ -511,8 +511,10 @@ export class ResendSync {
     await api
       .ask('POST', this.#at(`/drafts/${id}/send`), {}, { 'idempotency-key': `keni-${id}` })
       .catch((error: unknown) => {
-        // From here on nobody knows whether it went out.
-        throw Object.assign(error as Error, { begun: true })
+        // A clear no means it didn’t go out. After anything else nobody knows.
+        const { status = 0 } = error as Partial<Trouble>
+        const no = status >= 400 && status < 500 && status !== 408 && status !== 409
+        throw no ? error : Object.assign(error as Error, { begun: true })
       })
     setTimeout(() => void this.sync(), 1500)
   }

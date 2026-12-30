@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Address } from '../shared/types.ts'
 import { Avatar, siteFor } from './Avatar.tsx'
 import { engine } from './engine.ts'
 import { count, nameOf } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
+import { Shift } from './motion.tsx'
 import { closeSearch, get, goView, openSearch, set, useApp } from './store.ts'
-import { IconButton, Suggest } from './ui.tsx'
+import { IconButton } from './ui.tsx'
 
 const KEEP = 'keni-mail-searches'
-
-export const reach = () => Math.min(300, Math.round(innerWidth * 0.4))
 
 function recent(): string[] {
   try {
@@ -32,17 +31,16 @@ type Idea = {
   icon?: IconName
   who?: Address
   text: string
-  go?: boolean
 }
 
 const FILTERS: Idea[] = [
-  { key: 'unread', label: 'Unread', icon: 'mail-unread', text: 'is:unread ', go: true },
-  { key: 'starred', label: 'Starred', icon: 'star', text: 'is:starred ', go: true },
-  { key: 'files', label: 'With files', icon: 'paperclip', text: 'has:attachment ', go: true },
+  { key: 'unread', label: 'Unread', icon: 'mail-unread', text: 'is:unread ' },
+  { key: 'starred', label: 'Starred', icon: 'star', text: 'is:starred ' },
+  { key: 'files', label: 'With files', icon: 'paperclip', text: 'has:attachment ' },
   { key: 'from', label: 'From someone', icon: 'at-sign', text: 'from:' },
-  { key: 'after', label: 'Since a day', icon: 'calendar', text: 'after:' },
-  { key: 'before', label: 'Before a day', icon: 'calendar', text: 'before:' },
-  { key: 'larger', label: 'With big files', icon: 'file', text: 'larger:5mb ', go: true },
+  { key: 'larger', label: 'With big files', icon: 'file', text: 'larger:5mb ' },
+  { key: 'after', label: 'After a date', icon: 'calendar', text: 'after:' },
+  { key: 'before', label: 'Before a date', icon: 'calendar', text: 'before:' },
 ]
 
 const DAYS: [string, string][] = [
@@ -62,12 +60,29 @@ function days(text: string): Idea[] {
       label,
       icon: 'calendar',
       text: `${start}${key}:${value} `,
-      go: true,
     }),
   )
 }
 
-export function Search() {
+/** Opens the search, and closes it again in the same place. */
+export function SearchButton() {
+  const on = useApp((s) => s.searching)
+  return (
+    <IconButton
+      label={on ? 'Close search  Esc' : 'Search  /'}
+      onPointerDown={(event) => on && event.preventDefault()}
+      onClick={on ? closeSearch : openSearch}
+    >
+      <span className="search-icons" data-on={on || undefined}>
+        <Icon name="search" size={18} />
+        <Icon name="x" size={18} />
+      </span>
+    </IconButton>
+  )
+}
+
+/** Takes the place of the mailbox names, so what you look for is the title of the page. */
+export function Search({ names }: { names: ReactNode }) {
   const on = useApp((s) => s.searching)
   const view = useApp((s) => s.view)
   const total = useApp((s) => s.page.total)
@@ -75,10 +90,7 @@ export function Search() {
   const [text, setText] = useState(() => (on && view.kind === 'search' ? view.query : ''))
   const back = useRef(on && view.kind === 'search')
   const [looking, setLooking] = useState(false)
-  const [focused, setFocused] = useState(false)
   const [people, setPeople] = useState<Address[]>([])
-  const [at, setAt] = useState(-1)
-  const box = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const query = text.trim()
   const found = view.kind === 'search'
@@ -127,47 +139,48 @@ export function Search() {
   const part = word?.[2] ?? ''
   const asked = word?.[1] ?? ''
   useEffect(() => {
-    setAt(-1)
     if (!on || (!part && !asked)) return setPeople([])
     let live = true
     void engine
       .contacts(accountId, part)
-      .then((list) => live && setPeople(asked ? list : list.slice(0, 3)))
+      .then((list) => live && setPeople(list.slice(0, asked ? 6 : 2)))
     return () => {
       live = false
     }
   }, [part, asked, accountId, on])
 
+  const known: Idea[] = people
+    .filter((one) => !text.includes(one.address))
+    .map((one) => ({
+      key: one.address,
+      label: nameOf(one),
+      who: one,
+      text: `${text.slice(0, text.length - part.length - asked.length)}${asked || 'from:'}${one.address} `,
+    }))
   const dated = days(text)
   const ideas: Idea[] = dated.length
     ? dated
-    : query
-      ? asked || !text.endsWith(' ')
-        ? people
-            .filter((one) => !text.includes(one.address))
-            .map((one) => ({
-              key: one.address,
-              label: nameOf(one),
-              who: one,
-              text: `${text.slice(0, text.length - part.length - asked.length)}${asked || 'from:'}${one.address} `,
-              go: true,
-            }))
-        : []
+    : asked
+      ? known
       : [
-          ...FILTERS,
-          ...recent().map((one) => ({
-            key: `r${one}`,
-            label: one,
-            icon: 'history' as const,
-            text: one,
-            go: true,
+          ...known,
+          // They can be added to what is there already.
+          ...FILTERS.filter((one) => !text.includes(one.text.trim())).map((one) => ({
+            ...one,
+            text: query ? `${text.trimEnd()} ${one.text}` : one.text,
           })),
+          ...(query
+            ? []
+            : recent().map((one) => ({
+                key: `r${one}`,
+                label: one,
+                icon: 'history' as const,
+                text: one,
+              }))),
         ]
-  const shown = on && focused && ideas.length > 0
 
   const take = (idea: Idea) => {
     setText(idea.text)
-    setAt(-1)
     field.current?.focus()
   }
   const toList = () => {
@@ -177,93 +190,69 @@ export function Search() {
   }
 
   return (
-    <div className="search" ref={box} data-open={on || undefined}>
-      <IconButton
-        icon="search"
-        label="Search  /"
-        tabIndex={on ? -1 : 0}
-        onClick={() => (on ? field.current?.focus() : openSearch())}
-      />
-      <input
-        ref={field}
-        value={text}
-        placeholder="Search mail"
-        aria-label="Search mail"
-        spellCheck={false}
-        tabIndex={on ? 0 : -1}
-        onFocus={() => setFocused(true)}
-        onBlur={() => {
-          setFocused(false)
-          if (!query && get().searching) closeSearch()
-        }}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.stopPropagation()
-            event.preventDefault()
-            return closeSearch()
-          }
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault()
-            const by = event.key === 'ArrowDown' ? 1 : -1
-            if (shown && (!query || at >= 0 || by < 0))
-              return setAt(Math.max(-1, Math.min(ideas.length - 1, at + by)))
-            if (by > 0) toList()
-          }
-          if (event.key === 'Tab' && shown && query) {
-            event.preventDefault()
-            const idea = ideas[Math.max(0, at)]
-            if (idea) take(idea)
-          }
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            const idea = ideas[at]
-            if (idea) take(idea)
-            else if (query) toList()
-          }
-        }}
-      />
-      <span className="search-end">
-        {query && found && (
-          <small className={looking ? 'sheen' : undefined}>
-            {looking && !total ? 'Looking' : count(total)}
-          </small>
-        )}
-        <IconButton
-          icon="x-circle"
-          label="Close search  Esc"
-          tabIndex={on ? 0 : -1}
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={closeSearch}
-        />
-      </span>
-      {shown && (
-        <Suggest anchor={box} width={reach}>
-          {ideas.map((one, index) => (
-            <button
-              key={one.key}
-              type="button"
-              tabIndex={-1}
-              className="menu-item"
-              data-current={index === at || undefined}
-              onPointerDown={(event) => {
+    <>
+      <div className="bar-main">
+        <div className="bar-names" inert={on}>
+          {names}
+        </div>
+        <div
+          className="search"
+          data-open={on || undefined}
+          inert={!on}
+          onClick={() => field.current?.focus()}
+        >
+          <input
+            ref={field}
+            value={text}
+            placeholder="Search mail"
+            aria-label="Search mail"
+            spellCheck={false}
+            onBlur={() => {
+              if (!query && get().searching) closeSearch()
+            }}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              const [first] = ideas
+              if (event.key === 'Escape') {
+                event.stopPropagation()
                 event.preventDefault()
-                take(one)
-              }}
-            >
-              {one.who ? (
-                <Avatar site={siteFor(one.who)} size={18}>
-                  <Icon name="user" size={16} />
-                </Avatar>
-              ) : (
-                <Icon name={one.icon ?? 'search'} size={16} />
-              )}
-              <span>{one.label}</span>
-              {one.who?.name && <small>{one.who.address}</small>}
-            </button>
-          ))}
-        </Suggest>
-      )}
-    </div>
+                closeSearch()
+              } else if (event.key === 'Tab' && !event.shiftKey && first && (first.who || asked)) {
+                event.preventDefault()
+                take(first)
+              } else if ((event.key === 'ArrowDown' || event.key === 'Enter') && query) {
+                event.preventDefault()
+                toList()
+              }
+            }}
+          />
+          {query && found && (
+            <small className={looking ? 'sheen' : undefined}>
+              {looking && !total ? 'Looking' : count(total)}
+            </small>
+          )}
+        </div>
+      </div>
+      <Shift
+        className="finds"
+        data-open={on || undefined}
+        inert={!on}
+        now={ideas.map((one) => one.key).join()}
+        onPointerDown={(event) => event.preventDefault()}
+      >
+        {ideas.map((one) => (
+          <button key={one.key} type="button" className="find" onClick={() => take(one)}>
+            {one.who ? (
+              <Avatar site={siteFor(one.who)} size={16}>
+                <Icon name="user" size={14} />
+              </Avatar>
+            ) : (
+              <Icon name={one.icon ?? 'search'} size={14} />
+            )}
+            <span>{one.label}</span>
+          </button>
+        ))}
+      </Shift>
+    </>
   )
 }

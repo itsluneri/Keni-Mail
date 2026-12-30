@@ -1,0 +1,209 @@
+/* The bar at the bottom. It opens out of a small one and folds back into it, and when it has something
+   else to say, it only changes its width. */
+@property --bar {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 42px;
+}
+
+@property --side {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.bar {
+  position: absolute;
+  bottom: 20px;
+  left: calc(50% - 340px);
+  z-index: 6;
+  width: 680px;
+  height: 42px;
+  pointer-events: none;
+  will-change: opacity;
+  transition:
+    --bar 340ms var(--calm),
+    translate 340ms var(--calm),
+    opacity 100ms ease;
+}
+
+.bar[data-gone] {
+  opacity: 0;
+  translate: 0 14px;
+  transition:
+    --bar 220ms var(--calm),
+    translate 220ms var(--calm),
+    opacity 110ms ease 110ms;
+}
+
+@starting-style {
+  .bar {
+    --bar: 42px;
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+.bar-edge,
+.bar-face {
+  --bar: inherit;
+  --side: calc((680px - var(--bar)) / 2);
+}
+
+/* The shadow gets its new size at once, that is much less work, and nobody can see it. */
+.bar-shade {
+  position: absolute;
+  inset: 0 calc((680px - var(--full)) / 2);
+  border-radius: 21px;
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 4%),
+    0 16px 40px rgb(0 0 0 / 14%);
+  transition: opacity 340ms var(--calm);
+  will-change: opacity;
+}
+
+.bar[data-gone] .bar-shade {
+  opacity: 0;
+  transition-duration: 140ms;
+}
+
+@starting-style {
+  .bar-shade {
+    opacity: 0;
+  }
+}
+
+.bar-edge,
+.bar-face {
+  height: 42px;
+}
+
+.bar-edge {
+  --l: var(--side);
+  --r: var(--side);
+  --q: 21px;
+  position: relative;
+  background: #dcdce0;
+}
+
+.bar-face {
+  --l: calc(var(--side) + 1px);
+  --r: calc(var(--side) + 1px);
+  --t: 1px;
+  --b: 1px;
+  --q: 19.6px;
+  display: grid;
+  place-items: center;
+  background: #ffffff;
+}
+
+.bar-in {
+  grid-area: 1 / 1;
+  /* An even number, so its middle is a whole pixel and nothing in it gets blurry. */
+  width: calc-size(max-content, round(up, size, 2px));
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 42px;
+  padding: 0 6px;
+  white-space: nowrap;
+  pointer-events: auto;
+  transition: opacity 180ms ease 60ms;
+}
+
+.bar-in[data-old] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms ease;
+}
+
+@starting-style {
+  .bar-in {
+    opacity: 0;
+  }
+}
+
+.bar[data-gone] .bar-in {
+  pointer-events: none;
+}
+
+.bar-text {
+  display: flex;
+  padding: 0 10px 0 13px;
+  white-space: pre;
+}
+
+.bar .tab {
+  color: #171717;
+}
+
+.bar-word {
+  display: grid;
+  justify-items: start;
+}
+
+.bar-word > span {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.bar-word > [data-on] {
+  opacity: 1;
+}
+
+.bar .divider {
+  margin: 0 4px;
+}
+
+@container box (max-width: 480px) {
+  .bar .tab > .bar-word {
+    display: none;
+  }
+}
+
+/* A number rolls over to the next one. */
+.roll {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+
+.roll > span {
+  display: block;
+}
+
+.roll-in {
+  animation: roll-in 240ms var(--quick);
+}
+
+.roll-out {
+  position: absolute;
+  inset: 0 0 auto auto;
+  animation: roll-out 140ms ease forwards;
+}
+
+.roll[data-down] :is(.roll-in, .roll-out) {
+  --way: -1;
+}
+
+@keyframes roll-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--way, 1) * 11px);
+  }
+}
+
+@keyframes roll-out {
+  to {
+    opacity: 0;
+    translate: 0 calc(var(--way, 1) * -11px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .bar * {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}

@@ -811,7 +811,20 @@ export async function discover(input: string, as?: Preferred): Promise<Discovery
 
   const records = await dns.resolveMx(domain).catch(() => [])
   records.sort((a, b) => a.priority - b.priority)
+  const nothing = (cloud: boolean): Discovery => ({
+    provider: 'custom',
+    label: '',
+    auth: 'password',
+    imap: { host: `imap.${domain}`, port: 993, security: 'tls' },
+    smtp: { host: `smtp.${domain}`, port: 587, security: 'starttls' },
+    username: email,
+    source: 'none',
+    help: '',
+    helpUrl: '',
+    ...(cloud ? { cloud: true } : {}),
+  })
   for (const record of records) {
+    if (/\.mx\.cloudflare\.net\.?$/i.test(record.exchange)) return nothing(true)
     const forwards = closedTo(record.exchange.toLowerCase(), domain)
     if (forwards) throw new Error(forwards)
     const found = presetForMx(record.exchange, email)
@@ -826,6 +839,10 @@ export async function discover(input: string, as?: Preferred): Promise<Discovery
     firstReachable([`imap.${domain}`, `mail.${domain}`, ...(mx ? [mx] : [])], 993),
     firstReachable([`smtp.${domain}`, `mail.${domain}`, ...(mx ? [mx] : [])], 465),
   ])
+  if (!mx && !imap) {
+    const [first = ''] = await dns.resolveNs(siteOf(domain)).catch(() => [])
+    return nothing(dnsHost(first).host === 'Cloudflare')
+  }
   return {
     provider: 'custom',
     label: '',

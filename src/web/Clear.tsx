@@ -10,7 +10,8 @@ const mails = (n: number) => (n === 1 ? 'One mail' : `${n} mails`)
 export function Clear() {
   const accountId = useApp((s) => s.accountId)
   const role = useApp((s) =>
-    s.view.kind === 'role' && (s.view.role === 'trash' || s.view.role === 'junk')
+    // It empties the whole folder, not only the mail of one address.
+    !s.only && s.view.kind === 'role' && (s.view.role === 'trash' || s.view.role === 'junk')
       ? s.view.role
       : null,
   )
@@ -53,7 +54,11 @@ export function Clear() {
           type="button"
           className={sure ? 'text-button danger' : 'text-button strong'}
           disabled={busy}
-          onClick={() => (sure ? void empty() : setSure(true))}
+          // The second click of a double click is not an answer.
+          onClick={(event) => {
+            if (!sure) setSure(true)
+            else if (event.detail < 2) void empty()
+          }}
         >
           {sure ? (busy ? 'Deleting' : 'Delete') : `Empty ${name}`}
         </button>

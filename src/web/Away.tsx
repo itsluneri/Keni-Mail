@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { isAway, type Away } from '../shared/away.ts'
 import { ADDRESS } from '../shared/draft.ts'
 import type { Account } from '../shared/types.ts'
@@ -6,7 +6,7 @@ import { Field } from './AddAccount.tsx'
 import { engine } from './engine.ts'
 import { Icon } from './icons.tsx'
 import { Shift, Unfold } from './motion.tsx'
-import { Head, Line } from './Panel.tsx'
+import { Head, Line, Way } from './Panel.tsx'
 import { fail, useApp } from './store.ts'
 import { DayPick, IconButton, Switch } from './ui.tsx'
 
@@ -31,30 +31,46 @@ export function AliasesPane({ account }: { account: Account }) {
   const save = (aliases: Account['aliases']) =>
     Promise.resolve(engine.updateAccount(account.id, { aliases }))
   const ready = ADDRESS.test(address.trim())
+  const list: Account['aliases'] = [
+    ...account.aliases,
+    ...account.waiting.map((one) => ({ name: '', address: one })),
+  ]
   return (
     <>
       <Head title="Other addresses" back={account.id} />
-      {account.aliases.length > 0 && (
-        <Shift
-          className="panel-part box-list"
-          now={account.aliases.map((one) => one.address).join()}
-        >
-          {account.aliases.map((one) => (
-            <div key={one.address} className="setting box-row">
-              <span>
-                {one.address}
-                {one.name && <em>{one.name}</em>}
-              </span>
-              <IconButton
-                label={`Remove ${one.address}`}
-                onClick={() =>
-                  void save(account.aliases.filter((other) => other !== one)).catch(fail)
-                }
-              >
-                <Icon name="x" size={14} />
-              </IconButton>
-            </div>
-          ))}
+      {list.length > 0 && (
+        <Shift className="panel-part box-list" now={list.map((one) => one.address).join()}>
+          {list.map((one) => {
+            const { address: it, by } = one
+            const waits = account.waiting.includes(it)
+            if (by) return <Way key={it} to={`address:${it}`} label={it} note="At Cloudflare" />
+            return (
+              <div key={it} className="setting box-row">
+                <span>
+                  {it}
+                  {waits ? (
+                    <em>Click the link Cloudflare mailed you</em>
+                  ) : (
+                    one.name && <em>{one.name}</em>
+                  )}
+                </span>
+                <span className="line-end">
+                  <IconButton
+                    label={`Remove ${it}`}
+                    onClick={() =>
+                      void (
+                        waits
+                          ? engine.dropAddress(account.id, it)
+                          : save(account.aliases.filter((other) => other !== one))
+                      ).catch(fail)
+                    }
+                  >
+                    <Icon name="x" size={14} />
+                  </IconButton>
+                </span>
+              </div>
+            )
+          })}
         </Shift>
       )}
       <form
@@ -115,6 +131,18 @@ export function AwayPane({ account }: { account: Account }) {
     latest.current = away
     void Promise.resolve(engine.updateAccount(account.id, { away })).catch(fail)
   }
+  // Settings can close while a field still has the focus, and then it never says goodbye.
+  const typed = useRef({ text, subject, save })
+  typed.current = { text, subject, save }
+  useLayoutEffect(
+    () => () => {
+      const { text: said, subject: about, save: keep } = typed.current
+      const { current: was } = latest
+      if (about !== was.subject || said !== (was.text || DEFAULT))
+        keep({ text: said.trim() ? said : DEFAULT })
+    },
+    [],
+  )
   const over = kept.until > 0 && kept.until <= Date.now()
   const on = kept.on && !over
   const today = midnight(Date.now())

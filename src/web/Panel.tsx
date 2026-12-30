@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from './icons.tsx'
+import { Unfold } from './motion.tsx'
 import { get, set, useApp, type Panel } from './store.ts'
 import { IconButton } from './ui.tsx'
 
@@ -24,19 +25,15 @@ export function Head({
   const first = useApp((s) => s.spot?.first === s.panel)
   const before = useApp((s) => s.spot?.back)
   const listed = useApp((s) => s.spot?.first === 'more' && s.spot.entry === s.panel)
-  const tabs = useApp((s) => !s.spot)
-  const leave = tabs
-    ? // In the settings window the list on the left is always there.
-      back && back !== 'main' && (() => open(back))
-    : listed
-      ? () => open('more')
-      : first
-        ? before &&
-          (() => {
-            open(null)
-            before()
-          })
-        : back && (() => open(back))
+  const leave = listed
+    ? () => open('more')
+    : first
+      ? before &&
+        (() => {
+          open(null)
+          before()
+        })
+      : back && (() => open(back))
   return (
     <header className="panel-head">
       {leave && (
@@ -66,6 +63,56 @@ export function Line({
         {note && <em>{note}</em>}
       </span>
       {children}
+    </div>
+  )
+}
+
+/** A row that leads to another page. */
+export function Way({
+  to,
+  label,
+  note = '',
+  bad = false,
+}: {
+  to: Panel
+  label: string
+  note?: string
+  bad?: boolean
+}) {
+  return (
+    <button type="button" className="setting link-row" onClick={() => open(to)}>
+      <span>{label}</span>
+      <small data-bad={bad || undefined}>{note}</small>
+      <Icon name="chevron-right" size={14} />
+    </button>
+  )
+}
+
+/** What few people ever change. It stays folded, so a page is short. */
+export function More({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(false)
+  const end = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!shown) return
+    const timer = setTimeout(
+      () => end.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+      200,
+    )
+    return () => clearTimeout(timer)
+  }, [shown])
+  return (
+    <div className="panel-part more-part">
+      <button
+        type="button"
+        className="setting link-row"
+        aria-expanded={shown}
+        onClick={() => setShown(!shown)}
+      >
+        <span>More</span>
+        <Icon name="chevron-down" size={14} />
+      </button>
+      <Unfold open={shown}>{children}</Unfold>
+      <div ref={end} />
     </div>
   )
 }

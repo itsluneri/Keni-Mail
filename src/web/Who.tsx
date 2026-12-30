@@ -5,7 +5,7 @@ import { compose } from './compose.ts'
 import { nameOf } from './format.ts'
 import { senderItems } from './groups.ts'
 import { bridge } from './engine.ts'
-import { fail, goView, openSearch } from './store.ts'
+import { fail, goView } from './store.ts'
 import { IconButton, Menu } from './ui.tsx'
 
 export function WhoHead({ who, site }: { who: Address; site: string }) {
@@ -39,13 +39,11 @@ export function WhoMenu({
   anchor,
   accountId,
   category,
-  align,
   onClose,
 }: {
   who: Address
   site: string
   anchor: HTMLElement | { x: number; y: number }
-  align?: 'start' | 'end'
   accountId: number
   category: Category
   onClose(): void
@@ -53,7 +51,6 @@ export function WhoMenu({
   return (
     <Menu
       anchor={anchor}
-      {...(align ? { align } : {})}
       onClose={onClose}
       head={<WhoHead who={who} site={site} />}
       items={[
@@ -61,10 +58,7 @@ export function WhoMenu({
         {
           label: 'See all their mail',
           icon: 'search',
-          run: () => {
-            openSearch()
-            goView({ kind: 'search', query: `from:${who.address}` })
-          },
+          run: () => goView({ kind: 'search', query: `from:${who.address}` }),
         },
         'line',
         ...senderItems(who, accountId, category),

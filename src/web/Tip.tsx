@@ -8,10 +8,13 @@ const MAC = bridge.platform === 'darwin'
 
 type Shown = { text: string; keys: string; box: DOMRect }
 
+/** A shortcut the way this keyboard names its keys. */
+export const keysOf = (keys: string) =>
+  MAC ? keys : keys.replace('⌘', 'Ctrl ').replace('⇧', 'Shift ')
+
 export function tip(label: string) {
-  const [text = '', all] = label.split(/ {2,}/)
-  const keys = MAC ? all : all?.replace('⌘', 'Ctrl ')
-  return { 'data-tip': text, ...(keys ? { 'data-keys': keys } : {}) }
+  const [text = '', keys] = label.split(/ {2,}/)
+  return { 'data-tip': text, ...(keys ? { 'data-keys': keysOf(keys) } : {}) }
 }
 
 function Bubble({ shown }: { shown: Shown }) {

@@ -18,11 +18,12 @@ export const useDark = () =>
     () => night.matches,
   )
 
-const linkOf = (event: { target: EventTarget | null }) =>
-  (event.target as Element | null)?.closest?.('a[href]')?.getAttribute('href') ?? ''
+const linkAt = (event: { target: EventTarget | null }) =>
+  (event.target as Element | null)?.closest?.('a[href], area[href]')
 
-const textOf = (event: { target: EventTarget | null }) =>
-  (event.target as Element | null)?.closest?.('a[href]')?.textContent ?? ''
+const linkOf = (event: { target: EventTarget | null }) => linkAt(event)?.getAttribute('href') ?? ''
+
+const textOf = (event: { target: EventTarget | null }) => linkAt(event)?.textContent ?? ''
 
 export function follow(
   event: { target: EventTarget | null; preventDefault(): void },

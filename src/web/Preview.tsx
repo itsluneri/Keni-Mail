@@ -36,6 +36,19 @@ function View({ files, at }: { files: Attachment[]; at: number }) {
     if (files[next]) set({ preview: { files, at: next } })
   }
 
+  // A click on a button takes the focus away, so the keys are heard everywhere.
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (!/^(Escape|ArrowLeft|ArrowRight)$/.test(event.key)) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.key === 'Escape') close()
+      else go(event.key === 'ArrowLeft' ? -1 : 1)
+    }
+    window.addEventListener('keydown', keys, true)
+    return () => window.removeEventListener('keydown', keys, true)
+  })
+
   useEffect(() => {
     const before = document.activeElement
     box.current?.focus()
@@ -80,12 +93,7 @@ function View({ files, at }: { files: Attachment[]; at: number }) {
       aria-modal
       aria-label={file.name}
       tabIndex={-1}
-      onKeyDown={(event) => {
-        event.stopPropagation()
-        if (event.key === 'Escape') close()
-        if (event.key === 'ArrowLeft') go(-1)
-        if (event.key === 'ArrowRight') go(1)
-      }}
+      onKeyDown={(event) => event.stopPropagation()}
     >
       <header>
         <IconButton icon="x" label="Close  Esc" onClick={close} />

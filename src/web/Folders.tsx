@@ -104,7 +104,7 @@ export function MoveMenu({ moving }: { moving: Moving }) {
     [account, settings, ids],
   )
   return (
-    <Popover anchor={moving.anchor} align={moving.align ?? 'start'} onClose={close}>
+    <Popover anchor={moving.anchor} onClose={close}>
       <Finder
         icon="folder"
         label="Move to a folder"

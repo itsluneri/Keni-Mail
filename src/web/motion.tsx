@@ -7,12 +7,16 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { isMoving } from './move.ts'
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const dark = matchMedia('(prefers-color-scheme: dark)')
 
 export const GLIDE = 'cubic-bezier(0.25, 1, 0.5, 1)'
-export const still = () => reduced.matches || document.hidden
+/** Nothing moves at all: the computer asks for that, or nobody can see it. */
+export const calm = () => reduced.matches || document.hidden
+/** Also while the next page is put together, so nothing on it starts out moving. */
+export const still = () => calm() || isMoving()
 
 function picture(node: HTMLElement) {
   const copy = node.cloneNode(true) as HTMLElement
@@ -35,17 +39,21 @@ function play(copy: HTMLElement, parent: Element, way = '') {
 
 const SCROLLS = '.page, .settings-page'
 
+/**
+ * Lets something fade out after it is gone. `pinned` keeps its size and spot in the window.
+ * `inside` leaves it where it was on the page, for parts that take their edges from there.
+ */
 export function useLeave(
   box: RefObject<HTMLElement | null>,
-  options: { when?: () => boolean; pinned?: boolean } = {},
+  options: { when?: () => boolean; pinned?: boolean; inside?: boolean } = {},
 ) {
   const latest = useRef(options)
   latest.current = options
   useLayoutEffect(() => {
     const node = box.current
     return () => {
-      const { when, pinned } = latest.current
-      if (!node || still() || node.style.opacity === '0' || (when && !when())) return
+      const { when, pinned, inside } = latest.current
+      if (!node || calm() || node.style.opacity === '0' || (when && !when())) return
       const copy = picture(node)
       if (pinned) {
         const { left, top, width, height } = node.getBoundingClientRect()
@@ -58,7 +66,7 @@ export function useLeave(
         })
       }
       const scrolled = [...node.querySelectorAll(SCROLLS)]
-      play(copy, document.body)
+      play(copy, (inside && node.parentElement) || document.body)
       copy.querySelectorAll(SCROLLS).forEach((one, index) => {
         one.scrollTop = scrolled[index]?.scrollTop ?? 0
       })
@@ -317,9 +325,6 @@ export function useTurned(value: unknown) {
   return turned.current || undefined
 }
 
-const TRAILED =
-  '.menu-item, .menu-line, .side-row, .need, .beside-row, .said-mail, .settings-tab, button.setting'
-
 export function Glide({ jump }: { jump?: boolean }) {
   const box = useRef<HTMLElement>(null)
   const last = useRef('')
@@ -355,57 +360,6 @@ export function Glide({ jump }: { jump?: boolean }) {
   useEffect(() => () => watch.current?.disconnect(), [])
 
   return <i ref={box} className="glide" aria-hidden />
-}
-
-// One hover card for a whole menu, sliding from row to row.
-export function Trail() {
-  const box = useRef<HTMLElement>(null)
-  const over = useRef<Element | null>(null)
-
-  const place = () => {
-    const it = box.current
-    const menu = it?.parentElement
-    if (!it || !menu) return
-    let row = menu.querySelector<HTMLElement>(':scope > [data-current]')
-    if (!row) {
-      let at = over.current
-      while (at && at.parentElement !== menu) at = at.parentElement
-      row = at instanceof HTMLElement && at.matches(TRAILED) ? at : null
-    }
-    const inner = row?.matches('.menu-line') ? row.firstElementChild : row
-    if (!row || inner?.matches('[aria-current], :disabled')) {
-      it.style.opacity = '0'
-      return
-    }
-    it.toggleAttribute('data-instant', it.style.opacity !== '1')
-    it.style.opacity = '1'
-    it.style.translate = `${row.offsetLeft}px ${row.offsetTop}px`
-    it.style.width = `${row.offsetWidth}px`
-    it.style.height = `${row.offsetHeight}px`
-    if (inner) it.style.borderRadius = getComputedStyle(inner).borderRadius
-  }
-
-  useLayoutEffect(place)
-  useEffect(() => {
-    const menu = box.current?.parentElement
-    if (!menu) return
-    const enter = (event: PointerEvent) => {
-      over.current = event.target as Element
-      place()
-    }
-    const leave = () => {
-      over.current = null
-      place()
-    }
-    menu.addEventListener('pointerover', enter)
-    menu.addEventListener('pointerleave', leave)
-    return () => {
-      menu.removeEventListener('pointerover', enter)
-      menu.removeEventListener('pointerleave', leave)
-    }
-  }, [])
-
-  return <i ref={box} className="trail" aria-hidden />
 }
 
 export function Fold({ open, children }: { open: boolean; children: ReactNode }) {

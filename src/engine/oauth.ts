@@ -55,7 +55,7 @@ const DONE = (title: string, line: string) => `<!doctype html><meta charset="utf
 <style>body{font:15px/24px -apple-system,Segoe UI,sans-serif;display:grid;place-content:center;height:100vh;margin:0;text-align:center;color:#111;background:#fff}p{color:#5a5a5a;margin:4px 0}@media(prefers-color-scheme:dark){body{background:#161616;color:#eee}p{color:#a0a0a0}}</style>
 <div><strong>${title}</strong><p>${line}</p></div>`
 
-async function post(url: string, form: Record<string, string>) {
+export async function post(url: string, form: Record<string, string>) {
   const answer = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -73,21 +73,32 @@ async function post(url: string, form: Record<string, string>) {
   return data
 }
 
-export async function signIn(
-  provider: 'gmail' | 'outlook',
-  client: { id: string; secret: string },
-  email: string,
+type Visit = { authorize: string; host: string; query: Record<string, string> } & {
+  /** Some companies only come back to the one address they know. */
+  port?: number
+  path?: string
+}
+
+/** Opens the sign-in page in the browser and waits until it comes back with a code. */
+export async function visit(
+  { authorize, host, query, port = 0, path = '/' }: Visit,
   open: (url: string) => void,
-): Promise<OAuthSecret> {
-  const ends = ENDPOINTS[provider]
+) {
   const verifier = randomBytes(48).toString('base64url')
   const state = randomBytes(16).toString('base64url')
   const server = createServer()
   await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, ends.host, resolve)
+    server.once('error', (error: NodeJS.ErrnoException) =>
+      reject(
+        error.code === 'EADDRINUSE'
+          ? new Error('Another sign-in is still open. Finish it or try again in a moment.')
+          : error,
+      ),
+    )
+    server.listen(port, host, resolve)
   })
-  const redirect = `http://${ends.host}:${(server.address() as AddressInfo).port}`
+  const home = `http://${host}:${(server.address() as AddressInfo).port}`
+  const redirect = path === '/' ? home : home + path
   try {
     const code = await new Promise<string>((resolve, reject) => {
       const timer = setTimeout(
@@ -95,9 +106,9 @@ export async function signIn(
         5 * 60_000,
       )
       server.on('request', (request, response) => {
-        const url = URL.parse(request.url ?? '/', redirect)
+        const url = URL.parse(request.url ?? '/', home)
         if (
-          url?.pathname !== '/' ||
+          url?.pathname !== path ||
           url.searchParams.get('state') !== state ||
           (!url.searchParams.has('code') && !url.searchParams.has('error'))
         ) {
@@ -116,41 +127,50 @@ export async function signIn(
         else
           reject(new Error(url.searchParams.get('error_description') ?? 'Sign-in was cancelled.'))
       })
-      const query = new URLSearchParams({
-        client_id: client.id,
+      const asked = new URLSearchParams({
         redirect_uri: redirect,
         response_type: 'code',
-        scope: ends.consent,
         state,
         code_challenge: createHash('sha256').update(verifier).digest('base64url'),
         code_challenge_method: 'S256',
-        login_hint: email,
-        ...ends.extra,
+        ...query,
       })
-      open(`${ends.authorize}?${query}`)
+      open(`${authorize}?${asked}`)
     })
-    const data = await post(ends.token, {
-      client_id: client.id,
-      ...(client.secret ? { client_secret: client.secret } : {}),
-      grant_type: 'authorization_code',
-      code,
-      redirect_uri: redirect,
-      code_verifier: verifier,
-      scope: ends.mail,
-    })
-    if (!data.refresh_token) throw new Error('The provider sent no refresh token. Try again.')
-    return {
-      kind: 'oauth',
-      provider,
-      clientId: client.id,
-      clientSecret: client.secret,
-      refreshToken: String(data.refresh_token),
-      accessToken: String(data.access_token),
-      expires: Date.now() + Number(data.expires_in ?? 3600) * 1000,
-    }
+    return { code, redirect, verifier }
   } finally {
     server.close()
     server.closeAllConnections()
+  }
+}
+
+export async function signIn(
+  provider: 'gmail' | 'outlook',
+  client: { id: string; secret: string },
+  email: string,
+  open: (url: string) => void,
+): Promise<OAuthSecret> {
+  const { authorize, host, consent, extra, token, mail } = ENDPOINTS[provider]
+  const query = { client_id: client.id, scope: consent, login_hint: email, ...extra }
+  const { code, redirect, verifier } = await visit({ authorize, host, query }, open)
+  const data = await post(token, {
+    client_id: client.id,
+    ...(client.secret ? { client_secret: client.secret } : {}),
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: redirect,
+    code_verifier: verifier,
+    scope: mail,
+  })
+  if (!data.refresh_token) throw new Error('The provider sent no refresh token. Try again.')
+  return {
+    kind: 'oauth',
+    provider,
+    clientId: client.id,
+    clientSecret: client.secret,
+    refreshToken: String(data.refresh_token),
+    accessToken: String(data.access_token),
+    expires: Date.now() + Number(data.expires_in ?? 3600) * 1000,
   }
 }
 

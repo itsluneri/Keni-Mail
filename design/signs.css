@@ -1,0 +1,147 @@
+/* Icons stand still, also with the mouse on them. They only change when what they stand for changes:
+   the envelope opens when a mail is read, the star fills up, the bell gets its line. */
+.sign {
+  flex: none;
+  overflow: visible;
+  fill: currentColor;
+}
+
+/* The few that are only a line in the solid set too. */
+.sign .line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* One envelope, closed while the mail is new and open once it is read. */
+.env,
+.env-flap {
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: d 320ms var(--calm);
+}
+
+.env {
+  stroke: currentColor;
+}
+
+.env-flap {
+  fill: none;
+  stroke: #000000;
+}
+
+.env {
+  d: path(
+    'M3 8C3 6.34 4.34 5 6 5L11 5C11.6 5 12.4 5 13 5L18 5C19.66 5 21 6.34 21 8L21 16C21 17.66 19.66 19 18 19L6 19C4.34 19 3 17.66 3 16Z'
+  );
+}
+
+.env-flap {
+  d: path('M7 9L10.75 12C11.48 12.58 12.52 12.58 13.25 12L17 9');
+}
+
+[data-sign='seen'] .env {
+  d: path(
+    'M3 10.6C3 9.6 3.5 8.7 4.3 8.2L10.4 4C11.4 3.3 12.6 3.3 13.6 4L19.7 8.2C20.5 8.7 21 9.6 21 10.6L21 17C21 18.66 19.66 20 18 20L6 20C4.34 20 3 18.66 3 17Z'
+  );
+}
+
+[data-sign='seen'] .env-flap {
+  d: path('M6.5 11L10.6 13.6C11.45 14.12 12.55 14.12 13.4 13.6L17.5 11');
+}
+
+/* The star fills up with gold from its middle. */
+.star-in {
+  fill: #eda50a;
+  transform-origin: 12px 12px;
+  scale: 0;
+  opacity: 0;
+  transition:
+    scale 320ms var(--calm),
+    opacity 120ms ease;
+}
+
+[data-sign='unstar'] .star-in {
+  scale: 1;
+  opacity: 1;
+}
+
+/* Once it is all gold, no dark edge may look out from below. */
+[data-sign='unstar'] .star-out {
+  opacity: 0;
+  transition: opacity 0s linear 320ms;
+}
+
+/* The line through the bell is drawn, and makes room for itself on the way. */
+.bell-gap {
+  fill: none;
+  stroke: #000000;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.bell-gap,
+.sign .bell-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1.05;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 320ms var(--calm),
+    opacity 80ms ease 240ms;
+}
+
+[data-sign='quiet'] :is(.bell-gap, .bell-line) {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition-delay: 0s;
+}
+
+/* Plus and dots become a cross while their menu is open. */
+.plus-turn {
+  transform-origin: 12px 12px;
+  transition: rotate 320ms var(--calm);
+}
+
+[aria-expanded='true'] .plus-turn {
+  rotate: 45deg;
+}
+
+.sign .dots path {
+  stroke-width: 4;
+  transition:
+    d 320ms var(--calm),
+    stroke-width 320ms var(--calm);
+}
+
+.dot-a {
+  d: path('M5 12L5 12');
+}
+
+.dot-c {
+  d: path('M19 12L19 12');
+}
+
+[aria-expanded='true'] .sign .dots {
+  .dot-a {
+    d: path('M7 7L17 17');
+    stroke-width: 2;
+  }
+
+  .dot-b {
+    stroke-width: 0;
+  }
+
+  .dot-c {
+    d: path('M17 7L7 17');
+    stroke-width: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sign * {
+    transition-duration: 1ms !important;
+  }
+}

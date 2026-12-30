@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Discovery, Preferred, Security, Server } from '../shared/types.ts'
 import { Avatar } from './Avatar.tsx'
+import { CloudflareAddress } from './CloudflareAddress.tsx'
 import { bridge, engine } from './engine.ts'
 import { Icon } from './icons.tsx'
 import { Fold, Grow, Swap } from './motion.tsx'
@@ -205,13 +206,16 @@ export function AddAccount({
   const address = useRef<HTMLInputElement>(null)
 
   const [making, setMaking] = useState(false)
+  /** The address that is made at Cloudflare. Before the @ it can still be empty. */
+  const [cloud, setCloud] = useState('')
   const [wish, setWish] = useState('')
 
-  const back = () => (making ? setMaking(false) : found ? setFound(null) : onBack())
+  const back = () =>
+    cloud ? setCloud('') : making ? setMaking(false) : found ? setFound(null) : onBack()
   useEffect(() => {
     // One step back at a time, so nothing typed gets lost.
     const key = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || (!first && !making && !found)) return
+      if (event.key !== 'Escape' || (!first && !cloud && !making && !found)) return
       if (document.querySelector('.popover:not([data-leaving])')) return
       event.preventDefault()
       event.stopPropagation()
@@ -220,6 +224,10 @@ export function AddAccount({
     addEventListener('keydown', key, true)
     return () => removeEventListener('keydown', key, true)
   })
+
+  // At Cloudflare there are no mailboxes, so its mail needs an account to go to.
+  const some = useApp((s) => s.accounts.some((one) => one.provider !== 'resend'))
+  const offer = !!found?.cloud && !manual
 
   const attempt = async (label: string, job: () => Promise<void>) => {
     setBusy(label)
@@ -251,8 +259,14 @@ export function AddAccount({
         const it = await engine.discover(email, kind?.as)
         setFound(it)
         withOAuth(it.auth === 'oauth', it.provider)
-        setManual(it.source === 'none')
+        setManual(it.source === 'none' && !it.cloud)
       })
+    if (offer) {
+      if (some) return setCloud(email.trim().toLowerCase())
+      setFound(null)
+      setEmail('')
+      return address.current?.focus()
+    }
     if (oauth) {
       const provider = found.provider === 'gmail' ? 'gmail' : 'outlook'
       return void attempt('Finish signing in in your browser', async () => {
@@ -278,14 +292,16 @@ export function AddAccount({
   const resend = kind?.as === 'resend' || found?.provider === 'resend'
   const intro = !found
     ? 'Pick your provider, or just type your address.'
-    : oauth
-      ? `Sign in with ${howto.name} to finish.`
-      : found.provider === 'resend'
-        ? 'Paste your API key to finish.'
-        : found.source === 'none'
-          ? 'Enter your password and mail servers.'
-          : 'Enter your password to finish.'
-  const servers = found && !oauth && !manual && found.provider !== 'resend'
+    : offer
+      ? 'There’s no mailbox for this address yet.'
+      : oauth
+        ? `Sign in with ${howto.name} to finish.`
+        : found.provider === 'resend'
+          ? 'Paste your API key to finish.'
+          : found.source === 'none'
+            ? 'Enter your password and mail servers.'
+            : 'Enter your password to finish.'
+  const servers = found && !oauth && !manual && !offer && found.provider !== 'resend'
 
   return (
     <section className={first ? 'welcome-form' : 'pane'}>
@@ -293,9 +309,12 @@ export function AddAccount({
         <IconButton icon="arrow-left" label="Back  Esc" onClick={back} />
       </div>
       <div className="page">
-        <Swap page={making ? 'new' : 'add'}>
-          {making ? (
+        <Swap page={cloud ? 'cloud' : making ? 'new' : 'add'}>
+          {cloud ? (
+            <CloudflareAddress address={cloud} name={name} />
+          ) : making ? (
             <NewAddress
+              onCloudflare={(domain) => setCloud(`@${domain}`)}
               onDone={(domain, as) => {
                 setMaking(false)
                 setFound(null)
@@ -367,7 +386,23 @@ export function AddAccount({
                         />
                       </Field>
                     )}
-                    {found && !oauth && (
+                    {offer && (
+                      <div className="appear">
+                        <p className="help">
+                          {email.split('@')[1]} is at Cloudflare.{' '}
+                          {some
+                            ? `Keni Mail can make ${email.trim()} there for you. Its mail lands in an account you already have.`
+                            : `It has no mailboxes, so add another account first, like Gmail. Then Keni Mail can make ${email.trim()} and put its mail there.`}
+                        </p>
+                        <p className="help">
+                          Is there a mailbox after all?{' '}
+                          <button type="button" className="link" onClick={() => setManual(true)}>
+                            Type in its servers
+                          </button>
+                        </p>
+                      </div>
+                    )}
+                    {found && !oauth && !offer && (
                       <div className="appear">
                         <Field label={found.provider === 'resend' ? 'API key' : 'Password'}>
                           <input
@@ -499,7 +534,15 @@ export function AddAccount({
                     </span>
                   </Grow>
                   <button type="submit" className="primary" disabled={!!busy}>
-                    {!found ? 'Continue' : oauth ? `Sign in with ${howto.name}` : 'Add account'}
+                    {!found
+                      ? 'Continue'
+                      : offer
+                        ? some
+                          ? 'Make it at Cloudflare'
+                          : 'Add another account'
+                        : oauth
+                          ? `Sign in with ${howto.name}`
+                          : 'Add account'}
                   </button>
                 </div>
               </div>

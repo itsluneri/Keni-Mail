@@ -118,7 +118,7 @@ export async function awayMessage(
 ) {
   const { subject, text } = account.away
   const made = await composer({
-    from: senderOf(account, me),
+    from: senderOf(account, me) ?? { name: account.name, address: account.email },
     to,
     subject: subject.trim() || `Out of office: ${mail.subject || 'your mail'}`,
     text: text.trim(),
@@ -136,7 +136,8 @@ export function senderOf(account: AccountRow, address = account.email) {
   if (address.toLowerCase() === account.email.toLowerCase())
     return { name: account.name, address: account.email }
   const alias = account.aliases.find((one) => one.address === address.toLowerCase())
-  return alias && { name: alias.name || account.name, address: alias.address }
+  if (!alias || alias.by === 'nobody') return null
+  return { name: alias.name || account.name, address: alias.address }
 }
 
 export async function buildMessage(draft: Draft, account: AccountRow) {

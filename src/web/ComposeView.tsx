@@ -5,7 +5,7 @@ import { textToHtml } from '../shared/escape.ts'
 import type { ReplyNote } from '../shared/notes.ts'
 import { useReady } from './Assist.tsx'
 import { Avatar, siteFor } from './Avatar.tsx'
-import { ADDRESS, SIGNATURE, people as parse, signatureHtml } from '../shared/draft.ts'
+import { ADDRESS, SIGNATURE, people as parse, signatureHtml, signatureOf } from '../shared/draft.ts'
 import { closeCompose, doubts, isEmpty, isPlanned, send } from './compose.ts'
 import { bridge, engine } from './engine.ts'
 import { filled } from './fill.ts'
@@ -16,7 +16,7 @@ import { Icon, type IconName } from './icons.tsx'
 import { insertPlain, pasteText, tidy, useMarks } from './marks.ts'
 import { Original } from './Original.tsx'
 import { Grow, Shift, Unfold, useLeave, useShift } from './motion.tsx'
-import { fail, hideToast, set, toast, useApp } from './store.ts'
+import { fail, get, hideToast, set, toast, useApp } from './store.ts'
 import { SaveTemplate, TemplateMenu } from './Templates.tsx'
 import { tip } from './Tip.tsx'
 import { IconButton, Menu, Popover, Suggest, WhenMenu } from './ui.tsx'
@@ -195,26 +195,32 @@ export function People({
 
 function SignatureEditor({
   accountId,
+  address,
   anchor,
   onClose,
   onDone,
 }: {
   accountId: number
+  address: string
   anchor: HTMLElement
   onClose(): void
   onDone(text: string | null): void
 }) {
   const account = useApp((s) => s.accounts.find((one) => one.id === accountId))
-  const [text, setText] = useState(account?.signature ?? '')
+  const before = account ? signatureOf(account, address) : ''
+  // An address from Cloudflare has a signature of its own.
+  const own = account?.aliases.some((one) => one.address === address && one.by)
+  const [text, setText] = useState(before)
   const use = () => {
-    void engine.updateAccount(accountId, { signature: text })
+    if (own) engine.tuneAddress(accountId, address, { signature: text }).catch(fail)
+    else void engine.updateAccount(accountId, { signature: text })
     onDone(text)
   }
   return (
     <Popover
       anchor={anchor}
       stay
-      onClose={() => (text === (account?.signature ?? '') ? onClose() : use())}
+      onClose={() => (text === before ? onClose() : use())}
       tray={
         <div className="signature-foot">
           <button type="button" className="text-button strong" onClick={use}>
@@ -227,7 +233,7 @@ function SignatureEditor({
       }
     >
       <div className="signature">
-        <p className="menu-title">Signature for {account?.email}</p>
+        <p className="menu-title">Signature for {own ? address : account?.email}</p>
         <textarea
           autoFocus
           rows={4}
@@ -296,7 +302,7 @@ export function ComposeView({
   >(null)
   const [used, setUsed] = useState(template)
   const [rewriting, setRewriting] = useState(false)
-  const ready = useReady()
+  const ready = useReady(draft.accountId)
   const [dropping, setDropping] = useState(false)
   const [styling, setStyling] = useState(false)
   const [saved, setSaved] = useState(first.updated > 0)
@@ -330,7 +336,9 @@ export function ComposeView({
   const account = accounts.find((one) => one.id === draft.accountId)
   const senders = accounts.flatMap((one) => [
     { account: one, from: undefined },
-    ...one.aliases.map((from) => ({ account: one, from })),
+    ...one.aliases
+      .filter((it) => it.by !== 'nobody')
+      .map(({ name, address }) => ({ account: one, from: { name, address } })),
   ])
 
   useLayoutEffect(() => {
@@ -548,6 +556,8 @@ export function ComposeView({
   const discard = () => {
     done.current = true
     const it = latest.current
+    const { route } = get()
+    const back = route.name === 'compose' ? route.back : { name: 'list' as const }
     void engine.deleteDraft(it.id, it.serverId)
     closeCompose()
     if (!isEmpty(it))
@@ -555,8 +565,12 @@ export function ComposeView({
         label: 'Undo',
         run: () => {
           hideToast()
-          void engine.saveDraft({ ...it, serverId: 0 })
-          set({ route: { name: 'compose', draft: it, back: { name: 'list' } } })
+          const planned = isPlanned(it) && it.sendAt > Date.now()
+          const again: Draft = planned ? it : { ...it, state: 'draft', sendAt: 0 }
+          void Promise.resolve(engine.saveDraft({ ...again, state: 'draft', serverId: 0 }))
+            .then(() => (planned ? engine.send(it.id, it.sendAt) : undefined))
+            .catch(fail)
+          set({ route: { name: 'compose', draft: again, back } })
         },
       })
   }
@@ -565,6 +579,8 @@ export function ComposeView({
     <div
       className="screen"
       onKeyDown={(event) => {
+        // Keys pressed in a menu or a small window on top come through here too.
+        if (!event.currentTarget.contains(event.target as Node)) return
         if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
           event.preventDefault()
           sendNow()
@@ -585,27 +601,23 @@ export function ComposeView({
         attach(fromList(event.dataTransfer.files))
       }}
     >
-      <div className="bar">
-        <div className="bar-left">
-          <IconButton icon="arrow-left" label="Save and close  Esc" onClick={closeCompose} />
-          <span className="bar-title">
-            {first.threadId
-              ? forwarding
-                ? 'Forward'
-                : 'Reply'
-              : forwarding
-                ? 'Forward'
-                : 'New message'}
-          </span>
+      <section className="pane reading compose">
+        <div className="mail-bar">
+          <div>
+            <div className="bar-left">
+              <IconButton icon="arrow-left" label="Save and close  Esc" onClick={closeCompose} />
+              <span className="bar-title">
+                {forwarding ? 'Forward' : first.threadId ? 'Reply' : 'New message'}
+              </span>
+            </div>
+            <div className="bar-right">
+              <span className="saved" data-on={saved || undefined}>
+                <Icon name={planned ? 'schedule' : 'check'} size={16} />
+                {planned ? `Sends ${when(first.sendAt)}` : 'Draft saved'}
+              </span>
+            </div>
+          </div>
         </div>
-        <div className="bar-right">
-          <span className="saved" data-on={saved || undefined}>
-            <Icon name={planned ? 'schedule' : 'check'} size={16} />
-            {planned ? `Sends ${when(first.sendAt)}` : 'Draft saved'}
-          </span>
-        </div>
-      </div>
-      <section className="pane compose">
         <div className="page">
           <div className="column">
             {note && (
@@ -648,7 +660,7 @@ export function ComposeView({
                       disabled={senders.length < 2}
                       onClick={() => setMenu('from')}
                     >
-                      {draft.from?.address ?? account?.email}
+                      <span>{draft.from?.address ?? account?.email}</span>
                       {senders.length > 1 && <Icon name="chevron-down" size={14} />}
                     </button>
                   </div>
@@ -854,10 +866,11 @@ export function ComposeView({
             label: from?.address ?? one.email,
             current: one.id === draft.accountId && from?.address === draft.from?.address,
             run: () => {
-              const moved = one.id !== draft.accountId
+              const before = account && signatureOf(account, draft.from?.address)
+              const next = signatureOf(one, from?.address)
               change({ accountId: one.id, from })
               const mine = editor.current?.querySelector(`.${SIGNATURE}`)
-              if (moved && (mine || one.signature)) setTimeout(() => applySignature(one.signature))
+              if (next !== before && (mine || next)) setTimeout(() => applySignature(next))
             },
           }))}
         />
@@ -865,7 +878,6 @@ export function ComposeView({
       {menu === 'rewrite' && robot.current && (
         <Menu
           anchor={robot.current}
-          align="end"
           onClose={() => setMenu(null)}
           items={REWRITES.map(([how, label, icon]) => ({
             label,
@@ -904,6 +916,7 @@ export function ComposeView({
         <SignatureEditor
           anchor={pen.current}
           accountId={draft.accountId}
+          address={draft.from?.address ?? ''}
           onClose={() => setMenu(null)}
           onDone={applySignature}
         />

@@ -207,6 +207,19 @@ function withoutImages(content: string) {
   return page.body.innerHTML
 }
 
+const FAR = /https?:|\/\/|\\/i
+const HARMLESS = /^(href|target|alt|title|class|id|dir|lang|cite|data-|aria-)/
+
+/** Whether drawing it could load something from the web. Anything unclear counts as yes. */
+export function reaches(it: Prepared) {
+  if (it.kind === 'simple') return false
+  if (FAR.test(it.css) || FAR.test(it.root)) return true
+  const page = new DOMParser().parseFromString(it.body, 'text/html')
+  return [...page.body.querySelectorAll('*')].some((one) =>
+    [...one.attributes].some(({ name, value }) => !HARMLESS.test(name) && FAR.test(value)),
+  )
+}
+
 /** The same mail for paper: always light, and closed off so its styles stay inside. */
 export function printBody(
   it: Prepared,
@@ -247,8 +260,8 @@ export function frameDocument(it: Prepared, { images, quote, dark }: FrameOption
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${sources}; style-src 'unsafe-inline'; font-src data:; upgrade-insecure-requests">
 <style>img[data-cid]:not([src]){visibility:hidden!important}
-html{padding:0 16px 16px;color-scheme:${dark ? 'dark' : 'light'}}
-body{font:15px/1.6 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:${dark ? '#f4f4f5' : '#111'};overflow-wrap:break-word;-webkit-font-smoothing:antialiased}
+html{padding:0 20px 20px;color-scheme:${dark ? 'dark' : 'light'}}
+body{font:15px/1.6 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:${dark ? '#dedee1' : '#1d1d20'};overflow-wrap:break-word;-webkit-font-smoothing:antialiased}
 .lm-image{display:inline-block;padding:4px 10px;border-radius:6px;background:rgb(128 128 128 / 14%);color:inherit;opacity:.8;font:13px/20px -apple-system,sans-serif}
 a{color:${dark ? '#8fb0ff' : '#2454e6'}}
 blockquote{margin:0;padding-left:12px;border-left:2px solid rgb(128 128 128 / 35%)}

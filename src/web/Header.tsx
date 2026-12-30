@@ -5,13 +5,14 @@ import { BoxTabs, BoxTitle } from './Boxes.tsx'
 import { compose } from './compose.ts'
 import { bridge, engine } from './engine.ts'
 import { count } from './format.ts'
-import { Icon } from './icons.tsx'
+import { Icon, type IconName } from './icons.tsx'
 import { Roll, Shift, Unfold, useShift } from './motion.tsx'
-import { Search } from './Search.tsx'
+import { Search, SearchButton } from './Search.tsx'
 import {
   saveSettings,
   act,
   get,
+  extras,
   goAccount,
   openMove,
   sortBy,
@@ -25,6 +26,7 @@ import {
   useAccount,
   useApp,
 } from './store.ts'
+import { tip } from './Tip.tsx'
 import { IconButton, Menu, WhenMenu } from './ui.tsx'
 
 export function AccountTabs() {
@@ -34,13 +36,29 @@ export function AccountTabs() {
   const fullscreen = useApp((s) => s.fullscreen)
   const [menu, setMenu] = useState<{
     id: number
+    address: string
     x: number
     y: number
     tab: HTMLElement
   } | null>(null)
   const inset = bridge.platform === 'darwin' && !fullscreen
   const list = useRef<HTMLElement>(null)
-  useShift(list, accounts.map((one) => one.id).join())
+  const only = useApp((s) => s.only)
+  const tabs = accounts.flatMap((account) => [
+    {
+      account,
+      address: '',
+      unread: account.unread,
+      trouble: account.state === 'auth' || account.state === 'offline' ? account.error : '',
+    },
+    ...extras(account).map((one) => ({
+      account,
+      address: one.address,
+      unread: one.unread ?? 0,
+      trouble: one.health?.warnings.find((it) => !it.hushed)?.title ?? '',
+    })),
+  ])
+  useShift(list, tabs.map((one) => one.account.id + one.address).join())
   return (
     <header className={inset ? 'accounts inset' : 'accounts'}>
       <nav ref={list} aria-label="Accounts">
@@ -55,30 +73,29 @@ export function AccountTabs() {
             <span>All</span>
           </button>
         )}
-        {accounts.map((account) => (
+        {tabs.map(({ account, address, unread, trouble }) => (
           <button
-            key={account.id}
+            key={account.id + address}
             type="button"
             className="account"
-            aria-current={(account.id === accountId && !adding) || undefined}
-            onClick={() => goAccount(account.id)}
+            aria-current={(account.id === accountId && address === only && !adding) || undefined}
+            onClick={() => goAccount(account.id, address)}
             onContextMenu={(event) => {
               event.preventDefault()
               setMenu({
                 id: account.id,
+                address,
                 x: event.clientX,
                 y: event.clientY,
                 tab: event.currentTarget,
               })
             }}
           >
-            {(account.state === 'auth' || account.state === 'offline') && (
-              <i className="trouble" data-tip={account.error} />
-            )}
-            <span>{account.email}</span>
-            {account.unread > 0 && (
+            {trouble && <i className="trouble" data-tip={trouble} />}
+            <span>{address || account.email}</span>
+            {unread > 0 && (
               <small>
-                <Roll value={account.unread} text={count(account.unread)} />
+                <Roll value={unread} text={count(unread)} />
               </small>
             )}
           </button>
@@ -108,11 +125,11 @@ export function AccountTabs() {
               run: () => void engine.sync(menu.id),
             },
             {
-              label: 'Account settings',
+              label: menu.address ? 'Address settings' : 'Account settings',
               icon: 'settings',
               run: () => {
-                goAccount(menu.id)
-                openPanel(menu.id, menu.tab)
+                goAccount(menu.id, menu.address)
+                openPanel(menu.address ? `address:${menu.address}` : menu.id, menu.tab)
               },
             },
           ]}
@@ -122,14 +139,14 @@ export function AccountTabs() {
   )
 }
 
-const SORTS: [Sort, string][] = [
-  ['newest', 'Newest first'],
-  ['oldest', 'Oldest first'],
-  ['unread', 'Unread first'],
-  ['starred', 'Starred first'],
-  ['files', 'With files first'],
-  ['sender', 'Sender, A to Z'],
-  ['subject', 'Subject, A to Z'],
+const SORTS: [Sort, string, IconName][] = [
+  ['newest', 'Newest first', 'arrow-down'],
+  ['oldest', 'Oldest first', 'arrow-up'],
+  ['unread', 'Unread first', 'mail-unread'],
+  ['starred', 'Starred first', 'star'],
+  ['files', 'With files first', 'paperclip'],
+  ['sender', 'Sender, A to Z', 'user'],
+  ['subject', 'Subject, A to Z', 'type'],
 ]
 
 function RefreshButton() {
@@ -174,16 +191,22 @@ function SortButton() {
       {anchor && (
         <Menu
           anchor={anchor}
-          align="end"
           onClose={() => setAnchor(null)}
           items={[
-            ...SORTS.map(([one, label]) => ({
+            { title: 'Sort by' },
+            ...SORTS.map(([one, label, icon]) => ({
               label,
+              icon,
               current: one === sort,
               run: () => void sortBy(one),
             })),
             'line',
-            { label: 'Mark all as read', hint: '⇧U', run: () => void readAll() },
+            {
+              label: 'Mark all as read',
+              icon: 'mail-check',
+              hint: '⇧U',
+              run: () => void readAll(),
+            },
           ]}
         />
       )}
@@ -196,10 +219,12 @@ export function ListHeader() {
   const ai = useApp((s) => !!s.settings?.ai)
   const asking = useApp((s) => !!s.settings?.aiSide)
   const searching = useApp((s) => s.searching)
+  const reading = useApp((s) => s.route.name !== 'list')
   const picked = useApp((s) => (s.route.name === 'list' ? s.selected.size : 0))
   const unread = useApp((s) => s.page.rows.some((row) => row.unread && s.selected.has(row.id)))
   const clock = useRef<HTMLSpanElement>(null)
   const [snoozing, setSnoozing] = useState(false)
+  const moving = useApp((s) => !!s.moving)
 
   if (picked)
     return (
@@ -225,13 +250,15 @@ export function ListHeader() {
             icon="folder"
             label="Move to a folder  V"
             data-move
-            onClick={(event) => openMove(event.currentTarget, targets(), 'end')}
+            aria-expanded={moving}
+            onClick={(event) => openMove(event.currentTarget)}
           />
           <span ref={clock}>
             <IconButton
               icon="clock"
               label="Snooze  H"
               data-snooze
+              aria-expanded={snoozing}
               onClick={() => setSnoozing(true)}
             />
           </span>
@@ -242,7 +269,6 @@ export function ListHeader() {
           <WhenMenu
             title="Snooze until"
             anchor={clock.current}
-            align="end"
             onClose={() => setSnoozing(false)}
             onPick={(at) => void snooze(at, targets())}
           />
@@ -252,12 +278,11 @@ export function ListHeader() {
 
   return (
     <div key="tabs" className="bar" data-searching={searching || undefined}>
-      {side ? <BoxTitle /> : <BoxTabs />}
+      <Search names={side ? <BoxTitle /> : <BoxTabs />} />
       <Shift className="bar-right" now={String(ai)}>
-        <Search />
+        <SearchButton />
         <RefreshButton />
         <SortButton />
-        {!side && <IconButton icon="edit" label="New message  C" onClick={() => compose()} />}
         {ai && (
           <IconButton
             icon="ask"
@@ -273,6 +298,18 @@ export function ListHeader() {
             data-settings
             onClick={() => openPanel('main')}
           />
+        )}
+        {!side && (
+          <button
+            type="button"
+            className="write"
+            data-calm={reading || undefined}
+            {...tip('New message  C')}
+            onClick={() => compose()}
+          >
+            <Icon name="edit" size={16} />
+            <span>Write</span>
+          </button>
         )}
       </Shift>
     </div>

@@ -28,6 +28,14 @@ To look around without an account, start it with made-up mail on local servers:
 pnpm demo
 ```
 
+To work on the look, open only the page in a browser. Its mails are made up, nothing runs behind it, and changes show up right away on `localhost:5212/?all`. Without `?all` it shows a new look that is built piece by piece:
+
+```bash
+pnpm design
+```
+
+Its mails are in `design/mails.json`. `node design/record.ts` writes them down again after a change in `test/demo-mail.ts`.
+
 `pnpm dist` builds an installer into `release/`. On a Mac this needs Xcode 26 or newer, for the app icon.
 
 ## Adding accounts
@@ -45,9 +53,31 @@ Type your address and Keni Mail finds the servers.
 | Resend Inboxes                                                                     | An inbox for the address and an [API key](https://resend.com/api-keys) with full access                                  |
 | Your own domain                                                                    | The mailbox password. The servers come from the domain’s mail records                                                    |
 
-More than 70 providers are known by name. Any other one with IMAP works too, with its servers typed in by hand. Tuta and HEY don’t let other mail apps in. Cloudflare only forwards mail, so add the account it forwards to.
+More than 70 providers are known by name. Any other one with IMAP works too, with its servers typed in by hand. Tuta and HEY don’t let other mail apps in.
 
-No address on your domain yet? **Make one** below the form looks up who manages the domain and shows the steps.
+No address on your domain yet? **Set up a new address on your own domain** below the form looks up who manages the domain and shows the steps.
+
+### An address at Cloudflare
+
+If your domain is at Cloudflare, Keni Mail makes the address for you, like `hello@your-domain.com`. Cloudflare has no mailboxes, so its mail lands in an account you already have in Keni Mail.
+
+1. Choose **Add account** and type the address you want. Keni Mail notices that the domain is at Cloudflare and offers to make it.
+2. Press **Connect Cloudflare** and say yes in your browser. If this copy of Keni Mail isn’t registered at Cloudflare (see below), paste a key instead. It needs **Zone: Read**, **Zone Settings: Edit**, **Email Routing Rules: Edit** and **Email Routing Addresses: Edit**, and **Email Sending: Edit** if you want to send from the address too. Both are encrypted on your computer and only go to Cloudflare.
+3. Type the part before the @ and pick the account.
+4. The first time, Cloudflare mails that account a link. Click it, and the address starts by itself. It then shows up next to your accounts, with only its own mail in it. To try it, write to it from another account, because Gmail hides mail you send to yourself.
+
+Its page under **Settings → Accounts** has a name and signature of its own. There you also pick where its mail lands, turn it off for a while, or let the mail to every other name at the domain land there too.
+
+Keni Mail looks twice a day how the address is doing, and warns you above the list and with a notification when:
+
+- the domain runs out soon. That comes from its public registry, which only gets the domain. A few endings, like .de, don’t say it.
+- the key stops soon, or Cloudflare signed Keni Mail out.
+- the paid plan ends or wasn’t paid. For that it needs to see your plan (**Billing: Read**). Without it, it only notices when a mail is refused.
+- somebody changed or deleted the address at Cloudflare. One click sets it right again.
+
+Receiving is free. Sending to other people needs Cloudflare’s paid plan. Without it, answers go out from the main address of the account. Keni Mail never touches a domain whose mail another service handles, and never changes a rule that is there already, unless you press **Set it right**.
+
+The **Connect** button needs Keni Mail to be registered at Cloudflare once. Run `pnpm cloudflare` and follow what it says. Running it again brings the permissions up to date. It asks for a token with **OAuth Clients: Edit**, uses it once and doesn’t keep it, and writes the ID of the app into `src/shared/cloudflare-app.ts`. That ID is not a secret. Until you make the app public at Cloudflare, only members of your own Cloudflare account can use the button.
 
 Resend has no IMAP, so Keni Mail talks to its Inboxes directly. Reading, moving, spam, trash and replies all happen in your Resend inbox. New mail is checked every 30 seconds, stars stay on this computer, and Resend has no folders of your own.
 
@@ -64,7 +94,7 @@ Microsoft only accepts its own sign-in, and every mail app needs an ID for that.
 
 1. In [Google Cloud](https://console.cloud.google.com/apis/credentials), turn on the Gmail API and set up the consent screen with yourself as a test user.
 2. Create an OAuth client of the type **Desktop app**.
-3. Put its ID and secret into Keni Mail under Settings, Accounts, Sign-in IDs.
+3. Put its ID and secret into Keni Mail under Settings, Accounts, More, Sign-in IDs.
 
 ## Keys
 
@@ -119,29 +149,29 @@ Type Markdown and it turns into real formatting as you go. People get a normal, 
 
 **Needs you** collects the mail that waits for you. What is urgent is at the top under **High priority**, with the sentence that asks for something next to it. Press `D` when a mail is done. It stays in your inbox and comes back if the person writes again.
 
-It is also always there on the left, with either layout: red is urgent, orange means nobody answered you. Point at a mail to finish or snooze it. Below are three lists you can fold open: **Waiting** (others owe you an answer), **Snoozed** and **Done** (the last seven days), each with a button to take it back. Turn it off in **Settings, Mailboxes**.
+It is also always there on the left, with either layout: red is urgent, orange means nobody answered you. Point at a mail to finish or snooze it. Below are three lists you can fold open: **Waiting** (others owe you an answer), **Snoozed** and **Done** (the last seven days), each with a button to take it back. Turn it off in **Settings, Mail, Mailboxes and folders**.
 
 - **Nobody answered:** when you ask somebody something and hear nothing for 3 days, your mail comes back under High priority with a reminder that is ready to send. Press `W` on a mail to pick another day. Keni Mail goes by answers, not by whether somebody opened your mail, because that would need tracking.
-- **Labels:** Delivery, Order, Bill, Travel, Meeting and Sign-in are set for you. Press `L` to change one, and mail from the same shop or service gets it from then on. **Settings, Labels** has your own ones: say what belongs in there with a few words.
+- **Labels:** Delivery, Order, Bill, Travel, Meeting and Sign-in are set for you. Press `L` to change one, and mail from the same shop or service gets it from then on. **Settings, Mail, Labels** has your own ones: say what belongs in there with a few words.
 - **Deliveries:** a mail about a parcel hides until the day it comes. If the parcel is late, it hides until the new day. When it arrived, you see that mail and the older ones about the same order move to Archive.
 
-All of this works without AI and stays on your computer. **Settings, Reading and sending** turns the reminders and the deliveries off.
+All of this works without AI and stays on your computer. **Settings, Mail** turns the reminders and the deliveries off.
 
 Your mailboxes, accounts and the button for a new message are on the left. Every mail in the list shows who it is from, with the logo of the sender if there is one. While you read, all of that stays where it is. Move the pointer to the left edge to see the other mails, or press `B` to keep them open.
 
 ## Mailboxes, folders and categories
 
-Categories and the inbox come first, then Starred, Sent, Spam and the others, then your folders. If you like tabs better, choose **On top** in **Settings, Mailboxes**, or **Show on top** in the `•••` menu. Then the others are in that menu. Drag a mailbox to sort it, or right-click it to hide it. **Settings, Mailboxes** shows them all in one list.
+Categories and the inbox come first, then Starred, Sent, Spam and the others, then your folders. If you like tabs better, choose **On top** in **Settings, General**, or **Show on top** in the `•••` menu. Then the others are in that menu. Drag a mailbox to sort it, or right-click it to hide it. **Settings, Mail, Mailboxes and folders** shows them all in one list.
 
 Choose **New folder** in the `•••` menu, or press `V` on a mail and type a name that doesn’t exist yet. Right-click a folder to rename, color, hide or delete it. The mail in a deleted folder moves to Archive.
 
-The first tab, **All**, shows every account in one list, with the account’s address next to each mail. The sort button puts mail by date, unread, starred, files, sender or subject. **Show all in the bar** in the `•••` menu brings Starred, Sent and the rest up as icons, and **Settings, Mail list** has the length of the preview, the date headings and counters for everything. Folders can have a color and an icon, and right-clicking any tab offers **Change icon**. Tabs show names, icons or both, and turn into icons when the window gets narrow.
+The first tab, **All**, shows every account in one list, with the account’s address next to each mail. The sort button puts mail by date, unread, starred, files, sender or subject. **Show all in the bar** in the `•••` menu brings Starred, Sent and the rest up as icons, and **More** in **Settings, Mail** has the length of the preview, the date headings and the numbers for everything. Folders can have a color and an icon, and right-clicking any tab offers **Change icon**. Tabs show names, icons or both, and turn into icons when the window gets narrow.
 
 To give a sender a category of their own, click their name in a message, or right-click a mail in the list, and choose **New category**. You can rename it there and add more senders.
 
 ## Rules, blocked senders and muting
 
-**Settings, Rules and blocked** has your own rules. Say which mail you mean (from, to, words in the subject, with a file) and what happens with it: a folder, a category, a label, a star, read, or no notification. A comma means “or”, and `@shop.com` is everyone at that address. A new rule can sort the inbox you have right away, with **Undo**. Rules run on your computer, so they work while Keni Mail is running.
+**Settings, Mail, Rules and blocked senders** has your own rules. Say which mail you mean (from, to, words in the subject, with a file) and what happens with it: a folder, a category, a label, a star, read, or no notification. A comma means “or”, and `@shop.com` is everyone at that address. A new rule can sort the inbox you have right away, with **Undo**. Rules run on your computer, so they work while Keni Mail is running.
 
 Click a name in a mail, or choose **Mail from …** in its menu, to block someone. Their mail goes to Spam without a notification. Press `M` to mute a conversation: it leaves the inbox, and so do new answers in it.
 
@@ -161,7 +191,7 @@ Pictures, PDFs and text files open inside Keni Mail. The menu of a mail has **Op
 
 ## Search
 
-Type any words, or be exact: `from:ida`, `to:team`, `subject:invoice`, `has:attachment`, `filename:pdf`, `is:unread`, `is:starred`, `after:2026-01-31`, `before:2026-02`, `larger:5mb`, `smaller:1mb`, `"exact words"`. Days also count back from today: `after:7d`, `2w`, `3m` or `1y`.
+Press `/` and type any words. The buttons below narrow it down by person, day, unread, starred or files, and you can combine them. You can also be exact: `from:ida`, `to:team`, `subject:invoice`, `has:attachment`, `filename:pdf`, `is:unread`, `is:starred`, `after:2026-01-31`, `before:2026-02`, `larger:5mb`, `smaller:1mb`, `"exact words"`. Days also count back from today: `after:7d`, `2w`, `3m` or `1y`.
 
 ## In the background
 
@@ -264,3 +294,11 @@ GitHub then builds the installers and puts them in the public repo `Keni-Mail-Do
 ## Credits
 
 The card style and motion are adapted from [TasteCode](https://github.com/Leonxlnx/tastecode), © 2026 TasteCode contributors, [Apache License 2.0](https://github.com/Leonxlnx/tastecode/blob/dev/LICENSE).
+
+## License
+
+Keni Mail is open source under the [GNU General Public License, version 3](LICENSE). You may use, change and share it. If you share it, changed or not, it stays under the same license, and people have to be able to get the source code.
+
+There is one [additional term](ADDITIONAL-TERMS.md). If you fork Keni Mail or pass it on, the app has to show “Based on Keni by Luneri” with a link to <https://keni.app>, on its about screen or in its settings, where people can see it.
+
+**Name and logo:** the Keni name and logo are not covered by the license. A fork needs its own name and logo, and uses the name Keni only for the line above.

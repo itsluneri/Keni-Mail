@@ -1,0 +1,652 @@
+.list-box {
+  container: box / inline-size;
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The scrollbar takes the 8px that are free on the right of everything, so the mails end below Write. */
+.list {
+  position: absolute;
+  inset: 0;
+  overflow: hidden scroll;
+  outline: 0;
+  /* Solid, so the browser can move it as one picture when it scrolls. */
+  background: #ffffff;
+  container: list / inline-size scroll-state;
+}
+
+.list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.list::-webkit-scrollbar-track {
+  margin: 4px 0 16px;
+}
+
+.list::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+}
+
+.list:hover::-webkit-scrollbar-thumb {
+  background: #d4d4d8 padding-box;
+}
+
+.list::-webkit-scrollbar-thumb:is(:hover, :active) {
+  background: #a1a1a8 padding-box;
+}
+
+.list-gone {
+  z-index: -1;
+}
+
+.list-sheet {
+  position: relative;
+  isolation: isolate;
+  /* So far that the last mail can stand above the bar. */
+  padding: 16px 0 72px 8px;
+}
+
+/* What is further down fades out in front of the edge. */
+.list::after {
+  content: '';
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: block;
+  height: 28px;
+  margin-top: -28px;
+  background: linear-gradient(to top, #ffffff, rgb(255 255 255 / 0));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+@container list scroll-state(scrollable: bottom) {
+  .list::after {
+    opacity: 1;
+  }
+}
+
+/* Today, Yesterday … stay at the top while their mails pass below. */
+.day {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 40px;
+  margin: 0;
+  padding: 12px 12px 0;
+  background: linear-gradient(#ffffff 32px, rgb(255 255 255 / 0));
+  color: #171717;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  pointer-events: none;
+}
+
+/* 40px above every day: below the mailbox names, and below the words of the last mail before it. */
+section + section > .day {
+  margin-top: 7px;
+}
+
+/* Logos stand below “All”, “Inbox” and “Today”, all names start on one line behind them. Who has no logo
+   only has the dot there. */
+.mail {
+  --card: #f4f4f5;
+  /* What lies below the mail right now, for the rim of the dot on a logo. */
+  --under: #ffffff;
+  --time: 50px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 166px minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 16px;
+  height: 44px;
+  padding: 0 12px 0 42px;
+  color: #83838c;
+  scroll-margin: 44px 0 12px;
+  /* What isn't in view doesn't have to be drawn. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+  transition: color 280ms ease;
+}
+
+/* New ones are bold and dark, read ones step back. */
+.mail[data-new] {
+  color: #0a0a0a;
+}
+
+/* As bold as 600, but a thin line around the letters does it. Really bold letters are wider, and everything
+   behind them would move when a mail is read. */
+.mail :is(.mail-who > span, b) {
+  -webkit-text-stroke: 0 currentColor;
+  transition: -webkit-text-stroke-width 280ms ease;
+}
+
+.mail[data-new] :is(.mail-who > span, b) {
+  -webkit-text-stroke-width: 0.3px;
+}
+
+/* A fine line between two mails, from the names to the time. Next to a card it isn't needed. */
+.mail + .mail::after {
+  content: '';
+  position: absolute;
+  inset: 0 12px auto 42px;
+  z-index: -2;
+  height: 1px;
+  background: #f0f0f2;
+  transition: opacity 160ms ease;
+}
+
+.list:not([data-keys]) .mail:hover::after,
+.list:not([data-keys]) .mail:hover + .mail::after,
+.mail:is([data-on], [data-asked], [aria-selected='true'])::after,
+.mail:is([data-on], [data-asked], [aria-selected='true']) + .mail::after {
+  opacity: 0;
+}
+
+/* Our hover card. It is so wide that it only grows by the same few pixels as the small ones. */
+.mail::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--round-mail);
+  background: var(--card);
+  opacity: 0;
+  scale: 0.995 0.9;
+  transition:
+    opacity 160ms ease,
+    scale 280ms cubic-bezier(0.25, 1, 0.5, 1),
+    border-radius 240ms var(--quick),
+    background-color 160ms ease;
+}
+
+.list:not([data-keys]) .mail:hover,
+.mail:is([data-on], [data-asked], [aria-selected='true']) {
+  --under: var(--card);
+}
+
+.list:not([data-keys]) .mail:hover::before,
+.mail:is([data-on], [data-asked], [aria-selected='true'])::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.list:not([data-keys]) .mail:hover .mail-what::after,
+.mail:is([data-on], [data-asked], [aria-selected='true']) .mail-what::after {
+  opacity: 1;
+}
+
+.list:not([data-keys]) .mail:hover .mail-what::before,
+.mail:is([data-on], [data-asked], [aria-selected='true']) .mail-what::before {
+  opacity: 0;
+}
+
+.mail[aria-selected='true'] {
+  --card: #eceffb;
+}
+
+/* Picked ones that touch melt into one card. */
+.mail[aria-selected='true'] + .mail[aria-selected='true']::before {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.mail[aria-selected='true']:has(+ .mail[aria-selected='true'])::before {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* With the keys there is no mouse to show where you are. */
+.list[data-keys] .mail[data-on]:not([aria-selected='true']) {
+  --card: #e9e9ec;
+}
+
+@media (forced-colors: active) {
+  .mail:is([data-on], [aria-selected='true']) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* One thing that changes: the dot of a new mail opens into a box when the mouse comes close, and the box
+   fills up when the mail is picked. It is the edge that gets thinner or thicker. */
+.mail-mark {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40px;
+}
+
+/* The same shape as in the app. */
+.logo {
+  display: block;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 40%;
+  overflow: clip;
+}
+
+.logo[data-tone='whole'] {
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 14%);
+}
+
+.logo[data-tone='light'] {
+  padding: calc(var(--size) * 0.13);
+  background: #1c1c1e;
+}
+
+.logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Logo, dot and box each stay where they are and only fade, all three at the same speed. So one takes the
+   place of the other in both directions, and all of them can change at once without much work. */
+.mail-mark > .logo {
+  position: absolute;
+  top: calc(50% - 10px);
+  left: 12px;
+  transition: opacity 180ms ease;
+}
+
+.mail-dot {
+  position: absolute;
+  top: calc(50% - 3px);
+  left: 19px;
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  corner-shape: round;
+  background: #1332d3;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.mail[data-new] .mail-dot {
+  opacity: 1;
+}
+
+/* On a logo it sits at the corner, with a rim. */
+.logo + .mail-dot {
+  top: calc(50% - 13px);
+  left: 27px;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--under);
+  transition:
+    opacity 180ms ease,
+    box-shadow 160ms ease;
+}
+
+.mail-box {
+  position: absolute;
+  top: calc(50% - 8px);
+  left: 14px;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1.5px #b9b9c0;
+  opacity: 0;
+  /* While it fades out it keeps looking the way it did. */
+  transition:
+    opacity 180ms ease,
+    box-shadow 0s linear 180ms;
+}
+
+.mail .mail-mark:hover > :is(.logo, .mail-dot),
+[data-picking] .mail .mail-mark > :is(.logo, .mail-dot) {
+  opacity: 0;
+}
+
+.mail-mark:hover > .mail-box,
+[data-picking] .mail-box {
+  opacity: 1;
+}
+
+.mail-mark:hover > .mail-box {
+  box-shadow: inset 0 0 0 1.5px #6b6b6b;
+}
+
+:is(.mail:hover, .mail[aria-selected='true']) .mail-box {
+  transition:
+    opacity 180ms ease,
+    box-shadow 200ms var(--quick);
+}
+
+/* Picked, its edge grows until it is full, and the check is written from left to right. */
+.mail[aria-selected='true'] .mail-mark > .mail-box {
+  box-shadow: inset 0 0 0 8px #1332d3;
+}
+
+.mail-box::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8.3 2 2 4-4.4'/%3E%3C/svg%3E");
+  clip-path: inset(0 70% 0 0);
+  opacity: 0;
+  transition:
+    clip-path 0s linear 180ms,
+    opacity 0s linear 180ms;
+}
+
+.mail:hover .mail-box::after {
+  transition:
+    clip-path 200ms var(--calm),
+    opacity 80ms ease;
+}
+
+.mail[aria-selected='true'] .mail-box::after {
+  clip-path: inset(0);
+  opacity: 1;
+  transition:
+    clip-path 200ms var(--calm),
+    opacity 80ms ease;
+}
+
+.mail-who {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.mail-who > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-what {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Words that don't fit fade out, like in the rows above. No mask, one for every mail is too much work:
+   they fade into what lies below, the white of the page or the gray of the hover card. The two swap
+   while the card comes and goes. */
+.mail-what::before,
+.mail-what::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 48px;
+  background: linear-gradient(to left, #ffffff, rgb(255 255 255 / 0));
+  transition: opacity 160ms ease;
+}
+
+.mail-what::after {
+  background: linear-gradient(to left, var(--card), rgb(from var(--card) r g b / 0));
+  opacity: 0;
+}
+
+.mail :is(i, .mail-what > span, .mail-side, .mail-end) {
+  color: #9a9aa3;
+  font-style: normal;
+}
+
+.mail[data-new] :is(i, .mail-what > span) {
+  color: #83838c;
+}
+
+.mail[data-new] :is(.mail-side, .mail-end) {
+  color: #71717a;
+}
+
+/* How many mails are in it: darker than the name of a read one, and blue while something in it is new. */
+.mail-count {
+  flex: none;
+  margin-left: 8px;
+  color: #52525b;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mail[data-new] .mail-count {
+  color: #1332d3;
+}
+
+.mail b {
+  font-weight: inherit;
+}
+
+.mail-what > span {
+  margin-left: 10px;
+  font-weight: 400;
+}
+
+.mail mark {
+  border-radius: 5px;
+  background: rgb(19 50 211 / 12%);
+  color: inherit;
+}
+
+/* Files have their room on every mail, also when there are none. So all previews end on one line, right in
+   front of them. */
+.mail-side {
+  display: flex;
+  min-width: 144px;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 14px;
+}
+
+/* Star and time have the same place on every mail. Together they are as wide as the three buttons that
+   come in their place, so those never lie on a word. */
+.mail-end {
+  display: grid;
+  grid-template-columns: 16px minmax(var(--time), auto);
+  align-items: center;
+  column-gap: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transition: opacity 140ms ease 40ms;
+}
+
+.mail-file {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+}
+
+.mail-file > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-star {
+  grid-column: 1;
+  display: none;
+  color: #eda50a;
+  opacity: 0;
+  scale: 0.2;
+  transition:
+    display 240ms allow-discrete,
+    opacity 160ms ease,
+    scale 240ms var(--calm);
+}
+
+.mail-end > time {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.mail-star[data-on] {
+  display: flex;
+  opacity: 1;
+  scale: 1;
+}
+
+@starting-style {
+  .mail-star[data-on] {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+
+.mail-do {
+  position: absolute;
+  top: 7px;
+  right: 5px;
+  display: flex;
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+
+@starting-style {
+  .list:not([data-keys]) .mail:hover .mail-do {
+    opacity: 0;
+  }
+}
+
+.mail .mail-do > .tab {
+  color: #3f3f46;
+}
+
+.mail .mail-do > .tab:hover {
+  color: #0a0a0a;
+}
+
+.mail-do > .tab::before {
+  background: #e4e4e7;
+}
+
+.mail[aria-selected='true'] .mail-do > .tab::before {
+  background: #d9dff7;
+}
+
+/* The time goes first and the buttons come right after it, so they never lie on each other. */
+.list:not([data-keys]) .mail[data-near]:hover .mail-end {
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+
+.list:not([data-keys]) .mail:hover .mail-do {
+  opacity: 1;
+  transition: opacity 140ms ease 40ms;
+}
+
+/* What an icon does, once the mouse rests on it. */
+.tip {
+  position: fixed;
+  z-index: 25;
+  width: calc-size(max-content, round(up, size, 2px));
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px #dcdce0,
+    0 2px 5px rgb(0 0 0 / 5%),
+    0 6px 16px rgb(0 0 0 / 9%);
+  font-size: 12px;
+  line-height: 26px;
+  white-space: nowrap;
+  opacity: 0;
+  translate: -50% -2px;
+  pointer-events: none;
+  transition:
+    opacity 90ms ease,
+    translate 90ms ease;
+}
+
+.tip[data-on] {
+  opacity: 1;
+  translate: -50% 0;
+  transition:
+    opacity 120ms ease,
+    translate 200ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.tip small {
+  margin-left: 8px;
+  color: #7b7b83;
+  font-size: inherit;
+}
+
+.list-empty {
+  --text: #171717;
+  --faint: #c9c9cf;
+  --blue: #1332d3;
+  display: grid;
+  place-items: center;
+  padding-top: 18vh;
+  color: #6b6b6b;
+}
+
+.list-empty p {
+  margin: 4px 0 0;
+}
+
+/* In a narrow window every mail gets two lines. */
+@container list (max-width: 760px) {
+  .mail {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 8px;
+    align-content: center;
+    row-gap: 1px;
+    height: 66px;
+  }
+
+  .mail-what {
+    grid-area: 2 / 1 / auto / span 3;
+  }
+
+  .mail-side {
+    grid-area: 1 / 2;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .mail-end {
+    grid-area: 1 / 3;
+    column-gap: 8px;
+  }
+
+  .mail-file > span {
+    display: none;
+  }
+
+  .mail-do {
+    top: 5px;
+  }
+
+  /* Next to the name, not between the lines. */
+  .mail-mark > .logo {
+    top: 12px;
+  }
+
+  .mail-dot {
+    top: 19px;
+  }
+
+  .logo + .mail-dot {
+    top: 9px;
+  }
+
+  .mail-box {
+    top: 14px;
+  }
+}
+
+/* When it comes back is longer than a time. */
+.list[aria-label='Snoozed'] .mail {
+  --time: 104px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list *,
+  .list *::before,
+  .list *::after {
+    transition-duration: 1ms !important;
+  }
+}

@@ -4,8 +4,16 @@ import { Avatar } from './Avatar.tsx'
 import { bridge, engine } from './engine.ts'
 import { Icon } from './icons.tsx'
 import { Grow } from './motion.tsx'
+import { useApp } from './store.ts'
 
 type Host = { name: string; site: string; text: string; url: string; as?: Preferred }
+
+const CLOUDFLARE: Host = {
+  name: 'Cloudflare',
+  site: 'cloudflare.com',
+  text: 'Free, no new mailbox',
+  url: '',
+}
 
 const HOSTS: Host[] = [
   {
@@ -42,7 +50,15 @@ const Go = ({ url, children }: { url: string; children: string }) => (
   </button>
 )
 
-export function NewAddress({ onDone }: { onDone(domain: string, as?: Preferred): void }) {
+export function NewAddress({
+  onDone,
+  onCloudflare,
+}: {
+  onDone(domain: string, as?: Preferred): void
+  onCloudflare(domain: string): void
+}) {
+  // Cloudflare has no mailboxes, so the mail needs an account to go to.
+  const some = useApp((s) => s.accounts.some((one) => one.provider !== 'resend'))
   const [text, setText] = useState('')
   const [info, setInfo] = useState<DomainInfo | null>(null)
   const [host, setHost] = useState<Host | null>(null)
@@ -53,10 +69,12 @@ export function NewAddress({ onDone }: { onDone(domain: string, as?: Preferred):
   useEffect(() => input.current?.focus(), [])
 
   const ready = !!info?.mail && !info.forwards
+  const cloud = some && !!info && !ready && (info.forwards || info.host === 'Cloudflare')
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (busy || !text.trim()) return
     if (ready) return onDone(info.domain, info.as || undefined)
+    if (info && host === CLOUDFLARE) return onCloudflare(info.domain)
     setBusy(true)
     setError('')
     engine
@@ -88,6 +106,7 @@ export function NewAddress({ onDone }: { onDone(domain: string, as?: Preferred):
                 onChange={(event) => {
                   setText(event.target.value)
                   setInfo(null)
+                  setHost(null)
                   setError('')
                   setLooked(0)
                 }}
@@ -109,12 +128,14 @@ export function NewAddress({ onDone }: { onDone(domain: string, as?: Preferred):
             {info?.there && !ready && (
               <>
                 <p className="help">
-                  {info.forwards
-                    ? `${info.mail} only forwards mail for ${info.domain}. To send mail too, you need a mailbox. Pick a service:`
-                    : `${info.domain} has no mail service yet. Pick one:`}
+                  {cloud
+                    ? `${info.domain} is at Cloudflare. It can pass the mail on to an account you have, or you pick a real mailbox:`
+                    : info.forwards
+                      ? `${info.mail} only forwards mail for ${info.domain}. To send mail too, you need a mailbox. Pick a service:`
+                      : `${info.domain} has no mail service yet. Pick one:`}
                 </p>
                 <div className="hosts" role="radiogroup" aria-label="Mail service">
-                  {HOSTS.map((one) => (
+                  {(cloud ? [CLOUDFLARE, ...HOSTS] : HOSTS).map((one) => (
                     <button
                       key={one.name}
                       type="button"
@@ -132,7 +153,7 @@ export function NewAddress({ onDone }: { onDone(domain: string, as?: Preferred):
                     </button>
                   ))}
                 </div>
-                {host && (
+                {host && host !== CLOUDFLARE && (
                   <ol className="guide">
                     <li>
                       <span>
@@ -175,7 +196,13 @@ export function NewAddress({ onDone }: { onDone(domain: string, as?: Preferred):
             </span>
           </Grow>
           <button type="submit" className="primary" disabled={busy || !text.trim()}>
-            {ready ? 'Add address' : info ? 'Check again' : 'Check'}
+            {ready
+              ? 'Add address'
+              : info && host === CLOUDFLARE
+                ? 'Continue'
+                : info
+                  ? 'Check again'
+                  : 'Check'}
           </button>
         </div>
       </div>

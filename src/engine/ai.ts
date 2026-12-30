@@ -16,11 +16,13 @@ export type AiPlace = { app: string; desktop: string; downloads: string }
 const SOME = 'An AI app'
 const UNDOS = 50
 const PLUGS = 24
+/** How long a connection may stay without a single word. */
+const SILENT = 60_000
 const KNOWN: [RegExp, string][] = [
-  [/^cursor/i, 'Cursor'],
-  [/^visual studio code|^vs ?code/i, 'VS Code'],
-  [/^codex/i, 'Codex'],
-  [/^chatgpt|^openai/i, 'ChatGPT'],
+  [/^cursor(-vscode)?$/i, 'Cursor'],
+  [/^(visual studio code|vs ?code)( - insiders)?$/i, 'VS Code'],
+  [/^codex(-mcp-client)?$/i, 'Codex'],
+  [/^(chatgpt|openai(-mcp)?)$/i, 'ChatGPT'],
 ]
 
 /** Windows refuses to change a file while another app reads it. That is over in a moment. */
@@ -252,6 +254,13 @@ export function createAi({
       meet(said?.name)
       return { id: caller.id, name: caller.name, stop: signal }
     }
+    // It gives up by itself on a line without an end. The app has to hear about that.
+    const wire = new StdioServerTransport(socket, socket)
+    const hangUp = wire.close.bind(wire)
+    wire.close = async () => {
+      await hangUp()
+      close()
+    }
     const handle = serveStdio(
       () => {
         const server = new McpServer(
@@ -263,15 +272,18 @@ export function createAi({
         refresh.add(
           addTools(server, kit, callerOf, {
             enter: () => entrance.enter(caller),
-            hidden: () => entrance.hidden(caller),
+            sees: (accountId) => entrance.sees(caller, accountId),
           }),
         )
         return server
       },
-      { transport: new StdioServerTransport(socket, socket), onerror: () => {} },
+      { transport: wire, onerror: () => {} },
     )
+    const hello = setTimeout(() => close(), SILENT)
+    hello.unref()
     const close = () => {
       if (!plugs.delete(socket)) return
+      clearTimeout(hello)
       gate.leave(caller)
       entrance.leave(caller)
       void handle.close().catch(() => {})
@@ -279,6 +291,7 @@ export function createAi({
       emit({ type: 'apps' })
     }
     plugs.set(socket, { caller, refresh, close })
+    socket.once('data', () => clearTimeout(hello))
     socket.on('error', close)
     socket.on('close', close)
   }
@@ -336,6 +349,7 @@ export function createAi({
     signIns: entrance.list,
     answerSignIn: entrance.answer,
     askSignIn: (app: string) => entrance.invite(app, guests()),
+    joined: (accountId: number) => entrance.joined(accountId, guests()),
     signOut(app: string) {
       entrance.signOut(app, guests())
       for (const guest of guests()) if (guest.name === app) gate.leave(guest)

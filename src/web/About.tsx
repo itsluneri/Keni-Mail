@@ -3,7 +3,7 @@ import type { Update } from '../shared/update.ts'
 import { bridge } from './engine.ts'
 import { Icon } from './icons.tsx'
 import icon from './icon.png'
-import { Head, Line } from './Panel.tsx'
+import { Line, open } from './Panel.tsx'
 import { useApp } from './store.ts'
 import { Popover } from './ui.tsx'
 
@@ -42,10 +42,10 @@ const STATES: Record<Update['state'], (update: Update) => [string, string, React
 
 export function AboutPane() {
   const update = useApp((s) => s.update)
+  const licensed = useApp((s) => s.license.state === 'active')
   const [label, note, button] = STATES[update.state](update)
   return (
     <>
-      <Head title="About" back="main" />
       <div className="panel-part about">
         <img src={icon} alt="" width={44} height={44} />
         <span>
@@ -59,6 +59,11 @@ export function AboutPane() {
         <Line label={label} {...(button ? { note } : {})}>
           {button ?? <small>{note}</small>}
         </Line>
+        <button type="button" className="setting link-row" onClick={() => open('license')}>
+          <span>License</span>
+          <small>{licensed ? 'Active' : ''}</small>
+          <Icon name="chevron-right" size={14} />
+        </button>
         <Line label="Built by">
           <button
             type="button"
@@ -68,9 +73,6 @@ export function AboutPane() {
             Luneri.dev
           </button>
         </Line>
-      </div>
-      <div className="panel-part padded">
-        <p className="help">This is a beta, so some things may still break.</p>
       </div>
     </>
   )
@@ -96,7 +98,6 @@ export function UpdateTag() {
       {anchor && (
         <Popover
           anchor={anchor}
-          align="end"
           onClose={close}
           tray={
             <div className="update-foot">

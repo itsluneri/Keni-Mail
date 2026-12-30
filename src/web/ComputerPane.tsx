@@ -23,12 +23,16 @@ export function ComputerLines() {
   return (
     <>
       {typeof now?.stay === 'boolean' && (
-        <Line label="Keep running" note="Also with the window closed">
-          <Switch label="Keep running" on={now.stay} onChange={(stay) => change({ stay })} />
+        <Line label="Keep running when closed">
+          <Switch
+            label="Keep running when closed"
+            on={now.stay}
+            onChange={(stay) => change({ stay })}
+          />
         </Line>
       )}
       {typeof now?.start === 'boolean' && (
-        <Line label="Start with the computer" note="Without opening a window">
+        <Line label="Start with the computer">
           <Switch
             label="Start with the computer"
             on={now.start}
@@ -37,17 +41,10 @@ export function ComputerLines() {
         </Line>
       )}
       {typeof now?.mail === 'boolean' && (
-        <Line
-          label="Open email links"
-          note={
-            now.mail
-              ? 'Keni Mail is your mail app'
-              : WINDOWS
-                ? 'Pick Keni Mail there'
-                : 'Another app does that now'
-          }
-        >
-          {!now.mail && (
+        <Line label="Open email links">
+          {now.mail ? (
+            <small>With Keni Mail</small>
+          ) : (
             <button type="button" className="soft-button" onClick={() => change({ mail: true })}>
               {WINDOWS ? 'Windows settings' : 'Use Keni Mail'}
             </button>

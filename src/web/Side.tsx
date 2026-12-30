@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { UpdateTag } from './About.tsx'
+import { isTroubled } from './AddressPane.tsx'
 import { Avatar, siteFor } from './Avatar.tsx'
 import { BoxSide, SideMore } from './Boxes.tsx'
 import { compose } from './compose.ts'
 import { bridge } from './engine.ts'
 import { count } from './format.ts'
 import { Icon } from './icons.tsx'
-import { goAccount, openPanel, set, useAccount, useApp } from './store.ts'
+import { extras, goAccount, openPanel, set, useAccount, useApp } from './store.ts'
 import { tip } from './Tip.tsx'
 import { Menu } from './ui.tsx'
 
@@ -20,7 +21,8 @@ function Switcher() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const stuck = accounts.find((one) => isStuck(one.state) && (!account || one.id === account.id))
   const other = !stuck && accounts.some((one) => isStuck(one.state))
-  const name = account?.email ?? 'All accounts'
+  const only = useApp((s) => s.only)
+  const name = only || (account?.email ?? 'All accounts')
   const close = () => setAnchor(null)
   return (
     <>
@@ -33,7 +35,7 @@ function Switcher() {
         data-tip={name}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
-        <Avatar site={account ? siteFor({ name: '', address: account.email }) : ''} size={16}>
+        <Avatar site={account ? siteFor({ name: '', address: name }) : ''} size={16}>
           <Icon name={account ? 'at-sign' : 'layers'} size={16} />
         </Avatar>
         <span>{name}</span>
@@ -55,14 +57,24 @@ function Switcher() {
                   },
                 ]
               : []),
-            ...accounts.map((one) => ({
-              label: one.email,
-              icon: isStuck(one.state) ? ('alert-circle' as const) : ('at-sign' as const),
-              ...(isStuck(one.state) ? { color: 'orange' } : {}),
-              ...(one.unread > 0 ? { hint: count(one.unread) } : {}),
-              current: one.id === account?.id && !adding,
-              run: () => goAccount(one.id),
-            })),
+            ...accounts.flatMap((one) => [
+              {
+                label: one.email,
+                icon: isStuck(one.state) ? ('alert-circle' as const) : ('at-sign' as const),
+                ...(isStuck(one.state) ? { color: 'orange' } : {}),
+                ...(one.unread > 0 ? { hint: count(one.unread) } : {}),
+                current: one.id === account?.id && !only && !adding,
+                run: () => goAccount(one.id),
+              },
+              ...extras(one).map((alias) => ({
+                label: alias.address,
+                icon: isTroubled(alias) ? ('alert-circle' as const) : ('at-sign' as const),
+                ...(isTroubled(alias) ? { color: 'orange' } : {}),
+                ...(alias.unread ? { hint: count(alias.unread) } : {}),
+                current: alias.address === only && !adding,
+                run: () => goAccount(one.id, alias.address),
+              })),
+            ]),
             'line',
             {
               label: 'Add account',
@@ -70,9 +82,9 @@ function Switcher() {
               run: () => set({ route: { name: 'add' } }),
             },
             {
-              label: account ? 'Account settings' : 'Manage accounts',
+              label: only ? 'Address settings' : account ? 'Account settings' : 'Manage accounts',
               icon: 'settings',
-              run: () => openPanel(account ? account.id : 'accounts'),
+              run: () => openPanel(!account ? 'accounts' : only ? `address:${only}` : account.id),
             },
           ]}
         />

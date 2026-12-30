@@ -3,7 +3,6 @@ import type { ThreadRow } from '../shared/types.ts'
 import { useBoxes } from './boxes.ts'
 import { count, short } from './format.ts'
 import { Icon } from './icons.tsx'
-import { Trail } from './motion.tsx'
 import { get, openRow, reachEnd, sameView, saveSettings, useApp } from './store.ts'
 import { IconButton } from './ui.tsx'
 
@@ -138,7 +137,6 @@ export function Beside({ onDock }: { onDock(on: boolean): void }) {
         </header>
         <div className="beside-list" ref={list} onScroll={measure}>
           <div style={{ height: rows.length * ROW }}>
-            <Trail />
             {at >= 0 && <i className="beside-here" style={{ top: at * ROW }} />}
             {rows.slice(range.from, range.to).map((row, n) => (
               <Line key={row.id} row={row} index={range.from + n} current={range.from + n === at} />

@@ -8,6 +8,7 @@ import { honest, lookOf, opens } from '../shared/files.ts'
 import { cleanFolder, folderKey, isColor, isIcon } from '../shared/folders.ts'
 import type {
   Address,
+  Alias,
   Account,
   Cloud,
   EngineApi,
@@ -40,12 +41,14 @@ import { findLogo } from './logos.ts'
 import type { createMate } from './mate.ts'
 import { ENDPOINTS, GRAPH_SEND, refresh, signIn, type OAuthSecret } from './oauth.ts'
 import { discover, lookAt } from './providers.ts'
+import { createAddresses, type CloudPlace } from './addresses.ts'
 import {
   awayMessage,
   buildMessage,
   htmlOf,
   inviteAnswer,
   plainMessage,
+  senderOf,
   smtpTransport,
   type SmtpAuth,
 } from './send.ts'
@@ -73,6 +76,7 @@ export type EngineDeps = {
   /** How long the mail servers wait at the start, so your mail is on the screen first. */
   calm?: number
   clouds?: Partial<Record<Cloud, string>>
+  cloudflare?: CloudPlace
 }
 
 type Failure = {
@@ -82,6 +86,8 @@ type Failure = {
   responseCode?: number
   status?: number
   cause?: { code?: string }
+  /** Who refused it, if it wasn’t the server of the account. */
+  host?: string
   /** The mail was on its way already, so it may have arrived. */
   begun?: boolean
 }
@@ -114,11 +120,23 @@ function readable(data: Uint8Array) {
   }
 }
 
+/** The same mail with another ID, for the copy in Sent. */
+function named(raw: Buffer, id: string) {
+  const text = raw.toString('latin1')
+  const end = text.search(/\r?\n\r?\n/)
+  const head = text
+    .slice(0, end)
+    .replace(/^Message-ID:[^\r\n]*(?:\r?\n[ \t][^\r\n]*)*/im, `Message-ID: ${id}`)
+  return Buffer.from(head + text.slice(end), 'latin1')
+}
+
 const MAX_INLINE = 8_000_000
+/** Longer than the longest wait between two tries to send. */
+const NAP = 2 * 3_600_000
 const DAY = 86_400_000
 const SEALED = 'sealed:'
 const DOOR = new Set(['ai', 'aiMay', 'aiHidden'])
-const MIND = new Set(['ai', 'aiFrom', 'aiModel', 'aiCloud', 'aiAhead', 'aiAheadCloud'])
+const MIND = new Set(['ai', 'aiFrom', 'aiModel', 'aiCloud', 'aiAhead', 'aiAheadCloud', 'aiHidden'])
 const ALWAYS = new Set<EngineMethod>([
   'license',
   'activateLicense',
@@ -425,7 +443,7 @@ export async function createEngine(deps: EngineDeps) {
   }
 
   async function tidy() {
-    if (store.version() >= 4) return
+    if (store.version() >= 5) return
     const pause = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(!closed), 4))
     if (store.version() < 2) {
       let rows = store.staleSnippets(0, 40)
@@ -449,7 +467,8 @@ export async function createEngine(deps: EngineDeps) {
       if (!(await pause())) return
       last = store.senseMore(last, 60, false)
     }
-    store.version(4)
+    store.forgetFailed()
+    store.version(5)
     for (const account of store.accounts()) changed(account.id)
   }
 
@@ -544,15 +563,26 @@ export async function createEngine(deps: EngineDeps) {
 
   function aliasesFor(id: number, list: Address[]) {
     const main = store.account(id)?.email.toLowerCase()
-    const out = new Map<string, Address>()
+    const had = store.account(id)?.aliases ?? []
+    const out = new Map<string, Alias>()
     for (const one of list) {
       const address = one.address.trim().toLowerCase()
       if (!ADDRESS.test(address)) throw new Error(`${one.address} isn’t an email address.`)
       if (address === main) throw new Error('That’s the main address of this account.')
-      out.set(address, { name: one.name.trim(), address })
+      const before = had.find((it) => it.address === address)
+      out.set(address, { ...before, name: one.name.trim(), address })
     }
     return [...out.values()]
   }
+
+  const addresses = createAddresses({
+    store,
+    encrypt: deps.encrypt,
+    decrypt: deps.decrypt,
+    emit: deps.emit,
+    openExternal: deps.openExternal,
+    place: deps.cloudflare,
+  })
 
   /** `own` is the mail with Bcc in it. */
   async function hand(
@@ -562,6 +592,8 @@ export async function createEngine(deps: EngineDeps) {
     own = raw,
   ) {
     let begun = false
+    const cloud = await addresses.deliver(account, envelope, raw)
+    if (cloud) return { saved: false, ...cloud }
     const transport = await smtpTransport(
       account.smtp,
       await authFor(account.id, false),
@@ -572,21 +604,29 @@ export async function createEngine(deps: EngineDeps) {
     try {
       const { rejected } = await transport.sendMail({ envelope, raw })
       const saved = account.provider === 'gmail' || account.provider === 'outlook'
-      return { saved, rejected: rejected.map(String) }
+      return { saved, rejected: rejected.map(String), id: '' }
     } catch (error) {
       const secret = await secretOf(account.id)
       const blocked = (error as Failure).code === 'EAUTH'
       if (!blocked || secret.kind !== 'oauth' || secret.provider !== 'outlook')
         throw Object.assign(error as Error, { begun })
       await sendWithGraph(secret, own)
-      return { saved: true, rejected: [] as string[] }
+      return { saved: true, rejected: [] as string[], id: '' }
     } finally {
       transport.close()
     }
   }
 
   /** Puts mail into Sent that didn’t get there when it went out. */
-  async function file(accountId: number) {
+  const filing = new Map<number, Promise<void>>()
+  /** One after the other, or the same mail lands in Sent twice. */
+  function file(accountId: number) {
+    const job = (filing.get(accountId) ?? Promise.resolve()).then(() => fileAll(accountId))
+    filing.set(accountId, job)
+    return job
+  }
+
+  async function fileAll(accountId: number) {
     const sync = syncs.get(accountId)
     if (!(sync instanceof AccountSync)) return
     for (const one of store.unfiled(accountId)) {
@@ -650,14 +690,20 @@ export async function createEngine(deps: EngineDeps) {
         return changed(account.id)
       }
       const { raw, own, envelope } = await buildMessage({ ...draft, files }, account)
-      const { saved, rejected } = await hand(account, envelope, raw, own)
+      const { saved, rejected, id } = await hand(account, envelope, raw, own)
       tries.delete(draftId)
-      if (!saved) store.keepSent(account.id, own)
+      if (!saved && store.account(account.id)) store.keepSent(account.id, id ? named(own, id) : own)
       store.deleteDraft(draftId)
       if (draft.serverId) store.trashMessage(draft.serverId)
+      // Gmail throws away the copy that comes back to the account it was sent from.
+      const back =
+        account.provider === 'gmail' &&
+        account.aliases.find((one) => one.by && envelope.to.includes(one.address))
       const note = rejected.length
         ? `Sent, but not to ${rejected.join(', ')}. The server refused ${rejected.length === 1 ? 'that address' : 'those addresses'}.`
-        : ''
+        : back
+          ? `Sent. Gmail hides mail you send to yourself, so you’ll only find it in Sent. To try ${back.address}, write to it from another account.`
+          : ''
       deps.emit({ type: 'sent', draftId, ok: true, error: '', ...(note ? { note } : {}) })
       if (draft.inReplyTo) store.answered(account.id, draft.inReplyTo)
       if (sync) {
@@ -669,13 +715,15 @@ export async function createEngine(deps: EngineDeps) {
     } catch (error) {
       const it = error as Failure
       const now = Date.now()
-      const { count, since } = tries.get(draftId) ?? { count: 0, since: now }
+      // A long gap means the computer was asleep, and that doesn’t count.
+      const tried = tries.get(draftId)
+      const { count, since } = tried && now - tried.last < NAP ? tried : { count: 0, since: now }
       if (comesBack(error) && now - since < DAY) {
         const later = now + Math.min(30 * 60_000, 30_000 * 2 ** count)
         tries.set(draftId, { count: count + 1, since, last: now })
         store.setDraftState(draftId, 'scheduled', later)
         const text = it.responseCode
-          ? `${account.smtp.host} doesn’t take mail right now.`
+          ? `${it.host ?? account.smtp.host} doesn’t take mail right now.`
           : 'No connection, so it’s not sent yet.'
         if (!count) deps.emit({ type: 'sent', draftId, ok: false, error: text, later })
         return changed(account.id)
@@ -684,7 +732,7 @@ export async function createEngine(deps: EngineDeps) {
       const text =
         it.begun && !it.responseCode
           ? 'The connection broke while it was being sent, so it may have arrived. Check with them before you send it again.'
-          : explain(error, account.smtp.host)
+          : explain(error, it.host ?? account.smtp.host)
       store.setDraftState(draftId, 'failed', 0, text)
       deps.emit({ type: 'sent', draftId, ok: false, error: text })
       deps.emit({
@@ -720,7 +768,8 @@ export async function createEngine(deps: EngineDeps) {
     if (closed || !open()) return
     // Kept on disk, so what came due while Keni Mail was closed still shows up.
     const since = Number(store.note('woke')) || Date.now()
-    store.setNote('woke', String(Date.now()))
+    const now = Date.now()
+    store.setNote('woke', String(now))
     const awake = store.dueSnoozes(since)
     for (const one of awake) {
       store.act([one.thread_id], 'unread')
@@ -775,6 +824,8 @@ export async function createEngine(deps: EngineDeps) {
       changed(one.accountId)
     }
     await Promise.all(store.dueDrafts(Date.now()).map((draft) => deliver(draft.id)))
+    // Sending can take a while. What came due in the meantime has its turn now.
+    if (store.dueSnoozes(now).length || store.dueFollows(now).length) return tick()
     schedule()
   }
 
@@ -787,7 +838,15 @@ export async function createEngine(deps: EngineDeps) {
     timer = setTimeout(() => void tick(), Math.min(wait + 5, 60_000))
   }
 
-  async function fileOf(id: number) {
+  const fetching = new Map<number, ReturnType<typeof fetchFile>>()
+  /** Whoever asks for a file that is on its way waits for the same one. */
+  function fileOf(id: number) {
+    const job = fetching.get(id) ?? fetchFile(id).finally(() => fetching.delete(id))
+    fetching.set(id, job)
+    return job
+  }
+
+  async function fetchFile(id: number) {
     const file = store.attachment(id)
     if (!file) throw new Error('That file is gone.')
     const mark = [id, file.header, file.date, file.part, file.size, file.name]
@@ -1022,10 +1081,31 @@ export async function createEngine(deps: EngineDeps) {
         folders: store.publicFolders(row.id),
         groups: store.groups(row.id),
         blocked: store.blocked(row.id),
+        aliases: row.aliases.map((one) =>
+          one.by
+            ? {
+                ...one,
+                unread: store.unread(row.id, '', one.address),
+                ...addresses.about(one),
+              }
+            : one,
+        ),
+        waiting: addresses.waiting(row.id),
         fresh: (store.role(row.id, 'inbox')?.low_uid ?? null) === null,
       })),
     discover,
     domain: lookAt,
+    cloudflare: (domain) => addresses.known(domain),
+    cloudflareKey: (domain, key) => addresses.saveKey(domain, key),
+    cloudflareConnect: (domain) => addresses.connect(domain),
+    makeAddress: (input) => addresses.make(input),
+    dropAddress: (accountId, address) => addresses.drop(accountId, address),
+    sendFrom: (accountId, address, on) => addresses.send(accountId, address, on),
+    tuneAddress: (accountId, address, patch) => addresses.tune(accountId, address, patch),
+    moveAddress: (accountId, address, to) => addresses.move(accountId, address, to),
+    repairAddress: (accountId, address) => addresses.repair(accountId, address),
+    checkAddress: (address) => addresses.check(address),
+    hushWarning: (id) => addresses.hush(id),
     async addAccount(input) {
       const email = input.email.trim().toLowerCase()
       refuseTwice(email)
@@ -1041,6 +1121,7 @@ export async function createEngine(deps: EngineDeps) {
         imap: input.imap,
         smtp: input.smtp,
       })
+      joined(id)
       begin(id)
       deps.emit({ type: 'accounts' })
       return id
@@ -1079,6 +1160,7 @@ export async function createEngine(deps: EngineDeps) {
         smtp,
       })
       secrets.set(id, secret)
+      joined(id)
       begin(id)
       deps.emit({ type: 'accounts' })
       return id
@@ -1113,13 +1195,14 @@ export async function createEngine(deps: EngineDeps) {
       secrets.delete(id)
       await sync?.stop()
       store.removeAccount(id)
+      await addresses.tidy().catch(() => {})
       await sweep().catch(() => {})
       deps.emit({ type: 'accounts' })
       badge()
     },
-    counts: (accountId) => store.counts(accountId),
-    threads: (accountId, view, limit, sort) => {
-      const page = store.threads(accountId, view, limit, sort)
+    counts: (accountId, only) => store.counts(accountId, only),
+    threads: (accountId, view, limit, sort, only) => {
+      const page = store.threads(accountId, view, limit, sort, undefined, only)
       const waiting = each(accountId).some((id) => folderFor(id, view)?.complete === 0)
       return { ...page, more: page.more || waiting }
     },
@@ -1301,7 +1384,7 @@ export async function createEngine(deps: EngineDeps) {
         if (id !== undefined) changed(id)
       return undo
     },
-    shelves: (accountId) => store.shelves(accountId),
+    shelves: (accountId, only) => store.shelves(accountId, only),
     reopen(threadIds) {
       const accounts = new Set(threadIds.map((one) => store.reopen(one)))
       for (const id of accounts) if (id !== undefined) changed(id)
@@ -1435,8 +1518,8 @@ export async function createEngine(deps: EngineDeps) {
         deps.emit({ type: 'templates' })
       })
     },
-    readAll(accountId, view) {
-      const { rows } = store.threads(accountId, view, 100_000)
+    readAll(accountId, view, only) {
+      const { rows } = store.threads(accountId, view, 100_000, 'newest', undefined, only)
       const ids = rows.flatMap((one) => (one.unread ? [one.id] : []))
       if (!ids.length) return 0
       const undo = api.act(ids, 'read')
@@ -1547,7 +1630,7 @@ export async function createEngine(deps: EngineDeps) {
         } else {
           const { raw, envelope } = await inviteAnswer(
             account,
-            me,
+            senderOf(account, me)?.address ?? account.email,
             invite.organizer.address,
             `${subject}: ${invite.title}`,
             words,
@@ -1729,6 +1812,17 @@ export async function createEngine(deps: EngineDeps) {
   const think = () => (brains ??= load())
 
   /** Does nothing while the AI is off and was never on. */
+  /** Nobody was asked about a new account yet, so the AI apps that are in don’t see it. */
+  function joined(id: number) {
+    brain?.ai.joined(id)
+    const apps = Object.entries(store.settings().aiApps)
+    if (!apps.some(([, one]) => one.ok)) return
+    const aiApps = Object.fromEntries(
+      apps.map(([app, one]) => [app, one.ok ? { ...one, hidden: [...one.hidden, id] } : one]),
+    )
+    store.setSettings({ aiApps })
+    deps.emit({ type: 'settings' })
+  }
   function applyAi(doors = true, mind = true) {
     if (!brains && !store.settings().ai) return
     void think()
@@ -1748,6 +1842,9 @@ export async function createEngine(deps: EngineDeps) {
     store.forgetMissingLogos()
     store.forgetHeads()
     store.version(2)
+  } else if (store.version() === 4) {
+    store.forgetFailed()
+    store.version(5)
   }
   void calm.then(() => {
     if (closed) return
@@ -1788,6 +1885,7 @@ export async function createEngine(deps: EngineDeps) {
       clearTimeout(patience)
       closed = true
       clearTimeout(timer)
+      await addresses.close()
       for (const one of pending.values()) clearTimeout(one)
       await Promise.all([...syncs.values()].map((sync) => sync.stop()))
       store.close()

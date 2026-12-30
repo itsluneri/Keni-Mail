@@ -17,9 +17,8 @@ import {
 } from './boxes.ts'
 import { count } from './format.ts'
 import { Icon } from './icons.tsx'
-import { Fold, Glide, Grow, Roll, Trail, Unfold, useShift } from './motion.tsx'
+import { Fold, Glide, Grow, Roll, Unfold, useShift } from './motion.tsx'
 import { Needs, useAbove } from './Needs.tsx'
-import { reach } from './Search.tsx'
 import { useSort } from './sort.ts'
 import {
   get,
@@ -298,15 +297,23 @@ function Tab({
   )
 }
 
-const SIDES = 16 + 8 + 12
-const ICON = 32
-
-/** The buttons on the right, one more with AI on. */
-const icons = (bar: Element) =>
-  bar.querySelectorAll('.bar-right > :not([data-leaving])').length || 5
-const SMALL = 32
+const MORE = 28
 const LINE = 19
 const GAP = 4
+
+const gapOf = (node: Element) => parseFloat(getComputedStyle(node).columnGap) || 0
+
+/** What is left for the tabs next to the buttons. */
+function roomIn(bar: HTMLElement) {
+  const { paddingLeft, paddingRight } = getComputedStyle(bar)
+  const right = bar.querySelector('.bar-right')
+  let room = bar.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - gapOf(bar)
+  if (!right) return room
+  const gap = gapOf(right)
+  for (const one of right.querySelectorAll<HTMLElement>(':scope > :not([data-leaving])'))
+    room -= one.offsetWidth + gap
+  return room + gap
+}
 
 type Bare = 'none' | 'some' | 'all'
 
@@ -322,7 +329,6 @@ export function BoxTabs() {
   const { shown, away, folders } = useBoxes()
   const account = useAccount()
   const view = useApp((s) => s.view)
-  const searching = useApp((s) => s.searching)
   const totals = useNumbers()
   const ruler = useRef<HTMLDivElement>(null)
   const nav = useRef<HTMLElement>(null)
@@ -352,23 +358,8 @@ export function BoxTabs() {
   const extra = here >= keep ? (bar[here] ?? null) : other
   useShift(nav, [...tabs.map((one) => one.key), extra ? '+' : ''].join())
 
-  const clear = () => {
-    const it = nav.current
-    if (!it?.parentElement) return
-    const bar = it.parentElement
-    const room = searching ? bar.clientWidth - SIDES - ICON * (icons(bar) - 1) - reach() : Infinity
-    const out = (one: Element | null) =>
-      one instanceof HTMLElement && one.offsetLeft + one.offsetWidth > room
-    for (const one of it.children)
-      one.toggleAttribute(
-        'data-out',
-        out(one.classList.contains('glide') ? it.querySelector('[aria-current]') : one),
-      )
-  }
-
   const measure = () => {
-    clear()
-    const box = nav.current?.parentElement
+    const box = nav.current?.closest<HTMLElement>('.bar')
     const row = ruler.current
     if (!box || !row) return
     const widths = [...row.children].map((one) => (one as HTMLElement).offsetWidth)
@@ -382,7 +373,7 @@ export function BoxTabs() {
         const extra = numbered[index] ?? 0
         return box && isBare(box, some) && index !== here ? 34 + (extra ? extra + 6 : 0) : one
       })
-    const room = box.clientWidth - SIDES - ICON * icons(box) + GAP - SMALL
+    const room = roomIn(box) - MORE
     const plan = (mine: number[]) => {
       const beside = (width: number) => fits(room - width - GAP - LINE, mine)
       const all = other ? beside(widths.at(-1) ?? 0) : fits(room, mine)
@@ -395,7 +386,7 @@ export function BoxTabs() {
   }
   useLayoutEffect(measure)
   useLayoutEffect(() => {
-    const box = nav.current?.parentElement
+    const box = nav.current?.closest('.bar')
     if (!box) return
     const watch = new ResizeObserver(() => latest.current())
     watch.observe(box)
@@ -520,7 +511,6 @@ export function BoxSide() {
       </Unfold>
       <div ref={boxes} className="side-list" onPointerDown={sort}>
         <Glide jump />
-        <Trail />
         {shown.map((box) =>
           box ? row(box) : <i key="|" className="side-line" data-key="|" data-fixed="" />,
         )}
@@ -547,7 +537,6 @@ export function BoxSide() {
           <Fold open={open}>
             <div ref={own} className="side-list" onPointerDown={sort}>
               <Glide jump />
-              <Trail />
               {folders.map(row)}
             </div>
           </Fold>

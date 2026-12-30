@@ -1,6 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
 import { Icon, type IconName } from './icons.tsx'
-import { Trail } from './motion.tsx'
 
 export type Find = {
   key: string
@@ -68,7 +67,6 @@ export function Finder({
       </label>
       {list.length > 0 ? (
         <div className="menu" role="listbox">
-          <Trail />
           {list.map((one, index) => (
             <button
               key={one.key}

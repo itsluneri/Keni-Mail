@@ -1,0 +1,90 @@
+/* The corners from the user's picture: they reach half the height of what they belong to, and turn
+   softer than a circle. Big cards stop at 24 or 28px. */
+:root {
+  --soft: superellipse(1.46);
+  --round: 15px;
+  --round-mail: 20px;
+  --round-menu: 24px;
+  --round-card: 28px;
+  /* A soft start and a long soft stop, for everything that opens or changes its shape. */
+  --calm: cubic-bezier(0.3, 0, 0.1, 1);
+  /* Sets off right away, for everything that answers the mouse. */
+  --quick: cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+*,
+*::before,
+*::after {
+  corner-shape: var(--soft);
+}
+
+/* Browsers that only know circles get smaller ones that look about the same. */
+@supports not (corner-shape: round) {
+  :root {
+    --round: 11px;
+    --round-mail: 14px;
+    --round-menu: 18px;
+    --round-card: 21px;
+  }
+}
+
+/* A card that changes its size. It is there in full size and cut out, so its edge moves in fractions of a
+   pixel and nothing in it is ever squeezed: --t, --r, --b and --l are what is cut off at each side, --q is
+   how far the corners reach. They aren't handed down, or everything in the card would be worked out again
+   with every picture. */
+@property --t {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --b {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --l {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --q {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --k {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* 0.255 makes the same curve as --soft, to a tenth of a pixel. */
+.cut {
+  --k: calc(var(--q) * 0.255);
+  clip-path: shape(
+    from calc(var(--l) + var(--q)) var(--t),
+    hline to calc(100% - var(--r) - var(--q)),
+    curve to calc(100% - var(--r)) calc(var(--t) + var(--q)) with calc(100% - var(--r) - var(--k))
+      var(--t) / calc(100% - var(--r)) calc(var(--t) + var(--k)),
+    vline to calc(100% - var(--b) - var(--q)),
+    curve to calc(100% - var(--r) - var(--q)) calc(100% - var(--b)) with calc(100% - var(--r))
+      calc(100% - var(--b) - var(--k)) / calc(100% - var(--r) - var(--k)) calc(100% - var(--b)),
+    hline to calc(var(--l) + var(--q)),
+    curve to var(--l) calc(100% - var(--b) - var(--q)) with calc(var(--l) + var(--k))
+      calc(100% - var(--b)) / var(--l) calc(100% - var(--b) - var(--k)),
+    vline to calc(var(--t) + var(--q)),
+    curve to calc(var(--l) + var(--q)) var(--t) with var(--l) calc(var(--t) + var(--k)) /
+      calc(var(--l) + var(--k)) var(--t),
+    close
+  );
+}

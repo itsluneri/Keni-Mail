@@ -69,7 +69,6 @@ export function Waiting({ thread }: { thread: Thread }) {
         <WhenMenu
           title={TITLE}
           anchor={button.current}
-          align="end"
           onClose={() => setAsking(false)}
           onPick={(at) => void expect(thread.id, at)}
           {...(waits

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { IconName } from './icons.tsx'
-import { still } from './motion.tsx'
+import { calm } from './motion.tsx'
 import { SOLID } from './solid.ts'
 
 const GAP = 5
@@ -100,11 +100,11 @@ export function Dots({ icon, small = false }: { icon: IconName; small?: boolean 
       colors.ink = style.getPropertyValue('--text')
       colors.dim = style.getPropertyValue('--faint')
       colors.blue = style.getPropertyValue('--blue')
-      if (still()) draw(performance.now())
+      if (calm()) draw(performance.now())
     }
 
     const draw = (now: number) => {
-      const calm = still()
+      const quiet = calm()
       const passed = Math.min(50, now - last)
       last = now
       mouse.on += (mouse.want - mouse.on) * Math.min(1, passed / 90)
@@ -125,10 +125,10 @@ export function Dots({ icon, small = false }: { icon: IconName; small?: boolean 
           const x = (col + 0.5) * GAP
           const y = (row + 0.5) * GAP
           const away = Math.hypot(x - WIDE / 2, y - HIGH / 2)
-          const grown = calm ? 1 : ease(clamp((now - turned - away * 2.4) / FORM))
+          const grown = quiet ? 1 : ease(clamp((now - turned - away * 2.4) / FORM))
           const full = (from[index] ?? 0) + ((goal[index] ?? 0) - (from[index] ?? 0)) * grown
           shape[index] = full
-          let ring = calm ? 0 : Math.sin(Math.PI * clamp((now - turned - away * 2.4) / FORM)) * 0.5
+          let ring = quiet ? 0 : Math.sin(Math.PI * clamp((now - turned - away * 2.4) / FORM)) * 0.5
           let px = x
           let py = y
           for (const one of hits) {
@@ -145,7 +145,7 @@ export function Dots({ icon, small = false }: { icon: IconName; small?: boolean 
             px += ((x - mouse.x) / d) * near * 13
             py += ((y - mouse.y) / d) * near * 13
           }
-          const shimmer = calm
+          const shimmer = quiet
             ? 0.92
             : 0.86 + 0.14 * Math.sin(col * 0.34 + row * 0.2 - now * 0.0021)
           const edge = clamp(
@@ -160,7 +160,9 @@ export function Dots({ icon, small = false }: { icon: IconName; small?: boolean 
               0.55 + full * 1.65 * shimmer + ring * 0.5,
             )
           else {
-            const spark = calm ? 0 : Math.max(0, Math.sin(now * 0.0011 + (phase[index] ?? 0))) ** 14
+            const spark = quiet
+              ? 0
+              : Math.max(0, Math.sin(now * 0.0011 + (phase[index] ?? 0))) ** 14
             dot('dim', edge * (0.3 + spark * 0.6), px, py, 0.62 + spark * 0.4 + ring * 0.9)
           }
           const blue = Math.min(1, ring * 1.2) * edge * (full > 0.04 ? 0.9 : 0.75)
@@ -197,7 +199,7 @@ export function Dots({ icon, small = false }: { icon: IconName; small?: boolean 
     }
     const out = () => (mouse.want = 0)
     const press = (event: PointerEvent) => {
-      if (still()) return
+      if (calm()) return
       place(event)
       hits.push({ x: mouse.x, y: mouse.y, at: performance.now() })
     }
@@ -208,7 +210,7 @@ export function Dots({ icon, small = false }: { icon: IconName; small?: boolean 
         from = shape.slice()
         goal = spread(map, COLS, ROWS, SHAPE)
         turned = performance.now()
-        if (still()) draw(turned)
+        if (calm()) draw(turned)
       })
     }
     dye()
@@ -216,7 +218,7 @@ export function Dots({ icon, small = false }: { icon: IconName; small?: boolean 
     canvas.addEventListener('pointermove', move)
     canvas.addEventListener('pointerleave', out)
     canvas.addEventListener('pointerdown', press)
-    if (!still() || document.hidden) frame = requestAnimationFrame(tick)
+    if (!calm() || document.hidden) frame = requestAnimationFrame(tick)
     return () => {
       live = false
       cancelAnimationFrame(frame)

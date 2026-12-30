@@ -103,15 +103,20 @@ export const count = (n: number) => (n > 9999 ? `${Math.floor(n / 1000)}k` : Str
 
 export { nameOf } from '../shared/domain.ts'
 
-export function choices(): { label: string; at: number }[] {
+/** `hint` only says what the label leaves open. */
+export function choices(): { label: string; hint: string; at: number }[] {
   const now = new Date()
   const at = (days: number, hour: number) =>
     new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour).getTime()
   const monday = ((8 - now.getDay()) % 7) + (now.getDay() === 1 ? 7 : 0)
-  return [
+  const list = [
     { label: 'In an hour', at: now.getTime() + 3_600_000 },
     ...(now.getHours() < 17 ? [{ label: 'This evening', at: at(0, 18) }] : []),
     { label: 'Tomorrow', at: at(1, 8) },
     ...(monday > 1 ? [{ label: 'Next week', at: at(monday, 8) }] : []),
   ]
+  return list.map((one) => ({
+    ...one,
+    hint: one.label === 'Next week' ? `Mon, ${time(one.at)}` : time(one.at),
+  }))
 }

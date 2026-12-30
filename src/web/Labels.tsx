@@ -34,7 +34,7 @@ export function LabelTag({ id, link }: { id: number; link?: boolean }) {
 
 export function LabelMenu({ moving }: { moving: Moving }) {
   const labels = useApp((s) => s.labels)
-  const { ids, anchor, align } = moving
+  const { ids, anchor } = moving
   const close = () => set({ labeling: null })
   const { route, thread, page } = get()
   const now =
@@ -44,7 +44,7 @@ export function LabelMenu({ moving }: { moving: Moving }) {
           .map((id) => page.rows.find((row) => row.id === id)?.label ?? 0)
           .reduce((all, one) => (all === one ? all : 0))
   return (
-    <Popover anchor={anchor} align={align ?? 'start'} onClose={close}>
+    <Popover anchor={anchor} onClose={close}>
       <Finder
         icon="tag"
         label="Label"
@@ -101,7 +101,7 @@ export function LabelsPane() {
   const save = (label: Label, on: boolean) => void engine.saveLabel({ ...label, on }).catch(fail)
   return (
     <>
-      <Head title="Labels" back="main">
+      <Head title="Labels" back="mail">
         <button type="button" className="text-button end" onClick={() => open('label')}>
           <Icon name="plus" size={14} />
           New label
