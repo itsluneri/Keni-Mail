@@ -5,7 +5,7 @@ import { goesTo, KeyLine, titleOf, WHO } from './Cloud.tsx'
 import { bridge, engine, onEngine } from './engine.ts'
 import { Icon } from './icons.tsx'
 import { Fold, Grow, Unfold } from './motion.tsx'
-import { Head, Line } from './Panel.tsx'
+import { Head, Line, More } from './Panel.tsx'
 import { copy, fail, saveSettings, set, toast, useApp } from './store.ts'
 import { Choice, Switch } from './ui.tsx'
 
@@ -59,14 +59,13 @@ export function AiPane() {
   const seen = accounts.filter((one) => !aiHidden.includes(one.id)).length
   return (
     <>
-      <Head title="AI" back="main" />
       <div className="panel-part">
         <Line label="Use AI" note="Off means no AI anywhere in the app">
           <Switch label="Use AI" on={ai} onChange={(on) => void saveSettings({ ai: on })} />
         </Line>
       </div>
       <Fold open={ai}>
-        <div className="panel-part" data-stands-for="Model">
+        <div className="panel-part">
           <Line label="Who answers" note={goesTo(aiFrom)}>
             <Choice
               label="Who answers"
@@ -96,20 +95,6 @@ export function AiPane() {
           </Unfold>
         </div>
         <div className="panel-part">
-          <Line
-            label="Look at new mail"
-            note={
-              here
-                ? 'For priorities, labels and reminders'
-                : 'For priorities and labels. Sends every new mail there'
-            }
-          >
-            <Switch
-              label="Look at new mail"
-              on={here ? aiAhead : aiAheadCloud}
-              onChange={(on) => void saveSettings(here ? { aiAhead: on } : { aiAheadCloud: on })}
-            />
-          </Line>
           <Line label="Show the sidebar">
             <Switch
               label="Show the sidebar"
@@ -117,8 +102,6 @@ export function AiPane() {
               onChange={(on) => void saveSettings({ aiSide: on })}
             />
           </Line>
-        </div>
-        <div className="panel-part">
           <button
             type="button"
             className="setting link-row"
@@ -128,6 +111,18 @@ export function AiPane() {
             <small>{info?.apps.join(', ')}</small>
             <Icon name="chevron-right" size={14} />
           </button>
+        </div>
+        <More>
+          <Line
+            label="Sort new mail with AI"
+            {...(here ? {} : { note: 'Sends every new mail there' })}
+          >
+            <Switch
+              label="Sort new mail with AI"
+              on={here ? aiAhead : aiAheadCloud}
+              onChange={(on) => void saveSettings(here ? { aiAhead: on } : { aiAheadCloud: on })}
+            />
+          </Line>
           <button
             type="button"
             className="setting link-row"
@@ -148,7 +143,7 @@ export function AiPane() {
               <Icon name="chevron-right" size={14} />
             </button>
           )}
-        </div>
+        </More>
       </Fold>
     </>
   )
@@ -162,7 +157,7 @@ export function MayRows() {
       <Choice
         label={label}
         value={aiMay[key]}
-        options={LEVELS}
+        options={key === 'read' ? LEVELS.filter(([level]) => level !== 'ask') : LEVELS}
         onChange={(level) => void saveSettings({ aiMay: { ...aiMay, [key]: level } })}
       />
     </Line>

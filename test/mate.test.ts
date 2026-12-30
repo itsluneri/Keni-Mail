@@ -31,7 +31,7 @@ test('the sidebar looks at mail, names what it found and writes drafts', async (
         return { text: '{"needs_answer":false,"urgent":false,"reason":"","label":"none"}' }
       assert.equal(tools?.length, 9)
       const last = messages.at(-1)!
-      if (last.role === 'user' && last.content.includes('Nora'))
+      if (last.role === 'user' && last.content.includes('What does Nora'))
         return { calls: [{ name: 'search_mail', arguments: { query: 'from:nora' } }] }
       if (last.role === 'user')
         return {
@@ -69,8 +69,10 @@ test('the sidebar looks at mail, names what it found and writes drafts', async (
     const { draftId } = one.last()
     assert.equal(one.api.draft(draftId)?.subject, 'Lines')
     assert.equal(one.smtp.received.length, 0, 'nothing is sent')
-    const system = one.ollama.asked.at(-1)!.messages[0]!.content
-    assert.match(system, /Which line is better/, 'it knows the open mail')
+    const [system, ...said] = one.ollama.asked.at(-1)!.messages
+    assert.doesNotMatch(system!.content, /Which line is better/, 'strangers don’t write the rules')
+    const question = said.findLast((it) => it.role === 'user')!.content
+    assert.match(question, /<open_mail>[^]*Which line is better[^]*<\/open_mail>\n\nTell them/)
 
     one.api.clearChat()
     assert.equal(one.api.chat().lines.length, 0)

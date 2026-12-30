@@ -9,7 +9,15 @@ import type {
 } from '@modelcontextprotocol/server'
 import * as z from 'zod'
 import { nameOf } from '../shared/domain.ts'
-import { ADDRESS, blankDraft, bodyHtml, forwardDraft, people, replyDraft } from '../shared/draft.ts'
+import {
+  ADDRESS,
+  blankDraft,
+  bodyHtml,
+  forwardDraft,
+  people,
+  replyDraft,
+  signatureOf,
+} from '../shared/draft.ts'
 import { textToHtml } from '../shared/escape.ts'
 import { endOf, runs } from '../shared/files.ts'
 import { cleanFolder, COLORS } from '../shared/folders.ts'
@@ -106,6 +114,7 @@ const ACTIONS = {
   not_spam: ['inbox', 'Not spam', 'moved out of Spam'],
 } satisfies Record<string, [Action, string, string]>
 
+const FEW = 5
 const TEXTS = new Set('txt text log md csv tsv json ics vcf eml'.split(' '))
 const PICTURES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 
@@ -115,7 +124,7 @@ const people_ = z.array(z.string()).max(100)
 const body = z.string().max(500_000).describe('The message in Markdown, without a signature')
 
 /** Who is let in, and which accounts they never see. */
-export type Entrance = { enter(): Promise<void>; hidden(): number[] }
+export type Entrance = { enter(): Promise<void>; sees(accountId: number): boolean }
 
 export function addTools(
   server: McpServer,
@@ -127,9 +136,18 @@ export function addTools(
   const made: { ability: Ability | null; tool: RegisteredTool }[] = []
 
   const visible = () => {
-    const hidden = new Set(entrance ? entrance.hidden() : store.settings().aiHidden)
-    return store.accounts().filter((one) => !hidden.has(one.id))
+    const { aiHidden } = store.settings()
+    return store
+      .accounts()
+      .filter((one) => (entrance ? entrance.sees(one.id) : !aiHidden.includes(one.id)))
   }
+
+  /** The sidebar reads mail by strangers, so sorting many at once needs a click there. */
+  const many = (list: string[]) => !entrance && list.length > FEW
+
+  /** Taking mail out of Spam changes whom Keni Mail trusts from now on, so a person decides. */
+  const rescues = (list: string[]) =>
+    list.some((id) => store.thread(owner(id).id, id)?.role === 'junk')
 
   function accountsFor(email?: string): AccountRow[] {
     const all = visible()
@@ -611,10 +629,7 @@ export function addTools(
           )
           return { done: `${count(list.length)} ${done}`, changed_mails: undo.length }
         },
-        // This changes whom Keni Mail trusts from now on, so a person decides.
-        act === 'junk' ||
-          action === 'not_spam' ||
-          list.some((id) => store.thread(owner(id).id, id)?.role === 'junk'),
+        act === 'junk' || action === 'not_spam' || rescues(list) || many(list),
       )
     },
   )
@@ -653,6 +668,7 @@ export function addTools(
           })
           return { done, ...(at ? { until: ISO(at) } : {}) }
         },
+        many(list),
       )
     },
   )
@@ -695,6 +711,7 @@ export function addTools(
           })
           return { done }
         },
+        many(list),
       )
     },
   )
@@ -764,6 +781,7 @@ export function addTools(
           kit.did(caller, done, undo.length ? { undo: () => api.undo(undo) } : {})
           return { done, changed_mails: undo.length }
         },
+        rescues(list),
       )
     },
   )
@@ -1089,7 +1107,7 @@ export function addTools(
       }
       draft = {
         ...draft,
-        html: bodyHtml(markdownToHtml(input.body), from.signature),
+        html: bodyHtml(markdownToHtml(input.body), signatureOf(from, draft.from?.address)),
         ...(input.to ? { to: addresses(input.to) } : {}),
         ...(input.cc ? { cc: addresses(input.cc) } : {}),
         ...(input.bcc ? { bcc: addresses(input.bcc) } : {}),
@@ -1142,7 +1160,9 @@ export function addTools(
         ...before,
         ...(input.body === undefined
           ? {}
-          : { html: bodyHtml(markdownToHtml(input.body), from.signature) }),
+          : {
+              html: bodyHtml(markdownToHtml(input.body), signatureOf(from, before.from?.address)),
+            }),
         ...(input.to ? { to: addresses(input.to) } : {}),
         ...(input.cc ? { cc: addresses(input.cc) } : {}),
         ...(input.bcc ? { bcc: addresses(input.bcc) } : {}),

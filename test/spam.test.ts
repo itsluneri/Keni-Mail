@@ -239,6 +239,56 @@ test('look-alike domains are told apart from real ones', () => {
     assert.ok(imitates(one), one)
 })
 
+test('a failed check alone is no alarm if the site says so itself', () => {
+  const read = (text: string, gate = 'google.com') =>
+    readHead({ 'authentication-results': text }, gate)
+  const gmail = (policy: string, spf = 'pass') =>
+    read(
+      `mx.google.com; spf=${spf} (google.com: domain of a@b.example designates 1.2.3.4 as permitted sender) smtp.mailfrom=a@b.example; dmarc=fail (${policy}) header.from=shop.example`,
+    )
+  const lax = gmail('p=NONE sp=NONE dis=NONE')
+  assert.equal(lax.lax, true)
+  assert.equal(read('spf=pass smtp.mailfrom=b.example; dmarc=fail action=none', '').lax, true)
+  for (const policy of [
+    'p=REJECT sp=REJECT dis=NONE',
+    'p=REJECT sp=NONE dis=NONE',
+    'p=NONE sp=REJECT dis=REJECT',
+    '"p=NONE"',
+    '',
+  ])
+    assert.equal(gmail(policy).lax, false, policy)
+  assert.equal(read('mx.google.com; dmarc=pass (p=NONE)').lax, false)
+  assert.equal(read('evil.example; dmarc=fail (p=NONE)').lax, false, 'not from our server')
+  assert.equal(
+    read(
+      'mx.google.com; spf=pass (domain of "dmarc=fail (p=NONE)"@evil.example) smtp.mailfrom="; dmarc=fail (p=NONE)"@evil.example; dmarc=fail (p=REJECT) header.from=bank.example',
+    ).lax,
+    false,
+    'a sender can’t write that rule themselves',
+  )
+
+  const from = 'noreply@shop.example'
+  assert.equal(verdict(mail(from, '', { head: lax })), 'ok')
+  assert.equal(verified(lax, from), false, 'it still isn’t confirmed')
+  const strict = gmail('p=REJECT sp=REJECT dis=NONE')
+  assert.equal(verdict(mail(from, '', { head: strict })), 'danger')
+  const warned: [string, Case][] = [
+    ['the server isn’t allowed either', mail(from, '', { head: gmail('p=NONE', 'softfail') })],
+    ['a famous name', mail('service@paypal.com', '', { head: lax })],
+    ['somebody you know', mail('ana@shop.example', 'Ana', { head: lax, known: true })],
+    ['your own address', mail('leni@keni.test', 'Leni', { head: lax })],
+    [
+      'links that go elsewhere',
+      mail(from, '', { head: lax, html: '<a href="https://a.example/x">shop.example</a>' }),
+    ],
+    [
+      'answers that go elsewhere',
+      mail(from, '', { head: lax, replyTo: [{ name: '', address: 'shop.help@gmail.com' }] }),
+    ],
+  ]
+  for (const [what, it] of warned) assert.notEqual(verdict(it), 'ok', what)
+})
+
 test('only the receiving server’s own checks count', () => {
   const real = readHead(
     {

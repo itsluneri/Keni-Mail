@@ -1,0 +1,391 @@
+/* How far the card is open and how wide it is, both from 0 to 1, how high it is, and how high its bar is.
+   Folded up it is a circle, or as wide as what was searched for. Everything that moves
+   with the card is calculated from these, so it moves together, and in fractions of a pixel. They are
+   only handed down to the few parts that need them, all others would be recalculated for nothing. */
+@property --w {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --o {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --h {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 30px;
+}
+
+@property --edge {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --line {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 40px;
+}
+
+/* The card slides out as one sheet: the icon, the bar and the filters keep their places on it. */
+.find {
+  --wide: min(464px, 100vw - 118px);
+  /* How far the open card reaches over Write. */
+  --over: 0px;
+  --o: 0;
+  --w: var(--keep);
+  --h: 30px;
+  --line: var(--bar);
+  position: relative;
+  z-index: 5;
+  flex: none;
+  /* The place it takes in the row, also while the open card lies over it. */
+  width: calc(30px + var(--keep) * (var(--wide) - 30px));
+  height: 30px;
+  transition:
+    width 360ms var(--curve),
+    --o 360ms var(--curve),
+    --w 360ms var(--curve),
+    --h 360ms var(--curve),
+    --line 360ms var(--curve);
+}
+
+.find[data-open] {
+  --o: 1;
+  --w: 1;
+  --h: var(--tall);
+  transition-duration: 340ms;
+}
+
+.find[data-opening] {
+  transition-duration: 440ms;
+}
+
+.find[data-warm] {
+  transition: none;
+}
+
+.find[data-warm] > * {
+  opacity: 0.005;
+}
+
+.find-shade,
+.find-card,
+.find-face,
+.find-inner,
+.find-line,
+.find-lists,
+.find-face > .tab {
+  --o: inherit;
+  --w: inherit;
+  --h: inherit;
+  --line: inherit;
+}
+
+/* The shadow has the size of the card at every moment, and comes and goes with it. */
+.find-shade {
+  position: absolute;
+  top: calc(var(--o) * -5px);
+  right: calc(var(--o) * -1 * var(--over));
+  width: calc(30px + var(--w) * (var(--wide) - 30px));
+  height: var(--h);
+  border-radius: calc(15px + var(--o) * 5px);
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 4%),
+    0 20px 48px rgb(0 0 0 / 12%);
+  opacity: var(--o);
+  pointer-events: none;
+}
+
+/* The gray one is the edge, the white one in it leaves a pixel of it and holds everything else. */
+.find-card {
+  /* What is cut off from the open card at each side. */
+  --t: calc((1 - var(--o)) * 5px);
+  --r: calc((1 - var(--o)) * var(--over));
+  --b: calc(480px - var(--h) - (1 - var(--o)) * 5px);
+  --l: calc((1 - var(--w)) * (var(--wide) - 30px) - (1 - var(--o)) * var(--over));
+  --q: calc(15px + var(--o) * 5px);
+  position: absolute;
+  top: -5px;
+  right: calc(-1 * var(--over));
+  width: var(--wide);
+  height: 480px;
+  background: #e4e4e7;
+}
+
+.find-face {
+  /* Where the left edge of the card is. Everything on the sheet moves with it. */
+  --edge: calc((1 - var(--w)) * (var(--wide) - 30px) - (1 - var(--o)) * var(--over));
+  --t: calc((1 - var(--o)) * 5px + 1px);
+  --r: calc((1 - var(--o)) * var(--over) + 1px);
+  --b: calc(480px - var(--h) - (1 - var(--o)) * 5px + 1px);
+  --l: calc(var(--edge) + 1px);
+  --q: calc(13.6px + var(--o) * 5px);
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+}
+
+.find-face > .tab,
+.find-inner {
+  --edge: inherit;
+  translate: calc(var(--edge) - (1 - var(--o)) * 5px) 0;
+}
+
+.find-face > .tab {
+  position: absolute;
+  z-index: 2;
+  top: 5px;
+  left: 5px;
+  /* As dark as the one in Write next to it. */
+  color: #171717;
+}
+
+.find-face > .tab::before {
+  background: #e4e4e7;
+}
+
+/* In a bar the icon is only a sign, it needs no card of its own. */
+.find:is([data-open], [data-kept]) .find-face > .tab:first-child::before {
+  opacity: 0;
+}
+
+/* Folded up with something in it, all of it turns gray like Write and opens on a click. */
+.find-face {
+  transition: background-color 160ms ease;
+}
+
+.find[data-kept]:not([data-open]) .find-face:hover {
+  background: #e4e4e7;
+  transition-delay: 160ms;
+}
+
+/* Clears the search. It stands at the right end, which never moves. */
+.find-face > .find-clear {
+  top: 8px;
+  right: calc((1 - var(--o)) * var(--over) + 3px);
+  left: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  color: #6b6b6b;
+  opacity: 0;
+  translate: none;
+  visibility: hidden;
+  transition:
+    opacity 160ms ease,
+    color 160ms ease,
+    visibility 160ms;
+}
+
+.find[data-full] .find-face > .find-clear {
+  opacity: 1;
+  visibility: visible;
+}
+
+.find-face > .find-clear::before {
+  background: #d9d9dd;
+}
+
+/* What doesn't fit into the folded bar fades out in front of the clear button. */
+.find[data-kept]:not([data-open]) .find-line {
+  mask-image: linear-gradient(to right, #000 var(--ends), transparent calc(var(--ends) + 18px));
+}
+
+.find-line {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 5px 32px 5px 38px;
+}
+
+.find-line > input {
+  flex: 1;
+  min-width: 60px;
+  height: 30px;
+  /* Lifts the text onto one line with the tags. */
+  padding: 0 0 2px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #171717;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.find-line > input::placeholder {
+  color: #6b6b6b;
+  opacity: 1;
+}
+
+/* When the bar gets a second line or loses it, the list glides along with the edge of the card. */
+.find-lists {
+  position: relative;
+  translate: 0 calc(var(--line) - var(--bar));
+}
+
+.find :is(b, i, small, p) {
+  font-size: inherit;
+  font-weight: inherit;
+  font-style: normal;
+}
+
+/* The filters in three columns. */
+.find-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 2px 8px 8px;
+}
+
+.find-rows {
+  display: grid;
+  gap: 1px;
+  padding: 1px 6px 6px;
+}
+
+.leaving {
+  position: absolute;
+  inset: 0 0 auto;
+}
+
+.leaving > .gone [data-flies] {
+  visibility: hidden;
+}
+
+.find-lists button,
+.tag {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  color: #171717;
+  white-space: nowrap;
+}
+
+.find-grid button {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 15px;
+  transition: background-color 160ms ease;
+}
+
+.find-rows button {
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px 0 10px;
+  border-radius: 19px;
+}
+
+.find-lists span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* On, like the mailbox you are in. */
+.find-grid button[data-picked] {
+  background: #e4e4e7;
+}
+
+/* Our hover card: it fades in and grows the last bit. */
+.find-lists button::before,
+.tag::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #e4e4e7;
+  opacity: 0;
+  scale: 0.9;
+  transition:
+    opacity 160ms ease,
+    scale 280ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.find-lists button::before {
+  background: #f4f4f5;
+}
+
+/* Gray like in the menus. */
+.find-lists .sign,
+.tag .sign {
+  color: #6b6b73;
+}
+
+.find-grid button[data-picked]::before,
+.tag::before {
+  background: #d9d9dd;
+}
+
+.find-lists button[data-on]::before,
+.tag:hover::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.find-rows small {
+  overflow: hidden;
+  margin-left: auto;
+  padding-left: 16px;
+  color: #6b6b6b;
+  text-overflow: ellipsis;
+}
+
+.find-rows p {
+  margin: 0;
+  padding: 9px 12px;
+  color: #6b6b6b;
+}
+
+.tag {
+  flex: none;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px 0 7px;
+  border-radius: 13px;
+}
+
+.tag-back {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  background: #ececee;
+  transform-origin: 0 50%;
+}
+
+.tag i {
+  color: #6b6b6b;
+}
+
+/* In a very small window the open card goes over Write too, from one edge to the other. */
+@media (max-width: 600px) {
+  .find {
+    --wide: calc(100vw - 32px);
+    --over: 86px;
+  }
+
+  .find-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .find,
+  .find *,
+  .find *::before {
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+  }
+}

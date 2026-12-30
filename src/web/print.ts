@@ -3,7 +3,7 @@ import type { Address, Message, Thread } from '../shared/types.ts'
 import { bridge, engine } from './engine.ts'
 import { full, nameOf, size } from './format.ts'
 import { escapeHtml as escape } from '../shared/escape.ts'
-import { prepare, printBody } from './html.ts'
+import { prepare, printBody, reaches, type Prepared } from './html.ts'
 import { fail, get, toast } from './store.ts'
 
 /** Mails whose pictures the user asked for while reading. Paper shows what the screen shows. */
@@ -26,27 +26,35 @@ blockquote{margin:0;padding-left:12px;border-left:2px solid #ccc}
 const people = (list: Address[]) =>
   escape(list.map((one) => (one.name ? `${one.name} <${one.address}>` : one.address)).join(', '))
 
-async function bodyOf(message: Message, alone: boolean) {
-  if (!message.html.trim()) {
+/** Whether the pictures of a mail may come from the web. */
+function open(message: Message) {
+  const always = get().settings?.images === 'always'
+  const wary = !message.mine && message.verdict !== 'ok'
+  return unveiled.has(message.id) || (!wary && (always || message.images))
+}
+
+async function bodyOf(message: Message, ready: Prepared | null, alone: boolean, images: boolean) {
+  if (!ready) {
     const { visible, quoted } = splitQuote(message.text.trim())
     return `<pre>${escape(alone && quoted ? `${visible}\n\n${quoted}` : visible)}</pre>`
   }
-  const ready = prepare(message.html)
-  const always = get().settings?.images === 'always'
-  const wary = !message.mine && message.verdict !== 'ok'
   const inline = /cid:/i.test(message.html) ? await engine.inline(message.id) : {}
-  return printBody(ready, {
-    images: unveiled.has(message.id) || (!wary && (always || message.images)),
-    quote: alone,
-    inline,
-  })
+  return printBody(ready, { images, quote: alone, inline })
 }
 
 export async function sheetOf(thread: Thread, messages: Message[]) {
+  const ready = messages.map((one) => (one.html.trim() ? prepare(one.html) : null))
+  // All mails share one page. If one of them has to stay offline, the whole page does.
+  const images =
+    messages.some(open) &&
+    messages.every((one, at) => {
+      const it = ready[at]
+      return open(one) || !it || !reaches(it)
+    })
   const parts = await Promise.all(
-    messages.map(async (one) => {
+    messages.map(async (one, at) => {
       const files = one.attachments.filter((file) => !file.inline)
-      return `<article><header><time>${escape(full(one.date))}</time><b>${escape(nameOf(one.from))}</b> ${escape(one.from.address)}<br>To: ${people(one.to)}${one.cc.length ? `<br>Cc: ${people(one.cc)}` : ''}</header>${await bodyOf(one, messages.length === 1)}${
+      return `<article><header><time>${escape(full(one.date))}</time><b>${escape(nameOf(one.from))}</b> ${escape(one.from.address)}<br>To: ${people(one.to)}${one.cc.length ? `<br>Cc: ${people(one.cc)}` : ''}</header>${await bodyOf(one, ready[at] ?? null, messages.length === 1, images)}${
         files.length
           ? `<p class="files">Files: ${escape(files.map((file) => `${file.name} (${size(file.size)})`).join(', '))}</p>`
           : ''
@@ -55,7 +63,7 @@ export async function sheetOf(thread: Thread, messages: Message[]) {
   )
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escape(thread.subject)}</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; font-src data:; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:${images ? ' https:' : ''}; style-src 'unsafe-inline'; font-src data:; upgrade-insecure-requests">
 <style>${STYLE}</style></head><body><h1>${escape(thread.subject)}</h1>${parts.join('')}</body></html>`
 }
 

@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "Keni Mail",
+    "slug": "keni-mail",
+    "version": "0.1.0",
+    "scheme": "kenimail",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["android", "ios", "web"],
+    "android": {
+      "package": "dev.luneri.kenimail"
+    },
+    "ios": {
+      "bundleIdentifier": "dev.luneri.kenimail"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-status-bar",
+      "expo-system-ui",
+      [
+        "expo-splash-screen",
+        { "backgroundColor": "#ffffff", "dark": { "backgroundColor": "#121318" } }
+      ]
+    ]
+  }
+}

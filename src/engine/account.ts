@@ -1,7 +1,20 @@
-import type { FetchMessageObject, ImapFlow, ListResponse, MailboxObject } from 'imapflow'
+import type {
+  FetchMessageObject,
+  ImapFlow,
+  ListResponse,
+  MailboxObject,
+  SearchObject,
+} from 'imapflow'
 import type { Role, Server, SyncState } from '../shared/types.ts'
 import { encryption } from './server.ts'
-import { ownAddresses, type AccountRow, type FolderRow, type Incoming, type Store } from './db.ts'
+import {
+  meIn,
+  ownAddresses,
+  type AccountRow,
+  type FolderRow,
+  type Incoming,
+  type Store,
+} from './db.ts'
 import {
   HEADERS,
   addresses,
@@ -123,6 +136,13 @@ function placeFor(list: ListResponse[], name: string) {
     others.every((one) => one.path.toUpperCase().startsWith(`INBOX${delimiter}`))
   const parts = name.split(' / ').map((part) => part.replaceAll(delimiter, '-'))
   return { delimiter, path: [...(nested ? ['INBOX'] : []), ...parts].join(delimiter) }
+}
+
+/** The mails that match. A server that refuses to look says nothing about what is there. */
+async function find(client: ImapFlow, what: SearchObject) {
+  const found = await client.search(what, { uid: true })
+  if (!found) throw new Error('The server is busy right now.')
+  return found
 }
 
 const usable = (one: ListResponse) => !AWAY.some((flag) => one.flags.has(flag))
@@ -289,7 +309,9 @@ export class AccountSync {
       this.#ready = true
       this.#retry = 0
       this.#hooks.state(this.id, 'ready', '')
-      if (!this.#idle?.usable) await this.#watch()
+      // Some servers only allow one connection. Then the next look has to be enough.
+      if (!this.#idle?.usable) await this.#watch().catch(() => {})
+      if (this.#stopped) return
       if (first)
         void this.#heads()
           .catch(() => {})
@@ -459,12 +481,18 @@ export class AccountSync {
       if (!folder) return []
       return this.#pull(client, folder)
     })
-    await this.loadBodies(folderId, 150)
-    this.#store.dropUnplaced(folderId)
+    // Rules and notifications only get this one chance, so a lost connection has to wait for them.
+    const broke = await this.loadBodies(folderId, 150).then(
+      () => null,
+      (error: Error) => ({ error }),
+    )
+    if (this.#stopped) return
+    if (!broke) this.#store.dropUnplaced(folderId)
     this.#hooks.changed(this.id)
     const folder = this.#store.folder(folderId)
     if (fresh.length && folder?.role === 'inbox')
       this.#hooks.arrived(this.id, this.#hooks.caught(this.id, fresh))
+    if (broke) throw broke.error
   }
 
   async #pull(client: ImapFlow, folder: FolderRow): Promise<Arrival[]> {
@@ -514,8 +542,7 @@ export class AccountSync {
           )
           for (const one of changed) this.#flags(folder.id, one)
         }
-        for (const uid of (await client.search({ uid: `${low}:*` }, { uid: true })) || [])
-          present.add(uid)
+        for (const uid of await find(client, { uid: `${low}:*` })) present.add(uid)
       } else {
         for (const one of await client.fetchAll(
           `${low}:*`,
@@ -526,9 +553,7 @@ export class AccountSync {
           this.#flags(folder.id, one)
         }
       }
-      if (old.length)
-        for (const uid of (await client.search({ uid: old.join(',') }, { uid: true })) || [])
-          present.add(uid)
+      if (old.length) for (const uid of await find(client, { uid: old.join(',') })) present.add(uid)
     }
     const have = new Set(known)
     const missed = [...present].filter((uid) => uid >= low && uid <= high && !have.has(uid))
@@ -631,7 +656,11 @@ export class AccountSync {
       : classify({
           from: from.address,
           to: [...to, ...cc].map((one) => one.address),
-          me: mineAll.find((one) => [...to, ...cc].some((who) => who.address === one)) ?? me.email,
+          me:
+            meIn(
+              me,
+              [...to, ...cc].map((who) => who.address),
+            ) || me.email,
           subject: envelope.subject ?? '',
           headers,
           known: this.#store.knows(this.id, from.address),
@@ -835,8 +864,8 @@ export class AccountSync {
       const folder = this.#store.folder(folderId)
       if (!folder || folder.complete || !folder.low_uid || folder.low_uid <= 1) return 0
       await client.mailboxOpen(folder.path)
-      const found = await client.search({ uid: `1:${folder.low_uid - 1}` }, { uid: true })
-      const all = (found || []).sort((a, b) => a - b)
+      const found = await find(client, { uid: `1:${folder.low_uid - 1}` })
+      const all = found.sort((a, b) => a - b)
       const batch = all.slice(-PAGE)
       if (batch.length) await this.#fetch(client, folder, `${batch[0]}:${batch.at(-1)}`, true)
       this.#store.saveFolder(folderId, {
@@ -875,7 +904,7 @@ export class AccountSync {
       const box = await client.mailboxOpen(folder.path)
       if (!box.exists) return
       const stays = new Set(this.#store.leaving(folderId))
-      const all = (await client.search({ all: true }, { uid: true })) || []
+      const all = await find(client, { all: true })
       const gone = all.filter((uid) => !stays.has(uid))
       for (let at = 0; at < gone.length; at += 500)
         await client.messageDelete(gone.slice(at, at + 500).join(','), { uid: true })

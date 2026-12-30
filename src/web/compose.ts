@@ -1,4 +1,11 @@
-import { SIGNATURE, blankDraft, bodyHtml, forwardDraft, replyDraft } from '../shared/draft.ts'
+import {
+  SIGNATURE,
+  blankDraft,
+  bodyHtml,
+  forwardDraft,
+  replyDraft,
+  signatureOf,
+} from '../shared/draft.ts'
 import { textToHtml } from '../shared/escape.ts'
 import type { Draft, Message, Thread } from '../shared/types.ts'
 import { engine } from './engine.ts'
@@ -47,8 +54,19 @@ function show(draft: Draft, note: ReplyNote | null = null, template = '') {
 export function compose({ template, ...patch }: Partial<Draft> & { template?: string } = {}) {
   const accountId = accountFor()
   if (!accountId) return
-  const html = patch.html && template ? bodyHtml(patch.html, mine(accountId).signature) : ''
-  show(blank(accountId, { ...patch, ...(html ? { html } : {}) }), null, template)
+  // In the inbox of another address you also write from there, if it can send.
+  const me = mine(accountId)
+  const from = me.aliases.find((one) => one.address === get().only && one.by !== 'nobody')
+  const html = patch.html && template ? bodyHtml(patch.html, signatureOf(me, from?.address)) : ''
+  show(
+    blank(accountId, {
+      ...(from ? { from: { name: from.name, address: from.address } } : {}),
+      ...patch,
+      ...(html ? { html } : {}),
+    }),
+    null,
+    template,
+  )
 }
 
 async function carry(message: Message) {
@@ -71,10 +89,8 @@ export async function replyWith(thread: Thread, text: string, all = true) {
   const message = thread.messages.at(-1)
   if (!message) return
   const me = mine(thread.accountId)
-  show({
-    ...replyDraft(me, thread, message, all, await carry(message)),
-    html: bodyHtml(textToHtml(text), me.signature),
-  })
+  const draft = replyDraft(me, thread, message, all, await carry(message))
+  show({ ...draft, html: bodyHtml(textToHtml(text), signatureOf(me, draft.from?.address)) })
 }
 
 export const remind = (thread: Thread) => replyWith(thread, thread.nudge)
@@ -173,7 +189,7 @@ const dense = (text: string | null) => (text ?? '').replace(/\s+/g, '')
 function written(draft: Draft) {
   const lines = draft.html.replace(/<(br|\/div|\/p|\/li)\b/gi, '\n$&')
   const { body } = new DOMParser().parseFromString(lines, 'text/html')
-  const own = dense(mine(draft.accountId).signature)
+  const own = dense(signatureOf(mine(draft.accountId), draft.from?.address))
   for (const one of body.querySelectorAll(`.${SIGNATURE}`))
     if (dense(one.textContent) === own) one.remove()
   return body
@@ -193,7 +209,8 @@ export async function send(draft: Draft, at = 0) {
   try {
     await engine.saveDraft(draft)
     await engine.send(draft.id, at || Date.now() + seconds * 1000)
-    closeCompose()
+    const { route } = get()
+    if (route.name === 'compose' && route.draft.id === draft.id) closeCompose()
     nothingToUndo()
     if (!at && !seconds) toast('Sending')
     else

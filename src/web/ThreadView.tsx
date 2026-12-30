@@ -36,6 +36,7 @@ import { preview, saveFile } from './Preview.tsx'
 import { printMail, unveiled } from './print.ts'
 import {
   act,
+  around,
   copy,
   erase,
   fail,
@@ -47,7 +48,6 @@ import {
   openLabel,
   openMove,
   openOwn,
-  openSearch,
   openThread,
   snooze,
   step,
@@ -60,6 +60,10 @@ import { IconButton, Menu, WhenMenu, type MenuItem } from './ui.tsx'
 
 const LINK =
   /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'’])|((?<![\w.+-])[\w.+-]{1,64}@[\w-]+\.[\w.-]*\w)/g
+
+/** Menus open somewhere else on the page, but their clicks come through here too. */
+const within = (event: { currentTarget: Element; target: EventTarget }) =>
+  event.currentTarget.contains(event.target as Node)
 
 function Linked({ text }: { text: string }) {
   const out: ReactNode[] = []
@@ -273,10 +277,7 @@ function Related({ thread }: { thread: Thread }) {
         <button
           type="button"
           className="text-button"
-          onClick={() => {
-            openSearch()
-            goView({ kind: 'search', query: `from:${address}` })
-          }}
+          onClick={() => goView({ kind: 'search', query: `from:${address}` })}
         >
           See all
         </button>
@@ -456,12 +457,12 @@ const Card = memo(function Card({
     <article
       className={message.mine ? 'message mine' : 'message'}
       onContextMenu={(event) => {
-        if (!getSelection()?.toString()) onMenu(event, message)
+        if (within(event) && !getSelection()?.toString()) onMenu(event, message)
       }}
     >
       <header
-        onClick={() => {
-          if (!last) toggle()
+        onClick={(event) => {
+          if (!last && within(event)) toggle()
         }}
       >
         {!wary && <Avatar site={message.logo} size={32} />}
@@ -525,11 +526,15 @@ export function ThreadView() {
   const thread = useApp((s) => s.thread)
   const rows = useApp((s) => s.page.rows)
   const total = useApp((s) => s.page.total)
+  const before = useApp((s) => around(s).before)
+  const after = useApp((s) => around(s).after)
   const suggesting = useApp((s) => !!s.suggesting)
-  const ready = useReady()
+  const ready = useReady(thread?.accountId)
   const [opened, setOpened] = useState<Record<number, boolean>>({})
   const [snoozing, setSnoozing] = useState(false)
   const [docked, setDocked] = useState(false)
+  const moving = useApp((s) => !!s.moving)
+  const labeling = useApp((s) => !!s.labeling)
   const [menu, setMenu] = useState<{
     at: HTMLElement | { x: number; y: number }
     message: Message
@@ -544,7 +549,6 @@ export function ThreadView() {
   useShift(heading, `${thread?.label} ${thread?.folder}`, id)
   const messages = useMemo(() => thread?.messages ?? [], [thread])
   const start = useRef<{ id: string; open: Set<number> }>({ id: '', open: new Set() })
-  const place = useRef({ id: '', index: 0, up: false })
 
   if (id && start.current.id !== id) {
     const open = new Set(messages.filter((one) => one.unread).map((one) => one.id))
@@ -565,12 +569,6 @@ export function ThreadView() {
 
   if (!thread) return null
   const index = rows.findIndex((row) => row.id === thread.id)
-  if (place.current.id !== thread.id)
-    place.current = {
-      id: thread.id,
-      index,
-      up: !!place.current.id && index >= 0 && index < place.current.index,
-    }
   const last = messages.at(-1)
   const news = messages.findLast((one) => one.unsubscribe)
   const note = replyNote(messages.findLast((one) => !one.mine) === last ? last : undefined)
@@ -664,13 +662,13 @@ export function ThreadView() {
             <IconButton
               icon="arrow-up"
               label="Previous  K"
-              disabled={index <= 0}
+              disabled={before < 0}
               onClick={() => step(-1)}
             />
             <IconButton
               icon="arrow-down"
               label="Next  J"
-              disabled={index < 0 || index >= rows.length - 1}
+              disabled={after >= rows.length}
               onClick={() => step(1)}
             />
             {index >= 0 && (
@@ -708,13 +706,15 @@ export function ThreadView() {
               icon="folder"
               label="Move to a folder  V"
               data-move
-              onClick={(event) => openMove(event.currentTarget, [thread.id], 'end')}
+              aria-expanded={moving}
+              onClick={(event) => openMove(event.currentTarget, [thread.id])}
             />
             <IconButton
               icon="tag"
               label="Label  L"
               data-label
-              onClick={(event) => openLabel(event.currentTarget, [thread.id], 'end')}
+              aria-expanded={labeling}
+              onClick={(event) => openLabel(event.currentTarget, [thread.id])}
             />
             <span ref={clock}>
               <IconButton
@@ -743,7 +743,6 @@ export function ThreadView() {
         <WhenMenu
           title="Snooze until"
           anchor={clock.current}
-          align="end"
           onClose={() => setSnoozing(false)}
           onPick={(at) => void snooze(at, [thread.id])}
           {...(thread.snoozed
@@ -752,93 +751,89 @@ export function ThreadView() {
         />
       )}
       <div className="page" ref={scroller} tabIndex={-1}>
-        <div key={thread.id} className="column thread" data-up={place.current.up || undefined}>
-          <h1 ref={heading}>
-            {thread.subject}
-            {thread.label > 0 && <LabelTag id={thread.label} link />}
-            {thread.muted && (
-              <button
-                type="button"
-                className="folder-tag label-tag"
-                data-tip="New answers skip the inbox. Click to stop that"
-                onClick={() => void mute([thread.id])}
-              >
-                <span>Muted</span>
+        <div key={thread.id} className="leaf">
+          <div className="column thread">
+            <h1 ref={heading}>
+              {thread.subject}
+              {thread.label > 0 && <LabelTag id={thread.label} link />}
+              {thread.muted && (
+                <button
+                  type="button"
+                  className="folder-tag label-tag"
+                  data-tip="New answers skip the inbox. Click to stop that"
+                  onClick={() => void mute([thread.id])}
+                >
+                  <span>Muted</span>
+                </button>
+              )}
+              {thread.folder > 0 && !gone && <FolderTag id={thread.folder} open />}
+            </h1>
+            {messages.map((message, order) => (
+              <Card
+                key={message.id}
+                message={message}
+                thread={thread}
+                original={original.has(message.id)}
+                list={message === news && !gone}
+                last={message === last}
+                order={Math.min(order, 6)}
+                open={opened[message.id] ?? start.current.open.has(message.id)}
+                onToggle={(one) =>
+                  setOpened((old) => ({
+                    ...old,
+                    [one]: !(old[one] ?? start.current.open.has(one)),
+                  }))
+                }
+                onMenu={(event, one) => {
+                  event.preventDefault()
+                  const at =
+                    event.type === 'click'
+                      ? (event.currentTarget as HTMLElement)
+                      : { x: event.clientX, y: event.clientY }
+                  setMenu({ at, message: one })
+                }}
+              />
+            ))}
+            <FollowCard thread={thread} />
+            <footer
+              className="replies"
+              data-mine={last?.mine || undefined}
+              style={{ '--n': Math.min(messages.length - 1, 6) } as CSSProperties}
+            >
+              <button type="button" onClick={() => reply(thread, false)}>
+                Reply <kbd>R</kbd>
               </button>
-            )}
-            {thread.folder > 0 && !gone && <FolderTag id={thread.folder} open />}
-          </h1>
-          {messages.map((message, order) => (
-            <Card
-              key={message.id}
-              message={message}
-              thread={thread}
-              original={original.has(message.id)}
-              list={message === news && !gone}
-              last={message === last}
-              order={Math.min(order, 6)}
-              open={opened[message.id] ?? start.current.open.has(message.id)}
-              onToggle={(one) =>
-                setOpened((old) => ({
-                  ...old,
-                  [one]: !(old[one] ?? start.current.open.has(one)),
-                }))
-              }
-              onMenu={(event, one) => {
-                event.preventDefault()
-                const at =
-                  event.type === 'click'
-                    ? (event.currentTarget as HTMLElement)
-                    : { x: event.clientX, y: event.clientY }
-                setMenu({ at, message: one })
-              }}
-            />
-          ))}
-          <FollowCard thread={thread} />
-          <footer
-            className="replies"
-            data-mine={last?.mine || undefined}
-            style={{ '--n': Math.min(messages.length - 1, 6) } as CSSProperties}
-          >
-            <button type="button" onClick={() => reply(thread, false)}>
-              Reply <kbd>R</kbd>
-            </button>
-            <button type="button" onClick={() => reply(thread, true)}>
-              Reply all <kbd>A</kbd>
-            </button>
-            <button type="button" onClick={() => void forward(thread)}>
-              Forward <kbd>F</kbd>
-            </button>
-            <Unfold side open={ready && !last?.mine && !note}>
-              <button
-                type="button"
-                data-busy={suggesting || undefined}
-                disabled={suggesting}
-                onClick={() => void suggest(thread)}
-              >
-                {suggesting ? 'Writing' : 'Suggest a reply'} <kbd>I</kbd>
+              <button type="button" onClick={() => reply(thread, true)}>
+                Reply all <kbd>A</kbd>
               </button>
-            </Unfold>
-            {note && <span className="replies-note">Replies aren’t read</span>}
-            {last?.mine && !gone && thread.task?.kind !== 'follow' && <Waiting thread={thread} />}
-          </footer>
-          <Related key={thread.id} thread={thread} />
+              <button type="button" onClick={() => void forward(thread)}>
+                Forward <kbd>F</kbd>
+              </button>
+              <Unfold side open={ready && !last?.mine && !note}>
+                <button
+                  type="button"
+                  data-busy={suggesting || undefined}
+                  disabled={suggesting}
+                  onClick={() => void suggest(thread)}
+                >
+                  {suggesting ? 'Writing' : 'Suggest a reply'} <kbd>I</kbd>
+                </button>
+              </Unfold>
+              {note && <span className="replies-note">Replies aren’t read</span>}
+              {last?.mine && !gone && thread.task?.kind !== 'follow' && <Waiting thread={thread} />}
+            </footer>
+            <Related key={thread.id} thread={thread} />
+          </div>
         </div>
       </div>
       {menu && (
-        <Menu
-          anchor={menu.at}
-          {...(menu.at instanceof HTMLElement ? { align: 'end' as const } : {})}
-          onClose={() => setMenu(null)}
-          items={menuFor(menu.message)}
-        />
+        <Menu anchor={menu.at} onClose={() => setMenu(null)} items={menuFor(menu.message)} />
       )}
       {sender && (
         <WhoMenu
           who={sender.message.from}
           site={sender.message.logo}
           anchor={sender.at}
-          {...(sender.at instanceof HTMLElement ? { align: 'end' as const } : {})}
           accountId={thread.accountId}
           category={thread.category}
           onClose={() => setSender(null)}

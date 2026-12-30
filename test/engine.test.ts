@@ -585,21 +585,27 @@ test('checks stored by an older version are read again', async () => {
     const mail = one.api.thread(account, row.id)!.messages[0]!.id
     const real = engine.store.evidence(mail)!.head!
     assert.notEqual(real.dmarc, 'pass')
-    engine.store.setHead(mail, { ...real, dmarc: 'pass' })
-    engine.store.version(1)
-    await engine.close()
+    for (const [version, dmarc] of [
+      [1, 'pass'],
+      [4, 'fail'],
+    ] as const) {
+      engine.store.setHead(mail, { ...real, dmarc })
+      engine.store.version(version)
+      await engine.close()
 
-    engine = await createEngine({
-      dir: one.dir,
-      encrypt: async (text) => Buffer.from(text).toString('base64'),
-      decrypt: async (text) => Buffer.from(text, 'base64').toString(),
-      openExternal: () => {},
-      openPath: async () => {},
-      emit: () => {},
-    })
-    await until(() => engine.store.evidence(mail)?.head, 'read again')
-    assert.deepEqual(engine.store.evidence(mail)!.head, real)
-    await until(() => engine.store.version() === 4, 'the last step')
+      engine = await createEngine({
+        dir: one.dir,
+        encrypt: async (text) => Buffer.from(text).toString('base64'),
+        decrypt: async (text) => Buffer.from(text, 'base64').toString(),
+        openExternal: () => {},
+        openPath: async () => {},
+        emit: () => {},
+      })
+      const head = () => engine.store.evidence(mail)?.head
+      await until(() => head() && head()?.dmarc !== dmarc, 'read again')
+      assert.deepEqual(head(), real)
+      await until(() => engine.store.version() === 5, 'the last step')
+    }
   } finally {
     await engine.close().catch(() => {})
     await Promise.all([one.imap.stop(), one.smtp.stop()])

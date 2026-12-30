@@ -63,7 +63,7 @@ export function RulesPane() {
   const keys = [...rules.map((one) => one.id), ...blocked.map((one) => one.address)].join()
   return (
     <>
-      <Head title="Rules and blocked" back="main">
+      <Head title="Rules and blocked senders" back="mail">
         <button
           type="button"
           className="text-button end"
@@ -211,7 +211,7 @@ export function RulePane({ rule: kept }: { rule: Rule | undefined }) {
     if (!ready || busy) return
     setBusy(true)
     try {
-      const id = await engine.saveRule({ ...rule, on: true })
+      const id = await engine.saveRule(rule)
       const did = now ? await engine.runRule(id) : 0
       if (!did) toast('Saved', undefined, 2500)
       done('rules')

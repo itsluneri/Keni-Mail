@@ -127,12 +127,13 @@ export function createClaude(apiKey: string, baseURL = BASE): Mind {
       try {
         const it = await once(ask)
         if (it.stop_reason !== 'schema_enforcement_failed') return it
-        if (again) throw new Error('Claude’s answer made no sense. Try again.')
       } catch (error) {
         if (ask.signal?.aborted) throw error
         const broken = !(error instanceof Anthropic.APIError)
         if (again || !broken) throw plain(error)
+        continue
       }
+      if (again) throw new Error('Claude’s answer made no sense. Try again.')
     }
   }
 

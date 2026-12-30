@@ -6,6 +6,7 @@ import type {
   Request,
   Response,
 } from '../shared/types.ts'
+import type { CloudPlace } from './addresses.ts'
 import { createEngine } from './engine.ts'
 
 type Port = {
@@ -57,6 +58,9 @@ const ready = createEngine({
   ...(process.env.KENI_DEMO && process.env.KENI_CLOUDS
     ? { clouds: JSON.parse(process.env.KENI_CLOUDS) as Record<Cloud, string> }
     : {}),
+  ...(process.env.KENI_DEMO && process.env.KENI_CLOUDFLARE
+    ? { cloudflare: JSON.parse(process.env.KENI_CLOUDFLARE) as CloudPlace }
+    : {}),
   ...(process.env.KENI_LOGOS ? { findLogo: demoLogo, leave: async () => true } : {}),
 })
 
@@ -103,11 +107,13 @@ parent.on('message', ({ data, ports }) => {
     })
     port.start?.()
   } else if (message.sync) {
-    void ready.then(({ api }) => {
-      // After sleep the old connections are dead, even if they don’t know it yet.
-      if (message.sync === 'again') for (const { id } of api.accounts()) void api.reconnect(id)
-      else void api.sync(0)
-    })
+    void ready
+      .then(({ api }) => {
+        // After sleep the old connections are dead, even if they don’t know it yet.
+        if (message.sync === 'again') for (const { id } of api.accounts()) void api.reconnect(id)
+        else void api.sync(0)
+      })
+      .catch(() => {})
   } else if (message.close) {
     void ready
       .then((engine) => engine.close())

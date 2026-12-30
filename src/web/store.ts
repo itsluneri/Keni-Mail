@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type {
   Chat,
   LocalInfo,
+  Message,
   Account,
   Action,
   Ask,
@@ -20,6 +21,7 @@ import type {
   Template,
   Thread,
   ThreadPage,
+  ThreadRow,
   Undo,
   View,
 } from '../shared/types.ts'
@@ -31,6 +33,7 @@ import { openDraft, openServerDraft } from './compose.ts'
 import { boxViews, home } from './boxes.ts'
 import { alone, bridge, engine, onEngine } from './engine.ts'
 import { when } from './format.ts'
+import { move, type Way } from './move.ts'
 
 export type Route =
   | { name: 'list' }
@@ -52,7 +55,6 @@ export type Panel =
   | 'accounts'
   | 'ids'
   | 'license'
-  | 'list'
   | 'news'
   | 'mail'
   | 'about'
@@ -71,6 +73,7 @@ export type Panel =
   | 'templates'
   | `template:${number}`
   | `aliases:${number}`
+  | `address:${string}`
   | `away:${number}`
   | 'ai'
   | 'ai-apps'
@@ -97,7 +100,6 @@ export type Spot = HTMLElement | { x: number; y: number }
 export type Moving = {
   ids: string[]
   anchor: HTMLElement | { x: number; y: number }
-  align?: 'start' | 'end'
 }
 
 export type State = {
@@ -107,6 +109,8 @@ export type State = {
   update: Update
   accounts: Account[]
   accountId: number
+  /** One address of the account that is shown like an account of its own. */
+  only: string
   view: View
   counts: Counts
   shelves: Shelves | null
@@ -166,6 +170,7 @@ let state: State = {
   update: NO_UPDATE,
   accounts: [],
   accountId: 0,
+  only: '',
   view: HOME,
   counts: NO_COUNTS,
   shelves: null,
@@ -208,13 +213,30 @@ const listeners = new Set<() => void>()
 
 export const get = () => state
 
+/** How to get from one page to the other, or nothing if it stays the same page. */
+function wayTo(was: State, now: State): Way {
+  if (!was.ready || was.welcome || now.welcome || !was.settings || !now.settings) return ''
+  const [from, to] = [was.route, now.route]
+  if (to.name === 'compose' || to.name === 'add') return from.name === to.name ? '' : 'write'
+  if (from.name === 'list' && to.name === 'thread') return 'open'
+  if (from.name === 'compose' && to.name === 'thread') return 'before'
+  if (to.name === 'list' && from.name !== 'list') return 'close'
+  if (from.name === 'thread' && to.name === 'thread' && from.id !== to.id)
+    return was.page.rows.findIndex((row) => row.id === from.id) > now.cursor ? 'before' : 'next'
+  return to.name === 'list' && was.shown && was.shown !== now.shown ? 'box' : ''
+}
+
 export function set(patch: Partial<State>) {
   if (patch.route && going) {
     const { route: _, ...rest } = going
     going = rest
   }
+  const was = state
   state = { ...state, ...patch }
-  listeners.forEach((run) => run())
+  const draw = () => listeners.forEach((run) => run())
+  const way = wayTo(was, state)
+  if (way) move(way, draw)
+  else draw()
 }
 
 export const subscribe = (run: () => void) => {
@@ -232,8 +254,11 @@ export const useAccount = () => useApp((s) => s.accounts.find((one) => one.id ==
 
 export const sameView = (a: View, b: View) => JSON.stringify(a) === JSON.stringify(b)
 
-export const shownFor = (accountId: number, view: View) =>
-  `${accountId} ${view.kind === 'search' ? 'search' : JSON.stringify(view)}`
+export const shownFor = (accountId: number, view: View, only = '') =>
+  `${accountId} ${only}${view.kind === 'search' ? 'search' : JSON.stringify(view)}`
+
+/** Addresses that Keni Mail made at Cloudflare show up next to the accounts. */
+export const extras = (account: Account) => account.aliases.filter((one) => one.by)
 
 type Kept = { page: ThreadPage; counts: Counts; drafts: Draft[] }
 
@@ -264,13 +289,18 @@ function forget(accountId = 0) {
 }
 
 function viewsAhead() {
-  const { accounts, accountId } = state
+  const { accounts, accountId, only: now } = state
   return [
-    ...boxViews().map((view) => ({ id: accountId, view })),
+    ...boxViews().map((view) => ({ id: accountId, only: now, view })),
     ...[...(accounts.length > 1 ? [0] : []), ...accounts.map((one) => one.id)]
-      .filter((id) => id !== accountId)
-      .map((id) => ({ id, view: home(id) })),
-  ].filter(({ id, view }) => !kept.has(shownFor(id, view)))
+      .filter((id) => id !== accountId || now)
+      .map((id) => ({ id, only: '', view: home(id) })),
+  ].filter(({ id, only, view }) => !kept.has(shownFor(id, view, only)))
+}
+
+async function draftsOf(accountId: number, only: string) {
+  const drafts = await engine.drafts(accountId)
+  return only ? drafts.filter((one) => one.from?.address === only) : drafts
 }
 
 function lookAhead() {
@@ -278,51 +308,79 @@ function lookAhead() {
   const mine = setTimeout(async () => {
     if (isLocked(state)) return
     // The numbers are the same for every mailbox of an account.
-    const same = new Map<number, Promise<[Counts, Draft[]]>>()
-    for (const { id, view } of viewsAhead()) {
-      const both = same.get(id) ?? Promise.all([engine.counts(id), engine.drafts(id)])
-      same.set(id, both)
+    const same = new Map<string, Promise<[Counts, Draft[]]>>()
+    for (const { id, only, view } of viewsAhead()) {
+      const who = `${id} ${only}`
+      const both = same.get(who) ?? Promise.all([engine.counts(id, only), draftsOf(id, only)])
+      same.set(who, both)
       const [page, [counts, drafts]] = await Promise.all([
-        engine.threads(id, view, PAGE, sorting()),
+        engine.threads(id, view, PAGE, sorting(), only),
         both,
       ])
       if (mine !== ahead) return
-      kept.set(shownFor(id, view), { page, counts, drafts })
+      kept.set(shownFor(id, view, only), { page, counts, drafts })
     }
   }, REST)
   ahead = mine
 }
 
+type Place = Pick<State, 'route' | 'page' | 'cursor'>
+
+/**
+ * The rows before and after the open mail. Reading a mail can take it out of its place, like in
+ * a search for unread ones. Then the cursor is on the mail that moved up.
+ */
+export function around({ route, page, cursor }: Place) {
+  const left = route.name === 'thread' && page.rows[cursor]?.id !== route.id
+  return { before: cursor - 1, after: Math.max(0, left ? cursor : cursor + 1) }
+}
+
+function cursorIn(rows: ThreadRow[], { route, cursor }: Place) {
+  const find = (id = '') => (id ? rows.findIndex((row) => row.id === id) : -1)
+  if (route.name !== 'thread') {
+    const at = find(state.page.rows[cursor]?.id)
+    return at >= 0 ? at : Math.min(cursor, rows.length - 1)
+  }
+  const at = find(route.id)
+  const next = find(state.page.rows[around(state).after]?.id)
+  const same = state.route.name === 'thread' && state.route.id === route.id
+  if (at >= 0 && (!same || next < 0 || at < next)) return at
+  return next >= 0 ? next : Math.min(cursor, rows.length)
+}
+
 export async function refresh() {
-  const { accountId, accounts, view, limit, route } = { ...state, ...going }
+  const { accountId, only, accounts, view, limit, route } = { ...state, ...going }
   if (!accounts.length || isLocked(state)) return
   const mine = ++round
   const sorted = sorting()
   const [counts, page, drafts, thread, shelves] = await Promise.all([
-    engine.counts(accountId),
-    engine.threads(accountId, view, limit, sorted),
-    engine.drafts(accountId),
+    engine.counts(accountId, only),
+    engine.threads(accountId, view, limit, sorted, only),
+    draftsOf(accountId, only),
     route.name === 'thread' ? engine.thread(accountId, route.id) : null,
-    state.settings?.needsSide && !alone ? engine.shelves(accountId) : null,
+    state.settings?.needsSide && !alone ? engine.shelves(accountId, only) : null,
   ])
   if (mine !== round) return
   const aim = { ...state, ...going }
-  if (aim.accountId !== accountId) return
+  if (aim.accountId !== accountId || aim.only !== only) return
   const patch = going
   going = null
-  if (view.kind !== 'search') kept.set(shownFor(accountId, view), { page, counts, drafts })
+  if (view.kind !== 'search') kept.set(shownFor(accountId, view, only), { page, counts, drafts })
   lookAhead()
-  const here = aim.route.name === 'thread' ? aim.route.id : state.page.rows[aim.cursor]?.id
-  const at = here ? page.rows.findIndex((row) => row.id === here) : -1
+  const { selected } = state
+  const there = new Set(page.rows.map((row) => row.id))
+  // What left the list can’t be chosen anymore, or the next action would hit it too.
+  const chosen = [...selected].filter((id) => there.has(id))
   set({
+    ...(view === state.view && chosen.length < selected.size ? { selected: new Set(chosen) } : {}),
     ...patch,
     counts: keep(state.counts, counts),
     shelves: keep(state.shelves, shelves),
     page: keepPage(state.page, page),
     sorted,
-    shown: shownFor(accountId, view),
+    shown: shownFor(accountId, view, only),
     drafts: keep(state.drafts, drafts),
-    cursor: at >= 0 ? at : Math.min(aim.cursor, page.rows.length - 1),
+    cursor: cursorIn(page.rows, aim),
     ...(route.name === 'thread' && aim.route === route && thread
       ? { thread: keep(state.thread, thread) }
       : {}),
@@ -332,8 +390,8 @@ export async function refresh() {
 function travel(patch: Partial<State>) {
   going = { ...going, ...patch }
   const mine = going
-  const { accountId, view } = { ...state, ...going }
-  const known = kept.get(shownFor(accountId, view))
+  const { accountId, only, view } = { ...state, ...going }
+  const known = kept.get(shownFor(accountId, view, only))
   if (known) {
     going = null
     const { page, counts, drafts } = known
@@ -344,7 +402,7 @@ function travel(patch: Partial<State>) {
       sorted: sorting(),
       counts,
       drafts,
-      shown: shownFor(accountId, view),
+      shown: shownFor(accountId, view, only),
     })
     return refresh()
   }
@@ -354,7 +412,8 @@ function travel(patch: Partial<State>) {
     going = null
     set({
       ...next,
-      ...(next.accountId !== undefined && next.accountId !== state.accountId
+      ...((next.accountId !== undefined && next.accountId !== state.accountId) ||
+      (next.only !== undefined && next.only !== state.only)
         ? { page: EMPTY, shown: '', drafts: [] }
         : {}),
     })
@@ -370,9 +429,12 @@ async function loadAccounts() {
   const still = known || (wanted === 0 && accounts.length > 1)
   const accountId = still ? wanted : (accounts[0]?.id ?? 0)
   const arrived = accounts.length > 0 && !state.accounts.length && state.route.name === 'add'
+  const now = accounts.find((one) => one.id === accountId)
+  const dropped = !!state.only && !(now && extras(now).some((one) => one.address === state.only))
   set({
     accounts: keep(state.accounts, accounts),
     accountId,
+    ...(dropped ? { only: '' } : {}),
     ready: true,
     ...(accounts.length
       ? {}
@@ -382,8 +444,11 @@ async function loadAccounts() {
   const { view } = state
   const gone =
     view.kind === 'folder' && !accounts.some((one) => one.folders.some((it) => it.id === view.id))
-  if (gone) goView(home(accountId))
-  else if (first || arrived || !still) void refresh()
+  const { route, thread } = state
+  // The mail of an account that was just removed must not stay on the screen.
+  const lost = route.name === 'thread' && !accounts.some((one) => one.id === thread?.accountId)
+  if (accounts.length && !alone && (gone || (lost && !first))) goView(home(accountId))
+  else if (first || arrived || !still || dropped) void refresh()
 }
 
 let toastTimer: ReturnType<typeof setTimeout>
@@ -421,16 +486,17 @@ export const keepPlace = (shown: string, top: number) => {
   if (shown) places.set(shown, top)
 }
 
-export function goAccount(accountId: number): Promise<void> | void {
+export function goAccount(accountId: number, only = ''): Promise<void> | void {
   if (alone) return
   const view = home(accountId)
-  const same = !going && state.accountId === accountId
+  const same = !going && state.accountId === accountId && state.only === only
   if (same && state.route.name === 'list' && !state.searching && sameView(state.view, view)) return
   set({ selected: new Set() })
   if (state.settings && state.settings.account !== accountId)
     void saveSettings({ account: accountId })
   return travel({
     accountId,
+    only,
     view,
     limit: PAGE,
     cursor: -1,
@@ -443,7 +509,8 @@ export function goView(view: View, searching = view.kind === 'search') {
   if (alone) return
   const changed = !sameView(view, state.view)
   if (view.kind === 'search' && state.view.kind !== 'search') set({ before: state.view })
-  if (state.route.name === 'list' || changed) places.delete(shownFor(state.accountId, view))
+  if (state.route.name === 'list' || changed)
+    places.delete(shownFor(state.accountId, view, state.only))
   if (state.selected.size) set({ selected: new Set() })
   void travel({
     view,
@@ -479,7 +546,14 @@ export function goList() {
 export async function openThread(id: string, accountId = state.accountId) {
   const thread = await engine.thread(accountId, id)
   if (!thread) return
-  if (state.accountId && thread.accountId !== state.accountId) await goAccount(thread.accountId)
+  const { only } = state
+  const about = (one: Message) =>
+    [one.from, ...one.to, ...one.cc].some((who) => who.address.toLowerCase() === only)
+  if (
+    (state.accountId && thread.accountId !== state.accountId) ||
+    (only && !thread.messages.some(about))
+  )
+    await goAccount(thread.accountId)
   const index = state.page.rows.findIndex((row) => row.id === id)
   set({
     route: { name: 'thread', id },
@@ -501,13 +575,15 @@ export function openRow(index: number) {
   void openThread(row.id)
 }
 
-export function step(by: number) {
+export function step(by: 1 | -1) {
   const { route, page, cursor } = state
-  const next = Math.max(0, Math.min(page.rows.length - 1, cursor + by))
   if (alone) return
   if (route.name === 'thread') {
-    if (next !== cursor) openRow(next)
-  } else set({ cursor: next, reveal: state.reveal + 1 })
+    const { before, after } = around(state)
+    return openRow(by > 0 ? after : before)
+  }
+  const next = Math.max(0, Math.min(page.rows.length - 1, cursor + by))
+  set({ cursor: next, reveal: state.reveal + 1 })
 }
 
 export function targets() {
@@ -527,17 +603,31 @@ const DONE: Partial<Record<Action, (n: number) => string>> = {
   delete: (n) => (n > 1 ? `${n} deleted` : 'Deleted'),
 }
 
-let lastUndo: (() => void) | null = null
+let lastUndo: { run(): void; id: number } | null = null
 export const canUndo = () => !!lastUndo || state.toast?.action?.label === 'Undo'
+/** Takes back whatever came last, with a toast or without one. */
 export function undoLast() {
-  const action = state.toast?.action
-  // The toast you see comes first, even when something older could be undone too.
-  if (action?.label === 'Undo' && action.run !== undoLast) return action.run()
+  const { toast: shown } = state
+  if (shown?.action?.label === 'Undo' && shown.id > (lastUndo?.id ?? 0)) return shown.action.run()
   const undo = lastUndo
   lastUndo = null
-  undo?.()
+  undo?.run()
 }
 export const nothingToUndo = () => (lastUndo = null)
+
+/** Remembers how to take something back. Returns the same for the button on its toast. */
+function undoWith(run: () => void) {
+  const mine = {
+    run() {
+      if (lastUndo === mine) lastUndo = null
+      hideToast()
+      run()
+    },
+    id: ++toastId,
+  }
+  lastUndo = mine
+  return { label: 'Undo', run: mine.run }
+}
 
 function leave(ids: string[]) {
   const { route, page, cursor } = state
@@ -553,7 +643,8 @@ function leave(ids: string[]) {
     })
     return
   }
-  const next = alone ? undefined : (page.rows[cursor + 1] ?? page.rows[cursor - 1])
+  const { before, after } = around(state)
+  const next = alone ? undefined : (page.rows[after] ?? page.rows[before])
   if (!next || !page.rows.some((row) => row.id === route.id)) return goList()
   void openThread(next.id)
 }
@@ -586,6 +677,8 @@ export function erase(ids = targets()) {
   )
 }
 
+const back = (undo: Undo) => () => void engine.undo(undo).then(refresh, fail)
+
 export async function act(action: Action, ids = targets(), said = DONE[action]) {
   if (!ids.length) return
   if (action === 'trash' && inTrash()) return erase(ids)
@@ -597,14 +690,11 @@ export async function act(action: Action, ids = targets(), said = DONE[action]) 
     } else if (said) {
       leave(ids)
       if (action === 'delete') toast(said(ids.length))
-      else {
-        lastUndo = () => {
-          hideToast()
-          void engine.undo(undo).then(refresh)
-        }
-        toast(said(ids.length), { label: 'Undo', run: undoLast })
-      }
-    } else if (state.selected.size) set({ selected: new Set() })
+      else toast(said(ids.length), undoWith(back(undo)))
+    } else {
+      if (undo.length) undoWith(back(undo))
+      if (state.selected.size) set({ selected: new Set() })
+    }
     await refresh()
   } catch (error) {
     fail(error)
@@ -635,39 +725,30 @@ export const moveTo = (ids: string[], folder: { id: number; name: string }) =>
   )
 
 /** Finds the button of an open mail, or the place under the chosen row. */
-function hang(selector: string, open: (at: Pick<Moving, 'anchor' | 'align'>) => void) {
+function hang(selector: string, open: (anchor: Moving['anchor']) => void) {
   const button = document.querySelector<HTMLElement>(selector)
-  if (button) return open({ anchor: button, align: 'end' })
+  if (button) return open(button)
   set({ reveal: state.reveal + 1 })
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       const line = document.querySelector('.row[data-current] .line')?.getBoundingClientRect()
-      const at = line ? { x: line.left, y: line.bottom + 2 } : { x: innerWidth / 2 - 130, y: 104 }
-      open({ anchor: at })
+      open(line ? { x: line.left, y: line.bottom + 2 } : { x: innerWidth / 2 - 130, y: 104 })
     }),
   )
 }
 
-export function openMove(
-  anchor?: Moving['anchor'],
-  ids = targets(),
-  align: Moving['align'] = 'start',
-) {
+export function openMove(anchor?: Moving['anchor'], ids = targets()) {
   if (!ids.length) return
   if (new Set(ids.map(accountFor)).size > 1)
     return toast('These mails are in different accounts. Pick some from one account.')
-  if (anchor) return set({ moving: { ids, anchor, align } })
-  hang('[data-move]', (at) => set({ moving: { ids, ...at } }))
+  if (anchor) return set({ moving: { ids, anchor } })
+  hang('[data-move]', (at) => set({ moving: { ids, anchor: at } }))
 }
 
-export function openLabel(
-  anchor?: Moving['anchor'],
-  ids = targets(),
-  align: Moving['align'] = 'start',
-) {
+export function openLabel(anchor?: Moving['anchor'], ids = targets()) {
   if (!ids.length) return
-  if (anchor) return set({ labeling: { ids, anchor, align } })
-  hang('[data-label]', (at) => set({ labeling: { ids, ...at } }))
+  if (anchor) return set({ labeling: { ids, anchor } })
+  hang('[data-label]', (at) => set({ labeling: { ids, anchor: at } }))
 }
 
 export async function setLabel(label: number, ids = targets()) {
@@ -688,13 +769,12 @@ async function putLabel(label: number, ids: string[]) {
   })
   await engine.setLabel(ids, label)
   if (state.selected.size) set({ selected: new Set() })
-  lastUndo = () => {
-    hideToast()
+  const undo = undoWith(() => {
     forget()
     void Promise.all(before.map(([id, old]) => engine.setLabel([id], old))).then(refresh)
-  }
+  })
   const name = labels.find((one) => one.id === label)?.name
-  toast(name ? `Labeled ${name}` : 'Label removed', { label: 'Undo', run: undoLast })
+  toast(name ? `Labeled ${name}` : 'Label removed', undo)
   await refresh()
 }
 
@@ -706,11 +786,7 @@ export async function finish(ids = targets()) {
   if (!undo.length) return toast('Nothing was open here', undefined, 2500)
   forget()
   if (state.view.kind === 'needs') leave(ids)
-  lastUndo = () => {
-    hideToast()
-    void engine.undo(undo).then(refresh)
-  }
-  toast(ids.length > 1 ? `${ids.length} done` : 'Done', { label: 'Undo', run: undoLast })
+  toast(ids.length > 1 ? `${ids.length} done` : 'Done', undoWith(back(undo)))
   await refresh()
 }
 
@@ -723,7 +799,10 @@ export async function reopen(ids: string[]) {
 }
 
 export async function toggleNeeds() {
-  await saveSettings({ needsSide: !state.settings?.needsSide })
+  const { accountId, only, settings } = state
+  // It comes with its mails, instead of standing there empty for a moment.
+  if (!settings?.needsSide) set({ shelves: await engine.shelves(accountId, only) })
+  await saveSettings({ needsSide: !settings?.needsSide })
   await refresh()
 }
 
@@ -741,9 +820,10 @@ export async function expect(threadId: string, until: number) {
 
 /** Marks everything in this mailbox as read. */
 export async function readAll() {
-  const { accountId, view } = state
+  const { accountId, view, only } = state
   try {
-    if (!(await engine.readAll(accountId, view))) toast('Nothing is unread here', undefined, 2500)
+    if (!(await engine.readAll(accountId, view, only)))
+      toast('Nothing is unread here', undefined, 2500)
     await refresh()
   } catch (error) {
     fail(error)
@@ -787,18 +867,19 @@ export const toggleRead = (ids = targets()) =>
 export async function snooze(until: number, ids = targets()) {
   if (!ids.length) return
   forget()
+  const { thread, page } = state
+  const old = ids.map(
+    (id) => (thread?.id === id ? thread : page.rows.find((one) => one.id === id))?.snoozed ?? 0,
+  )
   const undo = await engine.snooze(ids, until).catch(fail)
   if (!undo) return
   leave(ids)
   if (until > 0) {
-    lastUndo = () => {
-      hideToast()
-      void engine
-        .snooze(ids, 0)
+    const take = () =>
+      void Promise.all(ids.map((id, at) => engine.snooze([id], old[at] ?? 0)))
         .then(() => engine.undo(undo))
-        .then(refresh)
-    }
-    toast(`Back ${when(until)}`, { label: 'Undo', run: undoLast })
+        .then(refresh, fail)
+    toast(`Back ${when(until)}`, undoWith(take))
   } else toast('Back in the inbox')
   await refresh()
 }
@@ -865,11 +946,10 @@ function did({ text, undo, draftId, wait }: Extract<EngineEvent, { type: 'did' }
   if (wait) return toast(text, { label: 'Undo', run: open }, wait, wait)
   if (draftId) return toast(text, { label: 'Open', run: open })
   if (!undo) return toast(text)
-  lastUndo = () => {
-    hideToast()
-    void engine.undoAi(undo).then(refresh)
-  }
-  toast(text, { label: 'Undo', run: undoLast })
+  toast(
+    text,
+    undoWith(() => void engine.undoAi(undo).then(refresh, fail)),
+  )
 }
 
 const loadLabels = async () => set({ labels: keep(state.labels, await engine.labels()) })

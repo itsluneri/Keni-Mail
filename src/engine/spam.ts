@@ -13,10 +13,14 @@ export type Head = {
   auto: boolean
   relayed?: boolean
   sensitive: string
+  /** The site itself says that mail isn’t fake just because the check failed. */
+  lax?: boolean
 }
 
-function plain(line: string) {
-  let out = ''
+/** What stands between the semicolons, with the notes in brackets kept apart. */
+function pieces(line: string) {
+  let last = { text: '', note: '' }
+  const out = [last]
   let depth = 0
   let quoted = false
   for (let at = 0; at < line.length; at++) {
@@ -26,12 +30,20 @@ function plain(line: string) {
     else if (quoted) continue
     else if (one === '(') depth++
     else if (one === ')') depth = Math.max(0, depth - 1)
-    else if (!depth) out += one
+    else if (depth) last.note += one
+    else if (one === ';') out.push((last = { text: '', note: '' }))
+    else last.text += one
   }
   return out
 }
 
-type Results = { server: string; found: { method: string; result: string; site: string }[] }
+type Result = { method: string; result: string; site: string; lax: boolean }
+type Results = { server: string; found: Result[] }
+
+/** Gmail and most others write "(p=NONE sp=NONE)" behind it, Outlook writes "action=none". */
+const isLax = ({ text, note }: { text: string; note: string }) =>
+  /\baction\s*=\s*none\b/i.test(text) ||
+  (/\bp\s*=\s*none\b/i.test(note) && !/\b(sp|dis)\s*=\s*(quarantine|reject)\b/i.test(note))
 
 function readResults(headers: Record<string, string>): Results[] {
   return (headers['authentication-results'] ?? '')
@@ -39,16 +51,17 @@ function readResults(headers: Record<string, string>): Results[] {
     .filter(Boolean)
     .slice(0, 12)
     .map((line) => {
-      const parts = plain(line.slice(0, 8000)).split(';')
-      const first = parts[0]?.trim().split(/\s/)[0]?.toLowerCase() ?? ''
+      const parts = pieces(line.slice(0, 8000))
+      const first = parts[0]?.text.trim().split(/\s/)[0]?.toLowerCase() ?? ''
       const found = parts.flatMap((part) => {
-        const hit = /^\s*(spf|dkim|dmarc)\s*=\s*([a-z]+)/i.exec(part)
+        const hit = /^\s*(spf|dkim|dmarc)\s*=\s*([a-z]+)/i.exec(part.text)
         if (!hit) return []
-        const by = /\bheader\.(?:i|d)\s*=\s*@?([\w.-]+)/i.exec(part)?.[1] ?? ''
+        const by = /\bheader\.(?:i|d)\s*=\s*@?([\w.-]+)/i.exec(part.text)?.[1] ?? ''
         return {
           method: (hit[1] ?? '').toLowerCase(),
           result: (hit[2] ?? '').toLowerCase(),
           site: by ? siteOf(by) : '',
+          lax: isLax(part),
         }
       })
       return { server: first.includes('=') ? '' : siteOf(first), found }
@@ -87,6 +100,7 @@ export function readHead(headers: Record<string, string>, gate: string | null): 
         .filter((one) => one.method === 'dkim' && one.result === 'pass' && one.site)
         .map((one) => one.site)
     : []
+  const refused = found.filter((one) => one.method === 'dmarc' && one.result !== 'pass')
   const received = /^\s*(pass|fail|softfail|neutral|none)/i.exec(headers['received-spf'] ?? '')
   const level = Number(headers['x-ms-exchange-organization-scl'] ?? NaN)
   const status = headers['x-spam-status'] ?? ''
@@ -106,6 +120,7 @@ export function readHead(headers: Record<string, string>, gate: string | null): 
     auto: /^auto-/i.test(headers['auto-submitted'] ?? ''),
     relayed: !!headers['feedback-id'],
     sensitive: mood === 'personal' ? 'personal' : /private|confidential/.test(mood) ? mood : '',
+    lax: sure && refused.length > 0 && refused.every((one) => one.lax),
   }
 }
 
@@ -335,6 +350,9 @@ export function judge(it: Case): Judgement {
     (!!it.head && !it.head.dmarc && it.head.spf === 'fail' && it.head.dkim !== 'pass')
   const list = !!it.head?.bulk
   const name = it.from.name.trim()
+  // Some sites sign part of their mail badly and say so. A famous name or somebody you know still
+  // gets the full warning, and so does everything that looks wrong in another way too.
+  const careless = !!it.head?.lax && it.head.spf === 'pass' && !it.known && !isBrand(site)
 
   if (it.trust > 0 && !failed) return { verdict: 'ok', score: 0, why: [] }
   if (it.trust < 0) return { verdict: 'spam', score: 10, why: ['You marked this sender as spam.'] }
@@ -344,7 +362,7 @@ export function judge(it: Case): Judgement {
     add(5, 'It uses your own address, but it didn’t come from you.')
   } else if (failed && !list) {
     danger = true
-    add(3.2, `It says it’s from ${host}, but that couldn’t be confirmed.`)
+    add(careless ? 1.6 : 3.2, `It says it’s from ${host}, but that couldn’t be confirmed.`)
   } else if (sure) add(-1)
   else if (it.head?.dmarc === 'none' || it.head?.spf === 'softfail') add(0.4)
 

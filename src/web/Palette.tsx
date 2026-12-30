@@ -11,6 +11,7 @@ import {
   act,
   finish,
   get,
+  extras,
   goAccount,
   goView,
   mute,
@@ -36,10 +37,9 @@ const WIDTH = 480
 const PAGES: [Panel, string, IconName][] = [
   ['main', 'Settings', 'settings'],
   ['accounts', 'Account settings', 'at-sign'],
-  ['list', 'Mail list settings', 'list'],
-  ['mail', 'Reading and sending settings', 'send'],
+  ['mail', 'Mail settings', 'mail'],
   ['news', 'Notification settings', 'bell'],
-  ['boxes', 'Mailboxes and categories', 'sort'],
+  ['boxes', 'Mailboxes and folders', 'sort'],
   ['labels', 'Edit labels', 'tag'],
   ['rules', 'Rules and blocked senders', 'filter'],
   ['templates', 'Templates', 'clipboard'],
@@ -90,7 +90,7 @@ function commands(): Find[] {
                 hint: 'A',
                 run: answer((it) => reply(it, true)),
               },
-              ...(isReady()
+              ...(isReady(accountFor(ids[0]))
                 ? [
                     {
                       key: 'suggest',
@@ -218,6 +218,14 @@ function commands(): Find[] {
           })),
         ]
       : []),
+    ...accounts.flatMap((one) =>
+      extras(one).map(({ address }) => ({
+        key: `account ${address}`,
+        label: `Switch to ${address}`,
+        icon: 'at-sign' as const,
+        run: () => void goAccount(one.id, address),
+      })),
+    ),
     {
       key: 'theme',
       label: settings?.theme === 'dark' ? 'Light mode' : 'Dark mode',

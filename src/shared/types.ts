@@ -1,4 +1,5 @@
 import type { Away } from './away.ts'
+import type { Facts, Warning } from './health.ts'
 import type { Answer, Invite } from './invite.ts'
 import type { Rule } from './rules.ts'
 
@@ -62,6 +63,24 @@ export type Folder = {
   icon: string
 }
 
+/** Another address of an account. Some come from Cloudflare, which may only receive for them. */
+export type Alias = Address & {
+  by?: 'cloudflare' | 'nobody'
+  /** Its own signature. Without one it has the one of the account. */
+  signature?: string
+  /** It gets no mail right now, because the user turned that off. */
+  off?: boolean
+  /** It also gets the mail to every other name at its domain. */
+  all?: boolean
+  /** Where its mail lands soon, once the user has said yes in a mail from Cloudflare. */
+  moving?: string
+  health?: Facts & { warnings: Warning[]; asks: boolean }
+  /** Only filled in for the ones from Cloudflare, because they show up like an account. */
+  unread?: number
+}
+
+export type AddressPatch = Partial<Pick<Alias, 'name' | 'signature' | 'off' | 'all'>>
+
 export type Account = {
   id: number
   email: string
@@ -79,7 +98,9 @@ export type Account = {
   groups: Group[]
   blocked: Address[]
   /** Other addresses this account may send from. */
-  aliases: Address[]
+  aliases: Alias[]
+  /** Addresses that start once the user has said yes in a mail from Cloudflare. */
+  waiting: string[]
   away: Away
   fresh: boolean
 }
@@ -397,6 +418,8 @@ export type Discovery = {
   smtp: Server
   username: string
   source: 'known' | 'mx' | 'autoconfig' | 'guess' | 'none'
+  /** The domain is at Cloudflare and no mailbox was found, so Keni Mail can make the address. */
+  cloud?: true
   help: string
   helpUrl: string
 }
@@ -457,10 +480,15 @@ export type License = {
   limit: number
 }
 
+/** An address at Cloudflare. Its mail goes to the account. */
+export type NewAddress = { address: string; name?: string; accountId: number; send: boolean }
+/** `note` says what didn’t work, although the address is there. */
+export type Made = { state: 'ready' | 'confirm'; note: string }
+
 export type AccountPatch = {
   name?: string
   signature?: string
-  aliases?: Address[]
+  aliases?: Alias[]
   away?: Away
 }
 
@@ -471,6 +499,23 @@ export type EngineApi = {
   accounts(): Account[]
   discover(email: string, as?: Preferred): Promise<Discovery>
   domain(name: string): Promise<DomainInfo>
+  /** Whether Keni Mail is in already for this domain, and whether it can sign in without a key. */
+  cloudflare(domain: string): Promise<{ known: boolean; connect: boolean }>
+  cloudflareKey(domain: string, key: string): Promise<void>
+  /** Signs in at Cloudflare in the browser. */
+  cloudflareConnect(domain: string): Promise<void>
+  makeAddress(input: NewAddress): Promise<Made>
+  /** Mail to it bounces from then on. */
+  dropAddress(accountId: number, address: string): Promise<void>
+  sendFrom(accountId: number, address: string, on: boolean): Promise<void>
+  tuneAddress(accountId: number, address: string, patch: AddressPatch): Promise<void>
+  /** Lets its mail land in another account. */
+  moveAddress(accountId: number, address: string, to: number): Promise<Made>
+  /** Sets it up at Cloudflare again, the way Keni Mail knows it. */
+  repairAddress(accountId: number, address: string): Promise<Made>
+  /** Asks Cloudflare and the domain’s registry how it is doing. */
+  checkAddress(address: string): Promise<void>
+  hushWarning(id: string): void
   addAccount(input: NewAccount): Promise<number>
   addOAuth(input: { email: string; name: string; provider: 'gmail' | 'outlook' }): Promise<number>
   updateAccount(id: number, patch: AccountPatch): void
@@ -478,8 +523,9 @@ export type EngineApi = {
   reconnect(id: number): void
   moveAccount(id: number, to: number): void
   removeAccount(id: number): Promise<void>
-  counts(accountId: number): Counts
-  threads(accountId: number, view: View, limit: number, sort?: Sort): ThreadPage
+  /** `only` is one other address of the account. Then it’s just the mail to and from there. */
+  counts(accountId: number, only?: string): Counts
+  threads(accountId: number, view: View, limit: number, sort?: Sort, only?: string): ThreadPage
   older(accountId: number, view: View): Promise<boolean>
   searchServer(accountId: number, query: string): Promise<number>
   thread(accountId: number, threadId: string): Thread | null
@@ -509,7 +555,7 @@ export type EngineApi = {
   saveTemplate(template: Omit<Template, 'id'> & { id?: number }): number
   removeTemplate(id: number): void
   /** Marks everything in a mailbox as read, and says how many conversations that were. */
-  readAll(accountId: number, view: View): number
+  readAll(accountId: number, view: View, only?: string): number
   /** Deletes everything in Trash or Spam for good. */
   empty(accountId: number, role: 'trash' | 'junk'): Promise<number>
   expect(threadId: string, until: number): void
@@ -557,7 +603,7 @@ export type EngineApi = {
   signOut(app: string): void
   undoAi(key: number): void
   editing(draftId: string): void
-  shelves(accountId: number): Shelves
+  shelves(accountId: number, only?: string): Shelves
   reopen(threadIds: string[]): void
   local(): Promise<LocalInfo>
   pullModel(name: string): Promise<void>

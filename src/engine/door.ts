@@ -80,12 +80,13 @@ export function createDoor({
       if (settings().ai && guest.name !== unnamed && !known(guest.name) && !guest.later) ask(guest)
     },
     async enter(guest: Guest) {
-      const found = known(guest.name)
-      if (found?.ok || (guest.name === unnamed && guest.passed)) return
-      if (found) throw no(guest.name)
+      const { name } = guest
+      const found = known(name)
+      if (found?.ok || (name === unnamed && guest.passed)) return
+      if (found) throw no(name)
       if (guest.later)
         throw new Refused(
-          `The user closed the sign-in page for ${guest.name}. Tell them. They can sign it in in Keni Mail under ${WHERE}.`,
+          `The user closed the sign-in page for ${name}. Tell them. They can sign it in in Keni Mail under ${WHERE}.`,
         )
       let timer: NodeJS.Timeout | undefined
       const late = new Promise<typeof LATER>((done) => {
@@ -93,17 +94,21 @@ export function createDoor({
       })
       const yes = await Promise.race([ask(guest).said, late])
       clearTimeout(timer)
-      if (yes === true) return
-      if (yes !== LATER) throw no(guest.name)
+      if (yes === true && guest.name === name) return
+      if (yes !== LATER) throw no(name)
       throw new Refused(
-        `Not signed in yet, so nothing was read. Keni Mail is open on this computer and shows the user a sign-in page for ${guest.name}. Ask them to click Allow there, then call this again. It is not a website, so don’t open a browser and don’t click it for them.`,
+        `Not signed in yet, so nothing was read. Keni Mail is open on this computer and shows the user a sign-in page for ${name}. Ask them to click Allow there, then call this again. It is not a website, so don’t open a browser and don’t click it for them.`,
       )
     },
-    hidden(guest: Guest) {
-      return [
-        ...settings().aiHidden,
-        ...(known(guest.name)?.hidden ?? (guest.name === unnamed ? (guest.passed ?? []) : [])),
-      ]
+    /** Whoever isn’t signed in sees no account at all. */
+    sees(guest: Guest, accountId: number) {
+      const found = known(guest.name)
+      const never = found?.ok ? found.hidden : guest.name === unnamed ? guest.passed : undefined
+      return !!never && !never.includes(accountId) && !settings().aiHidden.includes(accountId)
+    },
+    /** An account that is added later was never on the sign-in page, so no app sees it by itself. */
+    joined(accountId: number, guests: Iterable<Guest>) {
+      for (const guest of guests) guest.passed?.push(accountId)
     },
     /** `yes` is null when the page was closed without an answer. */
     answer(id: number, yes: boolean | null, hidden: number[]) {

@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type CSSProperties,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -11,8 +12,8 @@ import {
 import { createPortal } from 'react-dom'
 import { day as dayName, choices, FIRST_DAY, when } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
-import { Glide, Slides, Trail, useLeave } from './motion.tsx'
-import { tip } from './Tip.tsx'
+import { Glide, Slides, useLeave } from './motion.tsx'
+import { keysOf, tip } from './Tip.tsx'
 
 export function IconButton({
   icon,
@@ -34,16 +35,26 @@ export function IconButton({
   )
 }
 
-const under = (anchor: Element) =>
-  Math.max(
-    anchor.getBoundingClientRect().bottom,
-    anchor.closest('.bar')?.getBoundingClientRect().bottom ?? 0,
-  )
+const open = new Map<string, number>()
+
+/** Notes on the page that something is open, for styles far away from it. Returns how to undo it. */
+function mark(what: 'popover' | 'suggest') {
+  const count = (by: number) => {
+    open.set(what, (open.get(what) ?? 0) + by)
+    document.documentElement.toggleAttribute(`data-${what}`, !!open.get(what))
+  }
+  count(1)
+  return () => count(-1)
+}
+
+const GAP = 8
+const between = (low: number, it: number, high: number) => Math.max(low, Math.min(it, high))
+
+type Point = { x: number; y: number }
 
 export function Popover({
   anchor,
   onClose,
-  align,
   tray,
   stay,
   keep,
@@ -53,7 +64,6 @@ export function Popover({
 }: {
   anchor: HTMLElement | { x: number; y: number }
   onClose(): void
-  align?: 'start' | 'end'
   over?: boolean | undefined
   tray?: ReactNode
   stay?: boolean
@@ -68,15 +78,18 @@ export function Popover({
     top: number | undefined
     bottom: number | undefined
     cap: number | undefined
+    /** Where the middle of its button is, seen from its left edge. It grows from there. */
+    from: number
+    again: boolean
   } | null>(null)
 
   useLayoutEffect(() => {
     const it = box.current
     if (!it) return
-    const at =
-      anchor instanceof HTMLElement
-        ? anchor.getBoundingClientRect()
-        : new DOMRect(anchor.x, anchor.y, 0, 0)
+    const button = anchor instanceof HTMLElement && (anchor.querySelector('button') ?? anchor)
+    const at = button
+      ? button.getBoundingClientRect()
+      : new DOMRect((anchor as Point).x, (anchor as Point).y, 0, 0)
     // A page that is still sliding in hasn't got its full height yet.
     const slides = it.querySelector<HTMLElement>('.slides')
     const slide = slides?.firstElementChild
@@ -86,22 +99,24 @@ export function Popover({
     const wider =
       slides && slide instanceof HTMLElement ? slide.offsetWidth - slides.offsetWidth : 0
     const width = it.offsetWidth + wider
-    const foot = anchor instanceof HTMLElement ? under(anchor) : at.bottom
-    const left = align === 'end' ? at.right - width + 6 : at.left - 6
-    const up = foot + 6 + height > innerHeight - 8 && at.top - 6 - height > 8
-    const below = innerHeight - foot - 14
-    const cap = up ? at.top - 14 : anchor instanceof HTMLElement && below > 260 ? below : undefined
-    setPlace({
-      left: Math.max(8, Math.min(left, innerWidth - width - 8)),
-      top: up
-        ? undefined
-        : cap
-          ? foot + 6
-          : Math.max(8, Math.min(foot + 6, innerHeight - height - 8)),
-      bottom: up ? innerHeight - at.top + 6 : undefined,
+    // Under a button it hangs in the middle. For a spot it starts where you clicked.
+    const middle = at.left + at.width / 2
+    const left = button ? middle - width / 2 : at.left - 6
+    const foot = at.bottom + (button ? GAP : 6)
+    const head = at.top - (button ? GAP : 6)
+    const up = foot + height > innerHeight - 8 && head - height > 8
+    const below = innerHeight - foot - 8
+    const cap = up ? head - 8 : button && below > 260 ? below : undefined
+    const x = Math.round(between(8, left, Math.max(8, innerWidth - width - 8)))
+    setPlace((old) => ({
+      left: x,
+      top: up ? undefined : cap ? foot : between(8, foot, Math.max(8, innerHeight - height - 8)),
+      bottom: up ? innerHeight - head : undefined,
       cap,
-    })
-  }, [anchor, align, fit])
+      from: middle - x,
+      again: !!old,
+    }))
+  }, [anchor, fit])
 
   useEffect(() => {
     const down = (event: PointerEvent) => {
@@ -169,6 +184,8 @@ export function Popover({
     }
   }, [anchor, onClose, stay, over])
 
+  useEffect(() => mark('popover'), [])
+
   // Goes back to where you were typing, unless something else took over.
   useEffect(() => {
     const before = document.activeElement
@@ -196,9 +213,16 @@ export function Popover({
       onMouseDown={keep ? (event) => event.preventDefault() : undefined}
       data-up={place?.bottom !== undefined || undefined}
       data-capped={place?.cap ? '' : undefined}
+      data-again={place?.again || undefined}
       style={
         place
-          ? { left: place.left, top: place.top, bottom: place.bottom, maxHeight: place.cap }
+          ? ({
+              left: place.left,
+              top: place.top,
+              bottom: place.bottom,
+              maxHeight: place.cap,
+              '--from': `${place.from}px`,
+            } as CSSProperties)
           : { left: 0, top: 0, opacity: 0 }
       }
     >
@@ -211,11 +235,9 @@ export function Popover({
 
 export function Suggest({
   anchor,
-  width,
   children,
 }: {
   anchor: RefObject<HTMLElement | null>
-  width?: () => number
   children: ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -225,9 +247,9 @@ export function Suggest({
     const it = box.current
     const at = anchor.current?.getBoundingClientRect()
     if (!it || !at) return
-    const wide = width?.() ?? Math.max(288, Math.min(at.width + 8, 420))
-    const left = width ? at.right - wide : at.left - 4
-    const foot = anchor.current ? under(anchor.current) : at.bottom
+    const wide = Math.max(288, Math.min(at.width + 8, 420))
+    const left = at.left - 4
+    const foot = at.bottom
     const below = innerHeight - foot - 14
     const above = at.top - 16
     const tall = it.scrollHeight
@@ -235,7 +257,7 @@ export function Suggest({
     const height = Math.min(tall, up ? above : below)
     const next = {
       left: Math.max(8, Math.min(left, innerWidth - wide - 16)),
-      top: up ? at.top - 4 - height : foot + (width ? 6 : 2),
+      top: up ? at.top - 4 - height : foot + 2,
       width: wide,
       height,
       up,
@@ -244,6 +266,7 @@ export function Suggest({
   }
   const latest = useRef(fit)
   latest.current = fit
+  useEffect(() => mark('suggest'), [])
   useLayoutEffect(fit)
   useLayoutEffect(() => {
     const again = () => latest.current()
@@ -269,7 +292,6 @@ export function Suggest({
         maxHeight: place.height || undefined,
       }}
     >
-      <Trail />
       {children}
     </div>,
     document.body,
@@ -312,7 +334,6 @@ export type MenuItem =
 export function MenuPart({ items, onClose }: { items: MenuItem[]; onClose(): void }) {
   return (
     <div className="menu" role="menu">
-      <Trail />
       {items.map((item) => {
         if (item === 'line') return null
         if ('title' in item)
@@ -350,7 +371,8 @@ export function MenuPart({ items, onClose }: { items: MenuItem[]; onClose(): voi
               )}
               {item.icon && <Icon name={item.icon} size={16} />}
               <span>{item.label}</span>
-              {item.hint && <small>{item.hint}</small>}
+              {item.hint && <small>{keysOf(item.hint)}</small>}
+              {item.current && <Icon name="check" size={14} className="chosen" />}
             </button>
             {item.submenu && (
               <button
@@ -407,7 +429,6 @@ export function Menu({
   head?: ReactNode
   onClose(): void
   anchor: HTMLElement | { x: number; y: number }
-  align?: 'start' | 'end'
   keep?: boolean
   over?: boolean | undefined
 }) {
@@ -428,7 +449,16 @@ const DAYS = Array.from({ length: 7 }, (_, n) =>
 )
 const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
 
-function Calendar({ value, onChange }: { value: Date; onChange(day: Date): void }) {
+/** `onMove` is for the arrow keys, if a day isn’t picked just by getting there. */
+function Calendar({
+  value,
+  onChange,
+  onMove = onChange,
+}: {
+  value: Date
+  onChange(day: Date): void
+  onMove?(day: Date): void
+}) {
   const [shown, setShown] = useState(() => new Date(value.getFullYear(), value.getMonth(), 1))
   const today = new Date(new Date().setHours(0, 0, 0, 0))
   const year = shown.getFullYear()
@@ -441,10 +471,10 @@ function Calendar({ value, onChange }: { value: Date; onChange(day: Date): void 
   useEffect(() => {
     grid.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true })
   }, [chosen])
-  const choose = (day: Date) => {
+  const choose = (day: Date, say = onChange) => {
     if (day < today) return
     setShown(new Date(day.getFullYear(), day.getMonth(), 1))
-    onChange(day)
+    say(day)
   }
   return (
     <div className="calendar">
@@ -467,7 +497,7 @@ function Calendar({ value, onChange }: { value: Date; onChange(day: Date): void 
           const by = STEPS[event.key]
           if (!by) return
           event.preventDefault()
-          choose(new Date(value.getFullYear(), value.getMonth(), value.getDate() + by))
+          choose(new Date(value.getFullYear(), value.getMonth(), value.getDate() + by), onMove)
         }}
       >
         {DAYS.map((name) => (
@@ -508,7 +538,6 @@ export function WhenMenu({
   onClose(): void
   extra?: { label: string; run(): void }
   anchor: HTMLElement
-  align?: 'start' | 'end'
 }) {
   const options = choices()
   const [own, setOwn] = useState(false)
@@ -542,7 +571,6 @@ export function WhenMenu({
     </form>
   ) : (
     <div className="menu">
-      <Trail />
       <button type="button" className="menu-item" onClick={() => setOwn(true)}>
         <span>Pick a day</span>
       </button>
@@ -555,7 +583,6 @@ export function WhenMenu({
           <Calendar value={day} onChange={setDay} />
         ) : (
           <div className="menu when">
-            <Trail />
             <p className="menu-title">{title}</p>
             {options.map((one) => (
               <button
@@ -565,7 +592,7 @@ export function WhenMenu({
                 onClick={() => pick(one.at)}
               >
                 <span>{one.label}</span>
-                <small>{when(one.at)}</small>
+                <small>{one.hint}</small>
               </button>
             ))}
             {extra && (
@@ -610,6 +637,11 @@ export function Switch({
   )
 }
 
+function Days({ value, onPick }: { value: number; onPick(at: number): void }) {
+  const [day, setDay] = useState(() => new Date(value || Date.now()))
+  return <Calendar value={day} onMove={setDay} onChange={(at) => onPick(at.getTime())} />
+}
+
 /** A day in a menu. `none` is what it says without one, and then there can be none. */
 export function DayPick({
   value,
@@ -646,14 +678,12 @@ export function DayPick({
       {open && button.current && (
         <Popover
           anchor={button.current}
-          align="end"
           over
           onClose={() => setOpen(false)}
           tray={
             none &&
             value > 0 && (
               <div className="menu">
-                <Trail />
                 <button type="button" className="menu-item" onClick={() => pick(0)}>
                   <span>{none}</span>
                 </button>
@@ -661,7 +691,7 @@ export function DayPick({
             )
           }
         >
-          <Calendar value={new Date(value || Date.now())} onChange={(at) => pick(at.getTime())} />
+          <Days value={value} onPick={pick} />
         </Popover>
       )}
     </>
@@ -709,7 +739,6 @@ export function Pick<T extends string | number>({
       {open && button.current && (
         <Menu
           anchor={button.current}
-          align="end"
           over
           onClose={() => setOpen(false)}
           items={options.map((one) => ({

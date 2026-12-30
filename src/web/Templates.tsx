@@ -123,7 +123,7 @@ export function TemplatesPane() {
   const templates = useApp((s) => s.templates)
   return (
     <>
-      <Head title="Templates" back="main">
+      <Head title="Templates" back="mail">
         <button
           type="button"
           className="text-button end"

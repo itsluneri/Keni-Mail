@@ -1,12 +1,23 @@
 import { nameOf } from './domain.ts'
 import { escapeHtml, textToHtml } from './escape.ts'
 import { replyTarget } from './notes.ts'
-import type { Account, Address, Draft, Message, Original, Thread } from './types.ts'
+import type { Account, Address, Alias, Draft, Message, Original, Thread } from './types.ts'
 
 export const SIGNATURE = 'lm-signature'
 export const ADDRESS = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/
 
-type From = Pick<Account, 'id' | 'email' | 'signature'> & { aliases?: Address[] }
+type From = Pick<Account, 'id' | 'email' | 'signature'> & { aliases?: Alias[] }
+
+/** The address of yours that a mail went to. One that gets a whole domain counts too. */
+export const aliasFor = (aliases: Alias[], to: string[]) =>
+  aliases.find((one) => to.includes(one.address)) ??
+  aliases.find((one) => one.all && to.some((who) => who.endsWith(domainOf(one.address))))
+
+const domainOf = (address: string) => address.slice(address.indexOf('@'))
+
+/** What goes under a mail from one of your addresses. */
+export const signatureOf = (from: Pick<From, 'signature' | 'aliases'>, address = '') =>
+  from.aliases?.find((one) => one.address === address.toLowerCase())?.signature || from.signature
 type Carried = { html: string; left: string[]; date: string }
 
 /** Cuts a list of people at commas, but not inside "Doe, John" or <…>. */
@@ -69,7 +80,7 @@ export function blankDraft(from: From, patch: Partial<Draft> = {}): Draft {
     cc: [],
     bcc: [],
     subject: '',
-    html: bodyHtml('<div><br></div>', from.signature),
+    html: bodyHtml('<div><br></div>', signatureOf(from, patch.from?.address)),
     quote: '',
     files: [],
     inReplyTo: '',
@@ -118,19 +129,24 @@ export function replyDraft(
 ): Draft {
   const back = message.replyTo.length > 1 ? message.replyTo : [replyTarget(message)]
   const to = message.mine ? message.to : back
-  const own = [from.email, ...(from.aliases ?? []).map((one) => one.address)]
-  const rest = all
-    ? unique([...message.to, ...message.cc], [...own, ...to.map((one) => one.address)])
-    : []
+  const aliases = from.aliases ?? []
+  const own = [from.email, ...aliases.map((one) => one.address)]
+  const others = [...message.to, ...message.cc].filter(
+    (one) => !aliasFor(aliases, [one.address.toLowerCase()]),
+  )
+  const rest = all ? unique(others, [...own, ...to.map((one) => one.address)]) : []
   // Answers from the address they wrote to.
   const seen = (message.mine ? [message.from] : [...message.to, ...message.cc]).map((one) =>
     one.address.toLowerCase(),
   )
   const alias = seen.includes(from.email.toLowerCase())
     ? undefined
-    : from.aliases?.find((one) => seen.includes(one.address))
+    : aliasFor(
+        aliases.filter((one) => one.by !== 'nobody'),
+        seen,
+      )
   return blankDraft(from, {
-    ...(alias ? { from: alias } : {}),
+    ...(alias ? { from: { name: alias.name, address: alias.address } } : {}),
     to: unique(to, []),
     cc: message.mine && all ? message.cc : rest,
     subject: prefixed('Re', message.subject),

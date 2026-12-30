@@ -31,7 +31,7 @@ export function LicensePane() {
   if (license.state === 'active')
     return (
       <>
-        <Head title="License" back="main" />
+        <Head title="License" back="about" />
         <div className="panel-part padded">
           <Field label="Key">
             <span className="license-key">{license.key}</span>
@@ -65,7 +65,7 @@ export function LicensePane() {
 
   return (
     <>
-      <Head title="License" back="main" />
+      <Head title="License" back="about" />
       <form className="panel-part padded" onSubmit={submit}>
         <Field label="Key">
           <input

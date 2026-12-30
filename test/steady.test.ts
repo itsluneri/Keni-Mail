@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { createEngine } from '../src/engine/engine.ts'
 import { blankDraft } from '../src/shared/draft.ts'
+import { blankRule, type Rule } from '../src/shared/rules.ts'
 import type { Draft, EngineEvent } from '../src/shared/types.ts'
 import { startImap, startSmtp, type Boxes, type Seed } from './servers.ts'
 
@@ -212,6 +213,176 @@ test('a draft from another device keeps its files and Bcc, and shows once', asyn
     assert.equal(one.rows('drafts').length, 0, 'the copy here is enough')
     one.api().deleteDraft('here')
     await until(() => one.imap.count('Trash') === 1, 'the other copy goes to Trash')
+  } finally {
+    await one.stop()
+  }
+})
+
+const rule = (patch: Partial<Rule>) => blankRule({ from: 'nora@example.com', ...patch })
+const named = (rows: { subject: string }[]) => rows.map((row) => row.subject).sort()
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+test('mails that go out together land in Sent once each', async () => {
+  const one = await start({ INBOX: [mail('First', 5)] })
+  try {
+    for (const id of ['a', 'b', 'c']) one.draft({ id, subject: `Mail ${id}` })
+    const at = Date.now() + 200
+    for (const id of ['a', 'b', 'c']) one.api().send(id, at)
+    await until(() => one.imap.count('Sent') >= 3, 'three copies')
+    await pause(500)
+    const copies = one.imap.raws('Sent').map((raw) => /^Subject: (.*)$/m.exec(raw)?.[1]?.trim())
+    assert.deepEqual(copies.sort(), ['Mail a', 'Mail b', 'Mail c'])
+  } finally {
+    await one.stop()
+  }
+})
+
+test('a server that refuses to search doesn’t empty the folder', async () => {
+  const one = await start({ INBOX: [mail('First', 5), mail('Second', 9)] })
+  try {
+    const { server } = one.imap
+    const real = server.getCommandHandler('UID SEARCH')
+    let refused = 0
+    server.setCommandHandler('UID SEARCH', (connection, parsed, data, done) => {
+      if (refused) return real(connection, parsed, data, done)
+      refused++
+      const busy = [{ type: 'TEXT', value: 'Server busy' }]
+      connection.send({ tag: parsed.tag, command: 'NO', attributes: busy }, 'NO', parsed, data)
+      done()
+    })
+    one.events.length = 0
+    one.api().sync(one.id)
+    await until(() => refused, 'the refusal')
+    await until(() => one.api().accounts()[0]?.state !== 'syncing', 'the end of the sync')
+    assert.equal(one.rows('inbox').length, 2)
+    one.api().sync(one.id)
+    await until(() => one.api().accounts()[0]?.state === 'ready', 'the next sync')
+    assert.equal(one.rows('inbox').length, 2)
+    assert.ok(!one.events.some((event) => event.type === 'notify'), 'nothing is new')
+  } finally {
+    await one.stop()
+  }
+})
+
+test('a rule for a folder that is gone doesn’t use the next folder', async () => {
+  const one = await start({ INBOX: [mail('First', 5)] })
+  try {
+    const shop = await one.api().addFolder(one.id, 'Shopping')
+    one.api().saveRule(rule({ subject: 'offer', move: `folder:${shop}` }))
+    await one.api().removeFolder(shop)
+    const next = await one.api().addFolder(one.id, 'Private')
+    assert.notEqual(next, shop)
+    await one.imap.deliver(mail('Offer', 0))
+    one.api().sync(one.id)
+    await until(() => one.rows('inbox').length === 2, 'it stays in the inbox')
+    assert.equal(one.imap.count('Private'), 0)
+  } finally {
+    await one.stop()
+  }
+})
+
+test('a category from a rule stays, also for people you write to', async () => {
+  const one = await start({
+    INBOX: [mail('Club night', 60)],
+    Sent: [mail('Hi Nora', 90, { from: ['Leni', ME], to: 'nora@example.com' })],
+  })
+  try {
+    const club = one.api().addGroup(one.id, 'Club', [])
+    const id = one.api().saveRule(rule({ subject: 'club', category: `own:${club}` }))
+    await one.api().runRule(id)
+    assert.equal(one.rows('inbox')[0]?.category, `own:${club}`)
+    one.store().promoteKnown(one.id)
+    assert.equal(one.rows('inbox')[0]?.category, `own:${club}`)
+    one.api().categorize(one.id, 'nora@example.com', 'news')
+    assert.equal(one.rows('inbox')[0]?.category, 'news', 'what you do by hand counts more')
+  } finally {
+    await one.stop()
+  }
+})
+
+test('saying goodbye to a newsletter doesn’t make it a contact', async () => {
+  const deals = mail('Deals', 60, {
+    from: ['Shop', 'info@shop.example'],
+    headers: {
+      'List-Unsubscribe': '<mailto:info@shop.example?subject=unsubscribe>',
+      Precedence: 'bulk',
+    },
+  })
+  const one = await start({ INBOX: [deals] })
+  try {
+    assert.equal(one.rows('inbox')[0]?.category, 'news')
+    await one.api().leaveList(one.id, 'info@shop.example')
+    await until(() => one.smtp().received.length === 1, 'the request')
+    // Gmail and Outlook put everything that goes out into Sent by themselves.
+    await one.imap.deliver(
+      mail('unsubscribe', 0, { from: ['Leni', ME], to: 'info@shop.example' }),
+      'Sent',
+    )
+    one.api().sync(one.id)
+    await until(() => one.api().threads(one.id, { kind: 'role', role: 'sent' }, 9).rows[0], 'Sent')
+    one.store().promoteKnown(one.id)
+    assert.equal(one.rows('inbox')[0]?.category, 'news')
+  } finally {
+    await one.stop()
+  }
+})
+
+test('an answer that joins two conversations keeps them muted', async () => {
+  const one = await start({
+    INBOX: [mail('Plan A', 60, { id: '<a@x>' }), mail('Plan B', 50, { id: '<b@x>' })],
+  })
+  try {
+    const muted = one.rows('inbox').find((row) => row.subject === 'Plan B')
+    one.api().mute([muted!.id], true)
+    await until(() => one.imap.count('Archive') === 1, 'it leaves the inbox')
+    one.events.length = 0
+    await one.imap.deliver(mail('Re: Plan B', 0, { id: '<c@x>', parents: ['<a@x>', '<b@x>'] }))
+    one.api().sync(one.id)
+    await until(() => one.imap.count('Archive') >= 2, 'the answer follows it')
+    assert.ok(!named(one.rows('inbox')).includes('Re: Plan B'))
+    assert.ok(!one.events.some((event) => event.type === 'notify'))
+  } finally {
+    await one.stop()
+  }
+})
+
+test('the same file can be asked for twice at once', async () => {
+  const files = [{ filename: 'plan.txt', content: 'x'.repeat(200_000) }]
+  const one = await start({ INBOX: [mail('Plan', 5, { files })] })
+  try {
+    const thread = one.api().thread(one.id, one.rows('inbox')[0]!.id)
+    const { id } = thread!.messages[0]!.attachments[0]!
+    const got = await Promise.all([one.api().preview(id), one.api().preview(id)])
+    assert.deepEqual(
+      got.map((it) => it.text.length),
+      [200_000, 200_000],
+    )
+  } finally {
+    await one.stop()
+  }
+})
+
+test('people get an answer again when you are away again', async () => {
+  const one = await start({ INBOX: [mail('First', 60)] })
+  const answers = () => one.smtp().received.length
+  const comes = async (subject: string) => {
+    await one.imap.deliver(mail(subject, 0))
+    one.api().sync(one.id)
+    await until(() => named(one.rows('inbox')).includes(subject), subject)
+  }
+  try {
+    const away = { on: true, from: Date.now() - 86_400_000, until: 0, subject: '', text: 'Away' }
+    one.api().updateAccount(one.id, { away })
+    await comes('In July')
+    await until(() => answers() === 1, 'the first answer')
+    one.api().updateAccount(one.id, { away: { ...away, text: 'Still away' } })
+    await comes('Also in July')
+    await pause(300)
+    assert.equal(answers(), 1, 'once is enough')
+    one.api().updateAccount(one.id, { away: { ...away, until: Date.now() - 1 } })
+    one.api().updateAccount(one.id, { away: { ...away, from: Date.now() - 5000 } })
+    await comes('In December')
+    await until(() => answers() === 2, 'the second answer')
   } finally {
     await one.stop()
   }

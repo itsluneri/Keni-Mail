@@ -1,0 +1,228 @@
+/* How much of each list is still cut off. Everything that moves in a menu is calculated from these. */
+@property --c1 {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --c2 {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* Measured in the user's picture: lines of 28px, gray icons, corners like a circle of 14px. It opens
+   with everything in it, nothing comes later, and slides down a little. Nothing in it is ever scaled, the
+   words would get blurry. */
+.menu {
+  --list1: 0px;
+  --list2: 0px;
+  --c1: var(--list1);
+  --c2: var(--list2);
+  --cut: calc(var(--c1) + var(--c2));
+  position: fixed;
+  z-index: 20;
+  width: 232px;
+  outline: 0;
+  opacity: 0;
+  transform: translateY(-4px);
+  translate: 0 calc(-1 * var(--low));
+  pointer-events: none;
+  transition:
+    opacity 100ms ease,
+    transform 180ms var(--quick),
+    translate 260ms var(--calm),
+    --c1 260ms var(--calm),
+    --c2 260ms var(--calm);
+}
+
+.menu[data-there] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition:
+    opacity 100ms ease,
+    transform 180ms var(--quick),
+    translate 260ms var(--calm),
+    --c1 260ms var(--calm),
+    --c2 260ms var(--calm);
+}
+
+.menu[data-faint] {
+  opacity: 0.005;
+}
+
+.menu-shade {
+  position: absolute;
+  inset: 0 0 var(--cut);
+  border-radius: 18px;
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 5%),
+    0 12px 32px rgb(0 0 0 / 12%);
+  pointer-events: none;
+}
+
+/* The gray one is the edge, the one in it leaves a pixel of it. */
+.menu-edge {
+  --b: var(--cut);
+  --q: 18px;
+  position: relative;
+  background: #d9d9dd;
+}
+
+.menu-face {
+  --t: 1px;
+  --r: 1px;
+  --b: calc(var(--cut) + 1px);
+  --l: 1px;
+  --q: 16.6px;
+  background: #efeff1;
+}
+
+/* A white sheet that lies on the gray base. */
+.menu-sheet {
+  position: relative;
+  z-index: 1;
+  padding: 6px;
+  border-radius: 0 0 17px 17px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 5%),
+    0 1px 3px rgb(0 0 0 / 4%);
+}
+
+/* Without a base the sheet is all there is. */
+.menu-sheet:last-child {
+  border-radius: 0;
+}
+
+.menu-base {
+  position: relative;
+  padding: 6px;
+}
+
+.menu-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 6px 2px;
+}
+
+.menu-head img {
+  border-radius: 9px;
+}
+
+.menu h2 {
+  margin: 0;
+  padding: 5px 9px 4px;
+  color: #85858e;
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.menu small {
+  color: #85858e;
+  font-size: inherit;
+}
+
+.menu button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 14px;
+  color: #171717;
+  text-align: left;
+  outline: 0;
+}
+
+.menu button > .sign {
+  color: #6b6b73;
+}
+
+.menu button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu button > .logo {
+  flex: none;
+}
+
+.menu button > .menu-end {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Our hover card. */
+.menu button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #f4f4f5;
+  opacity: 0;
+  scale: 0.9;
+  transition:
+    opacity 160ms ease,
+    scale 280ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.menu-base button::before {
+  background: #e2e2e6;
+}
+
+.menu button:is(:hover, :focus-visible)::before {
+  opacity: 1;
+  scale: 1;
+}
+
+/* Its word has been picked up. */
+.menu button[data-held] > * {
+  opacity: 0.35;
+}
+
+.menu button[data-held]::before {
+  opacity: 0;
+}
+
+.menu-turn {
+  fill: none;
+  stroke: #85858e;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: rotate 260ms var(--calm);
+}
+
+[aria-expanded='true'] .menu-turn {
+  rotate: 180deg;
+}
+
+/* A list in the menu: its words stand below the word that opened it. */
+.menu-list {
+  clip-path: inset(0 0 var(--c));
+}
+
+.menu-list button {
+  padding-left: 34px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu,
+  .menu *,
+  .menu *::before {
+    transition-duration: 1ms !important;
+  }
+}

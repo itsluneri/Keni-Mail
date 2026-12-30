@@ -12,7 +12,13 @@ export const ABILITIES: Record<Ability, string> = {
 
 export class Refused extends Error {}
 
-export type Caller = { id: number; name: string; stop?: AbortSignal | undefined }
+export type Caller = {
+  id: number
+  name: string
+  stop?: AbortSignal | undefined
+  /** Waits until the user has answered, however long that takes. */
+  patient?: boolean
+}
 export type Question = Pick<Ask, 'title' | 'lines' | 'yes'> & {
   text?: string
   draftId?: string
@@ -53,9 +59,10 @@ export function createGate({
     for (const one of open.values()) if (test(one)) one.say(null)
   }
 
-  async function answerOf(id: number) {
+  async function answerOf(id: number, patient = false) {
     const job = jobs.get(id)
     if (!job) throw new Refused('There is no such request.')
+    if (patient) return job.result.finally(() => jobs.delete(id))
     let timer: NodeJS.Timeout | undefined
     const later = new Promise<typeof WAITING>((done) => {
       timer = setTimeout(() => done(WAITING), wait)
@@ -150,7 +157,7 @@ export function createGate({
       })
       result.catch(() => {})
       jobs.set(id, { caller: caller.id, result })
-      return answerOf(id)
+      return answerOf(id, caller.patient)
     },
   }
 }

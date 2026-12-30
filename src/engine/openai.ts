@@ -138,6 +138,8 @@ export function createOpenAi(apiKey: string, baseURL = BASE): Mind {
       const { status, output, error, incomplete_details: cut } = response
       if (status === 'failed')
         throw new Error(error ? `ChatGPT says: ${error.message}` : 'ChatGPT gave no answer.')
+      if (status !== 'completed' && status !== 'incomplete')
+        throw new Down('The connection to ChatGPT broke off.')
       const parts = output.flatMap((one) => (one.type === 'message' ? one.content : []))
       if (cut?.reason === 'content_filter' || parts.some((one) => one.type === 'refusal'))
         throw new Error('ChatGPT didn’t want to answer that.')

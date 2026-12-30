@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Keni Mail, design</title>
+    <meta name="color-scheme" content="light dark" />
+    <style>
+      /* The app draws all text without colored edges. This makes a browser do the same. */
+      body > * {
+        will-change: opacity;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./start.ts"></script>
+  </body>
+</html>

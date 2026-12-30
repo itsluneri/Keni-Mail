@@ -13,18 +13,19 @@ import { bridge, engine } from './engine.ts'
 import { IconPick } from './IconPick.tsx'
 import { nameOf } from './format.ts'
 import { allGroups, dropGroup, keyOf, titleOf } from './groups.ts'
-import { Icon, type IconName } from './icons.tsx'
+import { Icon } from './icons.tsx'
 import { LabelPane, LabelsPane } from './Labels.tsx'
 import { LicensePane } from './License.tsx'
-import { Fold, Grow, Shift, Slides, Trail, Unfold } from './motion.tsx'
+import { Fold, Grow, Shift, Slides, Unfold } from './motion.tsx'
 import { AiAccounts, AiAppPane, AiApps, AiMay, AiModels, AiPane } from './AiPane.tsx'
-import { alone, done, Head, Line, open } from './Panel.tsx'
+import { alone, done, Head, Line, More, open, Way } from './Panel.tsx'
 import { AliasesPane, AwayPane, awayNote } from './Away.tsx'
 import { RulePane, RulesPane } from './Rules.tsx'
 import { TemplatePane, TemplatesPane } from './Templates.tsx'
 import { useSort } from './sort.ts'
 import {
   CATEGORIES,
+  extras,
   fail,
   saveSettings,
   set,
@@ -34,6 +35,7 @@ import {
   type get,
   type Panel,
 } from './store.ts'
+import { AddressPane, isTroubled } from './AddressPane.tsx'
 import { Choice, IconButton, Popover, Switch } from './ui.tsx'
 
 const STATES = {
@@ -48,18 +50,7 @@ function AccountsPane() {
   const accounts = useApp((s) => s.accounts)
   return (
     <>
-      <Head title="Accounts" back="main">
-        <button
-          type="button"
-          className="text-button end"
-          onClick={() => set({ route: { name: 'add' }, panel: null })}
-        >
-          <Icon name="plus" size={14} />
-          Add account
-        </button>
-      </Head>
       <div className="panel-part">
-        <Trail />
         {accounts.map((account) => (
           <button
             key={account.id}
@@ -67,7 +58,6 @@ function AccountsPane() {
             className="setting link-row"
             onClick={() => open(account.id)}
           >
-            <Icon name="mail" size={16} />
             <span>{account.email}</span>
             <small data-bad={account.state === 'auth' || account.state === 'offline' || undefined}>
               {account.state === 'ready' ? '' : STATES[account.state]}
@@ -75,10 +65,32 @@ function AccountsPane() {
             <Icon name="chevron-right" size={14} />
           </button>
         ))}
+        {accounts.flatMap((account) => [
+          ...extras(account).map((one) => (
+            <Way
+              key={one.address}
+              to={`address:${one.address}`}
+              label={one.address}
+              note={isTroubled(one) ? 'Needs a look' : 'At Cloudflare'}
+              bad={isTroubled(one)}
+            />
+          )),
+          ...account.waiting.map((one) => (
+            <Way key={one} to={`aliases:${account.id}`} label={one} note="Waits for your click" />
+          )),
+        ])}
+        <button
+          type="button"
+          className="setting link-row"
+          onClick={() => set({ route: { name: 'add' }, panel: null })}
+        >
+          <Icon name="plus" size={16} />
+          <span>Add account</span>
+        </button>
       </div>
-      <div className="panel-part">
-        <Way to="ids" icon="key" label="Sign-in IDs" note="For Outlook and Google" />
-      </div>
+      <More>
+        <Way to="ids" label="Sign-in IDs" note="For Outlook and Google" />
+      </More>
     </>
   )
 }
@@ -88,7 +100,6 @@ function General() {
   if (!settings) return null
   return (
     <>
-      <Head title="General" />
       <div className="panel-part">
         <Line label="Appearance">
           <Choice
@@ -102,41 +113,95 @@ function General() {
             onChange={(theme) => void saveSettings({ theme })}
           />
         </Line>
+        <Line label="Mailboxes">
+          <Choice
+            label="Mailboxes"
+            value={settings.layout}
+            options={[
+              ['side', 'On the left'],
+              ['top', 'On top'],
+            ]}
+            onChange={(layout) => void saveSettings({ layout })}
+          />
+        </Line>
+      </div>
+      <div className="panel-part">
         <ComputerLines />
+      </div>
+      <div className="panel-part">
+        <Way to="keys" label="Keyboard shortcuts" />
       </div>
     </>
   )
 }
 
-function Way({
-  to,
-  icon,
-  label,
-  note = '',
-}: {
-  to: Panel
-  icon: IconName
-  label: string
-  note?: string
-}) {
-  return (
-    <button type="button" className="setting link-row" onClick={() => open(to)}>
-      <Icon name={icon} size={16} />
-      <span>{label}</span>
-      <small>{note}</small>
-      <Icon name="chevron-right" size={14} />
-    </button>
-  )
-}
-
-function ListPane() {
+function MailPane() {
   const settings = useApp((s) => s.settings)
   if (!settings) return null
   return (
     <>
-      <Head title="Mail list" back="main" />
       <div className="panel-part">
-        <Line label="Preview" note="The first words of a mail">
+        <Line label="Load pictures" note="Senders can tell when you do">
+          <Switch
+            label="Load pictures"
+            on={settings.images === 'always'}
+            onChange={(on) => void saveSettings({ images: on ? 'always' : 'ask' })}
+          />
+        </Line>
+        <Line label="Take back sent mail">
+          <Choice
+            label="Take back sent mail"
+            value={settings.undoSeconds}
+            options={[
+              [0, 'Off'],
+              [6, '6 s'],
+              [15, '15 s'],
+              [30, '30 s'],
+            ]}
+            onChange={(undoSeconds) => void saveSettings({ undoSeconds })}
+          />
+        </Line>
+        <Line label="Remind me if nobody answers">
+          <Choice
+            label="Remind me if nobody answers"
+            value={settings.followDays}
+            options={[
+              [0, 'Off'],
+              [2, '2 days'],
+              [3, '3 days'],
+              [7, '7 days'],
+            ]}
+            onChange={(followDays) => void saveSettings({ followDays })}
+          />
+        </Line>
+        <Line label="Obvious spam">
+          <Choice
+            label="Obvious spam"
+            value={settings.spam}
+            options={[
+              ['move', 'Move to Spam'],
+              ['warn', 'Only warn'],
+              ['off', 'Ignore'],
+            ]}
+            onChange={(spam) => void saveSettings({ spam })}
+          />
+        </Line>
+        <Line label="Hide deliveries until they arrive">
+          <Switch
+            label="Hide deliveries until they arrive"
+            on={settings.parcels}
+            onChange={(parcels) => void saveSettings({ parcels })}
+          />
+        </Line>
+      </div>
+      <div className="panel-part">
+        <Way to="boxes" label="Mailboxes and folders" />
+        <Way to="labels" label="Labels" />
+        <Way to="rules" label="Rules and blocked senders" />
+        <Way to="templates" label="Templates" />
+      </div>
+      <More>
+        <Line label="Preview">
           <Choice
             label="Preview"
             value={settings.preview}
@@ -148,21 +213,14 @@ function ListPane() {
             onChange={(preview) => void saveSettings({ preview })}
           />
         </Line>
-        <Line label="Headings" note="Today, Yesterday, Last week">
-          <Switch
-            label="Headings"
-            on={settings.headings}
-            onChange={(headings) => void saveSettings({ headings })}
-          />
-        </Line>
-        <Line label="Counters" note="Numbers next to your mailboxes">
+        <Line label="Numbers next to mailboxes">
           <Choice
-            label="Counters"
+            label="Numbers next to mailboxes"
             value={settings.numbers}
             options={[
               ['off', 'Off'],
               ['few', 'Important'],
-              ['all', 'Everything'],
+              ['all', 'All'],
             ]}
             onChange={(numbers) => void saveSettings({ numbers })}
           />
@@ -179,78 +237,21 @@ function ListPane() {
             onChange={(senders) => void saveSettings({ senders })}
           />
         </Line>
-        <Line label="Sender logos" note="Fetched from the sender’s own site">
+        <Line label="Sender logos">
           <Switch
             label="Sender logos"
             on={settings.logos}
             onChange={(logos) => void saveSettings({ logos })}
           />
         </Line>
-      </div>
-    </>
-  )
-}
-
-function MailPane() {
-  const settings = useApp((s) => s.settings)
-  if (!settings) return null
-  return (
-    <>
-      <Head title="Reading and sending" back="main" />
-      <div className="panel-part">
-        <Line label="Spam filter" note="What happens with clear spam">
-          <Choice
-            label="Spam filter"
-            value={settings.spam}
-            options={[
-              ['move', 'To Spam'],
-              ['warn', 'Warn'],
-              ['off', 'Off'],
-            ]}
-            onChange={(spam) => void saveSettings({ spam })}
-          />
-        </Line>
-        <Line label="Undo send" note="How long you can take a mail back">
-          <Choice
-            label="Undo send"
-            value={settings.undoSeconds}
-            options={[
-              [0, 'Off'],
-              [6, '6 s'],
-              [15, '15 s'],
-              [30, '30 s'],
-            ]}
-            onChange={(undoSeconds) => void saveSettings({ undoSeconds })}
-          />
-        </Line>
-        <Line label="Remind me" note="If nobody answers">
-          <Choice
-            label="Remind me if nobody answers"
-            value={settings.followDays}
-            options={[
-              [0, 'Off'],
-              [2, '2 days'],
-              [3, '3 days'],
-              [7, '7 days'],
-            ]}
-            onChange={(followDays) => void saveSettings({ followDays })}
-          />
-        </Line>
-        <Line label="Deliveries" note="Hidden until the parcel comes">
+        <Line label="Headings like Today and Yesterday">
           <Switch
-            label="Deliveries"
-            on={settings.parcels}
-            onChange={(parcels) => void saveSettings({ parcels })}
+            label="Headings like Today and Yesterday"
+            on={settings.headings}
+            onChange={(headings) => void saveSettings({ headings })}
           />
         </Line>
-        <Line label="Load pictures" note="Senders can tell when you do">
-          <Switch
-            label="Load pictures"
-            on={settings.images === 'always'}
-            onChange={(on) => void saveSettings({ images: on ? 'always' : 'ask' })}
-          />
-        </Line>
-      </div>
+      </More>
     </>
   )
 }
@@ -269,7 +270,6 @@ function NewsPane() {
   }
   return (
     <>
-      <Head title="Notifications" back="main" />
       <div className="panel-part">
         <Line label="Tell me about">
           <Choice
@@ -283,20 +283,16 @@ function NewsPane() {
             onChange={(notify) => void saveSettings({ notify, notifyFor: [] })}
           />
         </Line>
-        {every.map((key) => (
-          <Line key={key} label={titleOf(key)}>
+        <Fold open={settings.notify !== 'none'}>
+          <Line label="Sound">
             <Switch
-              label={titleOf(key)}
-              on={tells(settings, key)}
-              onChange={(on) => void saveSettings(tellAbout(settings, every, key, on))}
+              label="Sound"
+              on={settings.sound}
+              onChange={(sound) => void saveSettings({ sound })}
             />
           </Line>
-        ))}
-      </div>
-      <Fold open={settings.notify !== 'none'}>
-        <div className="panel-part split">
           <Line
-            label="On your screen"
+            label="Shown by"
             note={
               settings.banners === 'own'
                 ? 'Always, even in Focus'
@@ -304,7 +300,7 @@ function NewsPane() {
             }
           >
             <Choice
-              label="On your screen"
+              label="Shown by"
               value={settings.banners}
               options={[
                 ['system', SYSTEM === 'Windows' ? 'Windows' : SYSTEM ? 'macOS' : 'System'],
@@ -316,58 +312,66 @@ function NewsPane() {
               }}
             />
           </Line>
-          <Line label="Cards in the app" note="While you’re using Keni Mail">
+        </Fold>
+      </div>
+      <div className="panel-part">
+        <Line label="Not showing up?">
+          <Shift as="span" className="line-end" now={settings.banners}>
+            {SYSTEM && settings.banners === 'system' && (
+              <button type="button" className="text-button" onClick={() => bridge.noteSettings()}>
+                {bridge.platform === 'win32' ? 'Windows settings' : `Settings of ${SYSTEM}`}
+              </button>
+            )}
+            <button
+              type="button"
+              className="soft-button"
+              onClick={() => {
+                bridge.testNote(!settings.sound, settings.banners === 'own')
+                setAsked(settings.banners === 'own' ? '' : 'yes?')
+              }}
+            >
+              Send a test
+            </button>
+          </Shift>
+        </Line>
+        <Unfold open={!!asked}>
+          <div className="told">
+            <p>
+              {asked === 'no'
+                ? `Keni Mail shows its own cards now, at the top right of your screen. They come even when ${SYSTEM || 'your system'} is set to stay quiet.`
+                : `Did something appear at the ${SYSTEM === 'Windows' ? 'bottom' : 'top'} right of your screen?`}
+            </p>
+            {asked === 'yes?' && (
+              <span>
+                <button type="button" className="soft-button" onClick={() => setAsked('')}>
+                  Yes
+                </button>
+                <button type="button" className="soft-button" onClick={() => void own()}>
+                  No
+                </button>
+              </span>
+            )}
+          </div>
+        </Unfold>
+      </div>
+      <More>
+        {every.map((key) => (
+          <Line key={key} label={titleOf(key)}>
             <Switch
-              label="Cards in the app"
-              on={settings.cards}
-              onChange={(cards) => void saveSettings({ cards })}
+              label={titleOf(key)}
+              on={tells(settings, key)}
+              onChange={(on) => void saveSettings(tellAbout(settings, every, key, on))}
             />
           </Line>
-          <Line label="Sound">
-            <Switch
-              label="Sound"
-              on={settings.sound}
-              onChange={(sound) => void saveSettings({ sound })}
-            />
-          </Line>
-        </div>
-      </Fold>
-      <Unfold open={!!asked}>
-        <div className="panel-part padded told">
-          <p>
-            {asked === 'no'
-              ? `Keni Mail shows its own cards now, at the top right of your screen. They come even when ${SYSTEM || 'your system'} is set to stay quiet.`
-              : `Did something appear at the ${SYSTEM === 'Windows' ? 'bottom' : 'top'} right of your screen?`}
-          </p>
-          {asked === 'yes?' && (
-            <span>
-              <button type="button" className="soft-button" onClick={() => setAsked('')}>
-                Yes
-              </button>
-              <button type="button" className="soft-button" onClick={() => void own()}>
-                No
-              </button>
-            </span>
-          )}
-        </div>
-      </Unfold>
-      <Shift className="panel-foot" now={settings.banners}>
-        {SYSTEM && settings.banners === 'system' && (
-          <button type="button" className="text-button" onClick={() => bridge.noteSettings()}>
-            {bridge.platform === 'win32' ? 'Windows settings' : `Settings of ${SYSTEM}`}
-          </button>
-        )}
-        <button
-          type="button"
-          className="primary end"
-          onClick={() => {
-            bridge.testNote(!settings.sound, settings.banners === 'own')
-            setAsked(settings.banners === 'own' ? '' : 'yes?')
-          }}
-        >
-          Send a test
-        </button>
-      </Shift>
+        ))}
+        <Line label="Cards while you use Keni Mail">
+          <Switch
+            label="Cards while you use Keni Mail"
+            on={settings.cards}
+            onChange={(cards) => void saveSettings({ cards })}
+          />
+        </Line>
+      </More>
     </>
   )
 }
@@ -453,16 +457,10 @@ function AccountPane({ account }: { account: Account }) {
         <div className="panel-part">
           <Way
             to={`aliases:${account.id}`}
-            icon="at-sign"
             label="Other addresses"
-            note={account.aliases.length ? String(account.aliases.length) : ''}
+            note={String(account.aliases.length + account.waiting.length || '')}
           />
-          <Way
-            to={`away:${account.id}`}
-            icon="plane"
-            label="Out of office"
-            note={awayNote(account.away)}
-          />
+          <Way to={`away:${account.id}`} label="Out of office" note={awayNote(account.away)} />
         </div>
       )}
       <Shift className="panel-foot" now={String(sure)}>
@@ -593,25 +591,14 @@ function Boxes() {
   const sort = useSort('y', move)
   return (
     <>
-      <Head title="Mailboxes" back="main">
+      <Head title="Mailboxes and folders" back="mail">
         <button type="button" className="text-button end" onClick={() => open('own')}>
           <Icon name="plus" size={14} />
           New category
         </button>
       </Head>
       <div className="panel-part">
-        <Line label="Show them">
-          <Choice
-            label="Show them"
-            value={settings?.layout ?? 'top'}
-            options={[
-              ['top', 'On top'],
-              ['side', 'On the left'],
-            ]}
-            onChange={(layout) => void saveSettings({ layout })}
-          />
-        </Line>
-        <Line label="“Needs you” on the left" note="With what you snoozed or finished below">
+        <Line label="“Needs you” on the left">
           <Switch
             label="“Needs you” on the left"
             on={!!settings?.needsSide}
@@ -643,7 +630,6 @@ function Boxes() {
       </Shift>
       <div className="panel-part">
         <button type="button" className="setting link-row" onClick={() => open('folders')}>
-          <Icon name="folder" size={16} />
           <span>Folders</span>
           <small>{folders.length + gone.length || ''}</small>
           <Icon name="chevron-right" size={14} />
@@ -995,14 +981,14 @@ function Ids() {
   )
 }
 
+const DEPTHS: [RegExp, number][] = [
+  [/^more$/, 0],
+  [/^folder(:|$)/, 4],
+  [/^(own|folders|icon:|label(:|$)|rule(:|$)|template:|ai-app:|aliases:|away:)/, 3],
+  [/^(\d|ids|address:|ai-|boxes|labels|rules|templates|keys|license)/, 2],
+]
 export const depthOf = (panel: Panel) =>
-  panel === 'more'
-    ? 0
-    : /^(folder(:|$)|ai-app:|aliases:|away:)/.test(String(panel))
-      ? 3
-      : /^(\d|ids|ai-|own|folders|icon:|label$|label:|rule$|rule:|template:)/.test(String(panel))
-        ? 2
-        : 1
+  DEPTHS.find(([those]) => those.test(String(panel)))?.[1] ?? 1
 
 export function Page({ panel }: { panel: Panel }) {
   const account = useApp((s) => s.accounts.find((one) => one.id === panel))
@@ -1018,9 +1004,13 @@ export function Page({ panel }: { panel: Panel }) {
   const other = useApp((s) =>
     s.accounts.find((one) => String(panel).replace(/^(aliases|away):/, '') === String(one.id)),
   )
+  const here = (one: { address: string }) => `address:${one.address}` === panel
+  const home = useApp((s) => s.accounts.find((one) => extras(one).some(here)))
+  const alias = home?.aliases.find(here)
   if (panel === 'ids') return <Ids />
+  if (home && alias) return <AddressPane key={alias.address} account={home} alias={alias} />
+  if (String(panel).startsWith('address:')) return <AccountsPane />
   if (panel === 'license') return <LicensePane />
-  if (panel === 'list') return <ListPane />
   if (panel === 'mail') return <MailPane />
   if (panel === 'news') return <NewsPane />
   if (panel === 'about') return <AboutPane />
@@ -1060,7 +1050,6 @@ export function SettingsMenu({
   return (
     <Popover
       anchor={spot.at}
-      align="start"
       stay
       fit={spot.first === 'more' ? panel : undefined}
       onClose={() => open(null)}

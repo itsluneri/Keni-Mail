@@ -8,7 +8,7 @@ import { openDraft, replyWith } from './compose.ts'
 import { bridge, engine } from './engine.ts'
 import { Dots } from './Dots.tsx'
 import { Icon, type IconName } from './icons.tsx'
-import { Shift, Trail, Unfold } from './motion.tsx'
+import { Shift, Unfold } from './motion.tsx'
 import {
   copy,
   fail,
@@ -24,9 +24,15 @@ import { IconButton, Menu } from './ui.tsx'
 
 const LOOK = 3000
 
-export const isReady = () => !!get().settings?.ai && get().local?.state === 'ready'
+/** Accounts the user hid from the AI get no help from it either. */
+const helps = ({ settings, local }: ReturnType<typeof get>, accountId?: number) =>
+  !!settings?.ai &&
+  local?.state === 'ready' &&
+  !(accountId !== undefined && settings.aiHidden.includes(accountId))
 
-export const useReady = () => useApp((s) => !!s.settings?.ai && s.local?.state === 'ready')
+export const isReady = (accountId?: number) => helps(get(), accountId)
+
+export const useReady = (accountId?: number) => useApp((s) => helps(s, accountId))
 
 let found: LocalInfo | null = null
 
@@ -231,7 +237,6 @@ function Said({ line, busy }: { line: ChatLine; busy: boolean }) {
       <div className="prose" dangerouslySetInnerHTML={{ __html: said(line.text) }} />
       {line.mails.length > 0 && (
         <div className="said-mails">
-          <Trail />
           {line.mails.map((mail) => (
             <button
               key={mail.id}
@@ -323,7 +328,10 @@ function ModelPick() {
 
 function Talk() {
   const chat = useApp((s) => s.chat)
-  const reading = useApp((s) => s.route.name === 'thread')
+  const reading = useApp(
+    (s) =>
+      s.route.name === 'thread' && !(s.thread && s.settings?.aiHidden.includes(s.thread.accountId)),
+  )
   const from = useLocal()?.from ?? 'local'
   const [text, setText] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
@@ -388,7 +396,6 @@ function Talk() {
               </p>
             </div>
             <div className="menu assist-ideas">
-              <Trail />
               {(reading ? ONE : ANY).map(([icon, one]) => (
                 <button key={one} type="button" className="menu-item" onClick={() => say(one)}>
                   <Icon name={icon} size={16} />
