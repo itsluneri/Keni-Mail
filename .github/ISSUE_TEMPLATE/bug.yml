@@ -1,0 +1,44 @@
+name: Something is broken
+description: Keni Mail doesn’t do what it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everybody can read this. Please leave out private mail, addresses, passwords and your license key. For a security problem, write to support@keni.app instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: And what did you expect? A picture helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I see it too?
+      placeholder: |
+        1. Open …
+        2. Click …
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your system
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Keni Mail
+    validations:
+      required: true
+  - type: input
+    id: service
+    attributes:
+      label: Mail service
+      description: If it’s about one, like Gmail or Outlook. Not your address.

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How something works
+    url: https://github.com/itsluneri/Keni-Mail/blob/main/docs/guide.md
+    about: The guide has every setting, all keys and the steps for each mail service.
+  - name: License, payment or refund
+    url: https://github.com/itsluneri/Keni-Mail/blob/main/.github/SUPPORT.md
+    about: Please write a mail for these, not an issue.
