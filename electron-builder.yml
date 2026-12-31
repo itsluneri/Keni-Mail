@@ -2,7 +2,7 @@ appId: app.keni.mail
 productName: Keni Mail
 # GitHub changes spaces in file names, and updates are found by their name.
 artifactName: Keni-Mail-${version}-${arch}.${ext}
-# The code stays private. Only the finished installers go to this public repo.
+# The finished installers go to a repo of their own, where the app looks for updates.
 publish:
   provider: github
   owner: itsluneri
