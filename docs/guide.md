@@ -289,11 +289,13 @@ The app looks for a new version when it starts and every four hours. On Windows 
 2. Push that to GitHub.
 3. On GitHub, open **Actions, Release** and press **Run workflow**.
 
-GitHub then builds the installers and puts them in the public repo `Keni-Mail-Downloads`, where the app finds them. The code stays private. The job needs a secret called `DOWNLOADS_TOKEN` that may write to that repo.
+GitHub then builds the installers and puts them in the public repo `Keni-Mail-Downloads`, where the app finds them. The job needs a secret called `DOWNLOADS_TOKEN` that may write to that repo.
 
 ## Credits
 
 The card style and motion are adapted from [TasteCode](https://github.com/Leonxlnx/tastecode), © 2026 TasteCode contributors, [Apache License 2.0](https://github.com/Leonxlnx/tastecode/blob/dev/LICENSE).
+
+The Outlook logo in the pictures of the README is from [selfh.st/icons](https://selfh.st/icons), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0). Logos of other companies belong to them and only show what Keni Mail works with.
 
 ## License
 
