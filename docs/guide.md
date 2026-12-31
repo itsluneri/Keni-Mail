@@ -1,4 +1,4 @@
-# Keni Mail
+<p align="center"><picture><source media="(max-width: 700px)" srcset="../.github/readme/page-guide-phone.svg"><img src="../.github/readme/page-guide.svg" width="100%" align="top" alt="Guide. How everything in Keni works."></picture></p>
 
 A quiet, fast mail app for every account you have. Gmail, Outlook, IONOS, iCloud, or any address on your own domain, side by side in one window.
 
@@ -20,12 +20,6 @@ pnpm install
 
 ```bash
 pnpm start
-```
-
-To look around without an account, start it with made-up mail on local servers:
-
-```bash
-pnpm demo
 ```
 
 To work on the look, open only the page in a browser. Its mails are made up, nothing runs behind it, and changes show up right away on `localhost:5212/?all`. Without `?all` it shows a new look that is built piece by piece:
