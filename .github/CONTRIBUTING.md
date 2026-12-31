@@ -1,19 +1,23 @@
-# Contributing
+<p align="center"><picture><source media="(max-width: 700px)" srcset="readme/page-contributing-phone.svg"><img src="readme/page-contributing.svg" width="100%" align="top" alt="Contribute. Thanks for wanting to make Keni better."></picture></p>
 
-Thanks for having a look! Small fixes are always welcome. For anything bigger, please [open an issue](https://github.com/itsluneri/Keni-Mail/issues/new/choose) first, so you don’t build something that won’t fit.
+Small fixes are always welcome. For anything bigger, please [open an issue](https://github.com/itsluneri/Keni-Mail/issues/new/choose) first.
 
-## Getting started
+### Get it running
 
 You need Node 22.18 or newer and pnpm.
 
 ```bash
 pnpm install
-pnpm demo
+pnpm start
 ```
 
-`pnpm demo` starts the app with made-up mail on local servers, so you don’t need an account. `pnpm design` opens only the page in a browser. The rest is in the [guide](../docs/guide.md#run-it).
+To work on the look, `pnpm design` opens only the page in a browser, without an account. The rest is in the [guide](../docs/guide.md#run-it).
 
-## Before you send a pull request
+### What helps
+
+<p align="center"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="readme/panel-contributing-phone-dark.svg"><source media="(max-width: 700px)" srcset="readme/panel-contributing-phone.svg"><source media="(prefers-color-scheme: dark)" srcset="readme/panel-contributing-dark.svg"><img src="readme/panel-contributing.svg" width="100%" align="top" alt="One thing at a time: small changes get in faster. Show it: add a picture of before and after. Made-up mail only: no real addresses, passwords or keys. Ask first if it’s big, so you don’t build something for nothing."></picture></p>
+
+### Before you send it
 
 ```bash
 pnpm typecheck
@@ -21,10 +25,6 @@ pnpm test
 pnpm lint
 ```
 
-- Keep it to one thing, and say what changes for the people who use the app.
-- If you can see the change, add a picture of before and after.
-- Only use made-up mail in tests and pictures. Never add real addresses, passwords or keys.
-
-## License
-
 What you send in is licensed like the rest: under the [GPL-3.0](../LICENSE) with the [additional term](../ADDITIONAL-TERMS.md). Please only send what you’re allowed to share.
+
+<p align="center"><a href="https://github.com/itsluneri/Keni-Mail/blob/main/docs/guide.md"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="readme/nav-guide-phone-dark.svg"><source media="(max-width: 700px)" srcset="readme/nav-guide-phone.svg"><source media="(prefers-color-scheme: dark)" srcset="readme/nav-guide-dark.svg"><img src="readme/nav-guide.svg" width="26.19%" align="top" alt="Guide"></picture></a><a href="https://github.com/itsluneri/Keni-Mail/blob/main/.github/SUPPORT.md"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="readme/nav-help-phone-dark.svg"><source media="(max-width: 700px)" srcset="readme/nav-help-phone.svg"><source media="(prefers-color-scheme: dark)" srcset="readme/nav-help-dark.svg"><img src="readme/nav-help.svg" width="23.8%" align="top" alt="Get help"></picture></a><a href="https://github.com/itsluneri/Keni-Mail/blob/main/.github/CONTRIBUTING.md"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="readme/nav-join-phone-dark.svg"><source media="(max-width: 700px)" srcset="readme/nav-join-phone.svg"><source media="(prefers-color-scheme: dark)" srcset="readme/nav-join-dark.svg"><img src="readme/nav-join.svg" width="23.8%" align="top" alt="Contribute"></picture></a><a href="https://github.com/itsluneri/Keni-Mail/blob/main/.github/SECURITY.md"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="readme/nav-safe-phone-dark.svg"><source media="(max-width: 700px)" srcset="readme/nav-safe-phone.svg"><source media="(prefers-color-scheme: dark)" srcset="readme/nav-safe-dark.svg"><img src="readme/nav-safe.svg" width="26.19%" align="top" alt="Security"></picture></a></p>
