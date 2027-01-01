@@ -25,7 +25,7 @@ import { deedOf } from './keymap.ts'
 import { atButton, Menu, type At, type Content, type Item } from './menu.tsx'
 import { laterMenu } from './menus.ts'
 import { flyOut, openComposer, openSuggestions } from './write-motion.ts'
-import { FADE, LATE, MOVE, still } from './motion.ts'
+import { FADE, LATE, MOVE, scrollTo, still } from './motion.ts'
 import { REWRITES } from './rewrites.ts'
 import { homeOf, nextId, senderOf, senders, settings } from './settings.ts'
 import { Sign, type SignName } from './signs.tsx'
@@ -274,6 +274,23 @@ export function Write(props: {
       sending.current = !at
       props.send({ ...it, html }, at)
     })
+  }
+
+  /** The buttons lie over the end of the sheet, so the line one is in moves up if they would cover it. */
+  const style = (on: boolean) => {
+    setStyling(on)
+    const room = sheet.current!
+    const at = getSelection()
+    if (!on || !at?.focusNode || !editor.current!.contains(at.focusNode)) return
+    const range = document.createRange()
+    range.setStart(at.focusNode, at.focusOffset)
+    const { focusNode: node } = at
+    const line =
+      range.getClientRects()[0] ??
+      (node instanceof Element ? (node.children[at.focusOffset] ?? node) : node.parentElement!)
+        .getBoundingClientRect()
+    const hidden = line.bottom + 14 - (room.getBoundingClientRect().bottom - STYLES_TALL)
+    if (hidden > 0 && hidden <= STYLES_TALL + 14) scrollTo(room, room.scrollTop + hidden)
   }
 
   const attach = (list: FileList | null) => {
@@ -538,7 +555,7 @@ export function Write(props: {
             <div className="write-in">
               <Glides
                 className="write-paper"
-                of={[copies.cc, copies.bcc, titled, !!note, styling, along].join()}
+                of={[copies.cc, copies.bcc, titled, !!note, along].join()}
               >
                 <div className="write-row">
                   {mail && (
@@ -772,7 +789,7 @@ export function Write(props: {
                     </button>
                   </div>
                 )}
-                {styling && <Styles editor={editor} change={typed} />}
+                <Styles open={styling} editor={editor} change={typed} />
               </Glides>
               <div className="write-base">
                 <button type="button" className="pill" data-main onClick={() => send()}>
@@ -792,7 +809,7 @@ export function Write(props: {
                   icon="type"
                   label="Text style"
                   on={styling}
-                  onClick={() => setStyling(!styling)}
+                  onClick={() => style(!styling)}
                 />
                 {ai && !support && (
                   <Tool
@@ -1105,6 +1122,8 @@ const STYLES: [command: string, icon: SignName, label: string, key?: string][] =
   ['quote', 'quote', 'Quote', '>'],
   ['code', 'code', 'Code', '`'],
 ]
+/** As high as in write.css. */
+const STYLES_TALL = 41
 const TITLES = 'h1, h2, h3, h4'
 
 const active = (command: string) => {
@@ -1129,9 +1148,14 @@ function run(command: string) {
 }
 
 /** Everything Markdown can do, for those who like buttons better. */
-function Styles(props: { editor: RefObject<HTMLDivElement | null>; change: () => void }) {
+function Styles(props: {
+  open: boolean
+  editor: RefObject<HTMLDivElement | null>
+  change: () => void
+}) {
   const [on, setOn] = useState<string[]>([])
   useEffect(() => {
+    if (!props.open) return
     const look = () => {
       const node = getSelection()?.anchorNode
       if (node && props.editor.current?.contains(node))
@@ -1140,9 +1164,15 @@ function Styles(props: { editor: RefObject<HTMLDivElement | null>; change: () =>
     look()
     document.addEventListener('selectionchange', look)
     return () => document.removeEventListener('selectionchange', look)
-  }, [])
+  }, [props.open])
   return (
-    <div className="write-styles" role="toolbar" aria-label="Text style">
+    <div
+      className="write-styles"
+      role="toolbar"
+      aria-label="Text style"
+      data-open={props.open || undefined}
+      inert={!props.open}
+    >
       {STYLES.map(([command, icon, label, key]) => (
         <button
           key={command}

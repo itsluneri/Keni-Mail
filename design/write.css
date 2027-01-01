@@ -237,10 +237,17 @@
 }
 
 .write-scroll {
-  height: min(44vh, 174px);
+  --tall: min(44vh, 174px);
+  height: var(--tall);
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: #d4d4d8 transparent;
+  transition: height var(--move);
+}
+
+/* It gives the buttons exactly the room they take, so nothing else moves. */
+.write-scroll:has(~ .write-styles[data-open]) {
+  height: calc(var(--tall) - 41px);
 }
 
 .write-text {
@@ -293,9 +300,32 @@
 .write-styles {
   display: flex;
   gap: 2px;
-  padding: 5px 14px;
-  border-top: 1px solid #f0f0f2;
+  height: 0;
+  padding: 0 14px;
   background: #ffffff;
+  box-shadow: inset 0 1px #f0f0f2;
+  overflow: clip;
+  transition: height var(--move);
+}
+
+.write-styles[data-open] {
+  height: 41px;
+}
+
+.write-styles > .tab {
+  flex: none;
+  margin-top: 6px;
+}
+
+/* Only seen while there is room for all of them, so none is ever cut in half. */
+.write-styles > .tab > .sign {
+  opacity: 0;
+  transition: opacity 70ms ease;
+}
+
+.write-styles[data-open] > .tab > .sign {
+  opacity: 1;
+  transition: opacity var(--fade) 90ms;
 }
 
 .write-styles > [aria-pressed='true'],
@@ -414,5 +444,9 @@
 @media (prefers-reduced-motion: reduce) {
   .write-text[data-busy] {
     animation: none;
+  }
+
+  .write-styles > .tab > .sign {
+    transition: none !important;
   }
 }
