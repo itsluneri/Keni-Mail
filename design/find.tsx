@@ -1,3 +1,4 @@
+import { match } from './match.tsx'
 import './find.css'
 import {
   useEffect,
@@ -8,7 +9,16 @@ import {
   type KeyboardEvent as Key,
 } from 'react'
 import { ui } from './desk.ts'
-import { enter, glide, look, settle, vanish, type Way } from './find-motion.ts'
+import {
+  enter,
+  glide,
+  look,
+  restoreFilters,
+  searchMotion,
+  settle,
+  vanish,
+  type Way,
+} from './find-motion.ts'
 import { deedOf } from './keymap.ts'
 import { DAYS as DATES, type Query } from './mails.ts'
 import { MOVE } from './motion.ts'
@@ -98,13 +108,13 @@ export function Find({
   const [size, setSize] = useState({ tall: 0, bar: 40, keep: 0, ends: 0 })
   // Folding up to the circle first, and only then empty.
   const [clearing, setClearing] = useState(false)
-  // Whatever is drawn for the first time takes a moment, and the first opening would hang. So it opens
-  // once while the page loads, too faint to see: 2 is open, 1 is closed again.
-  const [warm, setWarm] = useState(2)
+  const motion = useRef<ReturnType<typeof searchMotion>>(undefined)
+  const panel = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   const line = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const previous = useRef<HTMLDivElement>(null)
   // How the next list comes in, where the bar's content stood, and from where the new tag comes.
   const way = useRef<Way>('open')
   const stood = useRef(new Map<Element, DOMRect>())
@@ -159,6 +169,8 @@ export function Find({
 
   const clear = () => {
     if (!open) return setClearing(true)
+    setAt(-1)
+    if (!waiting) way.current = 'type'
     line.current!.querySelectorAll<HTMLElement>('[data-tag]').forEach(vanish)
     change([], waiting ? 'back' : 'stay')
   }
@@ -269,8 +281,20 @@ export function Find({
   }, [clearing])
 
   useLayoutEffect(() => {
-    // When the card opens, the filters are just there.
-    if (way.current !== 'open') enter(list.current!, way.current)
+    motion.current = searchMotion(panel.current!)
+    return motion.current.finish
+  }, [])
+
+  useLayoutEffect(() => {
+    motion.current!.show(open, list.current!)
+  }, [open])
+
+  useLayoutEffect(() => {
+    const old = previous.current
+    previous.current = list.current
+    if (!open) return
+    if (way.current === 'type' && grid && old) return restoreFilters(list.current!, old)
+    enter(list.current!, way.current)
   }, [view])
 
   useLayoutEffect(() => {
@@ -292,25 +316,6 @@ export function Find({
   }, [open])
 
   useEffect(() => {
-    if (!warm) return
-    // Works its size out now. Otherwise a page that draws nothing yet would show it closing later.
-    field.current!.getBoundingClientRect()
-    // A page nobody sees yet draws nothing. Then the icon must not wait for it.
-    // It closes first and is seen again only after that, also when the page is slow to start.
-    const late = setTimeout(() => setWarm(warm - 1), 300)
-    const frames = warm === 2 ? 4 : 1
-    let id = 0
-    const next = (left: number) => {
-      id = requestAnimationFrame(() => (left > 1 ? next(left - 1) : setWarm(warm - 1)))
-    }
-    next(frames)
-    return () => {
-      cancelAnimationFrame(id)
-      clearTimeout(late)
-    }
-  }, [warm])
-
-  useEffect(() => {
     const slash = (e: KeyboardEvent) => {
       if (deedOf(e) !== 'search' || ui.get().panel || ui.get().finder) return
       e.preventDefault()
@@ -318,14 +323,51 @@ export function Find({
     }
     addEventListener('keydown', slash)
     return () => removeEventListener('keydown', slash)
-  }, [])
+  }, [clearing])
+
+  const chips = tags.map((tag) => (
+    <button
+      key={tag.id}
+      type="button"
+      className="tag"
+      data-tag
+      aria-label={`Remove ${tag.filter.label} ${tag.value ?? ''}`}
+      onClick={() => remove(tag)}
+    >
+      <span className="tag-back" />
+      <Sign name={tag.filter.icon} size={16} />
+      {tag.filter.values ? <i>{tag.filter.word}</i> : <b>{tag.filter.label}</b>}
+      {tag.value && <b data-value>{tag.value}</b>}
+    </button>
+  ))
+  const controls = (
+    <>
+      <button
+        type="button"
+        className="tab only-icon"
+        aria-label="Search"
+        aria-expanded={open}
+        onClick={() => show(!open)}
+      >
+        <Sign name="search" size={16} />
+      </button>
+      <button
+        type="button"
+        className="tab only-icon find-clear"
+        aria-label="Clear the search"
+        onClick={clear}
+      >
+        <Sign name="close" size={14} />
+      </button>
+    </>
+  )
 
   return (
     <div
+      ref={panel}
       className="find"
-      data-open={open || warm === 2 || undefined}
-      data-warm={warm > 0 || undefined}
-      data-full={kept || undefined}
+      data-open={open || undefined}
+      data-full={full || undefined}
       data-kept={kept || undefined}
       style={
         {
@@ -345,50 +387,28 @@ export function Find({
         if (e.target !== field.current) e.preventDefault()
       }}
     >
-      <div className="find-shade" />
-      <div className="find-card cut">
-        <div className="find-face cut" onClick={() => !open && show(true)}>
-          <button
-            type="button"
-            className="tab only-icon"
-            aria-label="Search"
-            aria-expanded={open}
-            onClick={(e) => {
-              e.stopPropagation()
-              show(!open)
-            }}
-          >
-            <Sign name="search" size={16} />
-          </button>
-          <button
-            type="button"
-            className="tab only-icon find-clear"
-            aria-label="Clear the search"
-            onClick={(e) => {
-              e.stopPropagation()
-              clear()
-            }}
-          >
-            <Sign name="close" size={14} />
-          </button>
-          {/* Always there, only covered. So the first opening has nothing left to draw. */}
-          <div className="find-inner" ref={inner} inert={!open}>
+      <div
+        className="find-origin"
+        inert={open}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) show(true)
+        }}
+      >
+        {controls}
+        {full && (
+          <div className="find-line" inert>
+            {chips}
+            <span>{text}</span>
+          </div>
+        )}
+      </div>
+      <div className="find-card" inert={!open}>
+        <div className="find-shade" />
+        <div className="find-face">
+          {controls}
+          <div className="find-inner" ref={inner}>
             <div className="find-line" ref={line}>
-              {tags.map((tag) => (
-                <button
-                  key={tag.id}
-                  type="button"
-                  className="tag"
-                  data-tag
-                  aria-label={`Remove ${tag.filter.label} ${tag.value ?? ''}`}
-                  onClick={() => remove(tag)}
-                >
-                  <span className="tag-back" />
-                  <Sign name={tag.filter.icon} size={16} />
-                  {tag.filter.values ? <i>{tag.filter.word}</i> : <b>{tag.filter.label}</b>}
-                  {tag.value && <b data-value>{tag.value}</b>}
-                </button>
-              ))}
+              {chips}
               <input
                 ref={field}
                 value={text}
@@ -408,7 +428,7 @@ export function Find({
               >
                 {picks.map((row, i) => (
                   <button
-                    key={same(row)}
+                    key={!row.filter && !waiting ? 'query' : same(row)}
                     type="button"
                     tabIndex={-1}
                     data-on={i === at || undefined}
@@ -422,11 +442,11 @@ export function Find({
                     {row.filter && (
                       <span data-flies>
                         <Sign name={row.filter.icon} size={16} />
-                        {row.value ? row.filter.word : row.filter.label}
+                        {row.value ? row.filter.word : <b>{match(row.filter.label, text)}</b>}
                       </span>
                     )}
                     {row.value && (row.filter || waiting) && (
-                      <b data-flies={!row.filter || undefined}>{row.value}</b>
+                      <b data-flies={!row.filter || undefined}>{match(row.value, text)}</b>
                     )}
                     {row.value && !row.filter && !waiting && <b>Search for “{row.value}”</b>}
                     {row.more && <small>{row.more}</small>}

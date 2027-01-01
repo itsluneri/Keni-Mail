@@ -1,4 +1,4 @@
-import { FADE, MOVE, still, TURN } from './motion.ts'
+import { FADE, MOVE, still, TOUCH, TURN } from './motion.ts'
 
 /** How something new comes in: with the card, one step further, one step back, or while typing. */
 export type Way = 'open' | 'on' | 'back' | 'type'
@@ -76,4 +76,107 @@ export function vanish(tag: HTMLElement) {
   copy.style.cssText = `position: absolute; left: ${tag.offsetLeft}px; top: ${tag.offsetTop}px; z-index: -1; pointer-events: none`
   tag.parentElement!.append(copy)
   copy.animate({ opacity: [1, 0] }, { ...FADE, fill: 'forwards' }).onfinish = () => copy.remove()
+}
+
+/** Keep the last suggestion underneath the filters until their first row is visible. */
+export function restoreFilters(grid: HTMLElement, suggestion: HTMLElement) {
+  if (still()) return
+  suggestion.inert = true
+  suggestion.style.position = 'absolute'
+  suggestion.style.inset = '2px 0 auto'
+  grid.before(suggestion)
+  const fade = suggestion.animate({ opacity: [1, 0] }, { duration: 120, fill: 'forwards' })
+  fade.onfinish = () => suggestion.remove()
+  grid.animate({ opacity: [0, 1] }, { duration: 150 })
+  grid.animate({ translate: ['0 4px', '0 0'] }, TOUCH)
+  return () => suggestion.remove()
+}
+
+/** The sheet stays at its full width. Closing holds the entrance where it is and
+    slides that entire frame away. Reopening retraces only the unfinished exit. */
+export function searchMotion(panel: HTMLElement) {
+  const card = panel.querySelector<HTMLElement>('.find-card')!
+  const face = panel.querySelector<HTMLElement>('.find-face')!
+  const line = panel.querySelector<HTMLElement>('.find-line')!
+  const clamp = (x: number) => Math.max(0, Math.min(1, x))
+  const smooth = (x: number) => x * x * (3 - 2 * x)
+  const out = (x: number) => 1 - (1 - clamp(x)) ** 4
+  const duration = 500
+  const leave = 220
+  let rows: { element: HTMLElement; delay: number }[] = []
+  let elapsed = 0
+  let exit = 0
+  let frame = 0
+
+  function slide(element: HTMLElement, progress: number, distance: number) {
+    element.style.opacity = String(out(progress * 3))
+    element.style.translate = `${distance * (1 - out(progress))}px 0`
+  }
+
+  function paint() {
+    const p = clamp(elapsed / duration)
+    const away = smooth(exit / leave)
+    const fade = clamp(elapsed / 165)
+    const lens = smooth(clamp(elapsed / 200)) * (1 - away)
+    panel.style.setProperty('--lens', String(lens))
+    card.style.setProperty('--surface', String(fade * (2 - fade) * (1 - away)))
+    card.style.setProperty('--content', String(1 - away))
+    const scale = 1 + 0.008 * (256 / 27) * p * (1 - p) ** 3
+    card.style.transform = `translateX(${10 * (1 - p) ** 4 + 16 * away}px) scale(${scale})`
+    const radius = 1.1 * (1 - clamp(p * 1.6)) ** 2 * (1 - away)
+    face.style.filter = radius > 0 ? `blur(${radius}px)` : ''
+    slide(line, p, 4.5)
+    for (const { element, delay } of rows) slide(element, (elapsed - delay) / duration, 10)
+  }
+
+  function finish() {
+    cancelAnimationFrame(frame)
+    delete panel.dataset.moving
+    panel.style.removeProperty('--lens')
+    card.style.removeProperty('--surface')
+    card.style.removeProperty('--content')
+    card.style.transform = ''
+    face.style.filter = ''
+    for (const element of [line, ...rows.map((row) => row.element)]) {
+      element.style.opacity = ''
+      element.style.translate = ''
+    }
+    rows = []
+  }
+
+  function show(open: boolean, list: HTMLElement) {
+    cancelAnimationFrame(frame)
+    if (still() || (!open && !elapsed)) {
+      elapsed = open ? duration : 0
+      exit = 0
+      return finish()
+    }
+    if (open && !elapsed) {
+      const columns = getComputedStyle(list).gridTemplateColumns.split(' ').length
+      rows = Array.from(list.children, (element, i) => ({
+        element: element as HTMLElement,
+        delay: 30 + Math.floor(i / columns) * 45,
+      }))
+    }
+    panel.dataset.moving = ''
+    const end = duration + (rows.at(-1)?.delay ?? 0)
+    let last = performance.now()
+    function tick(now: number) {
+      const delta = Math.max(0, now - last)
+      last = Math.max(now, last)
+      if (!open) exit = Math.min(leave, exit + delta)
+      else if (exit) exit = Math.max(0, exit - delta)
+      else elapsed = Math.min(end, elapsed + delta)
+      if (open ? !exit && elapsed === end : exit === leave) {
+        elapsed = open ? duration : 0
+        exit = 0
+        return finish()
+      }
+      paint()
+      frame = requestAnimationFrame(tick)
+    }
+    tick(last)
+  }
+
+  return { show, finish }
 }

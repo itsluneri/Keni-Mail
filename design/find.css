@@ -1,194 +1,160 @@
-/* How far the card is open and how wide it is, both from 0 to 1, how high it is, and how high its bar is.
-   Folded up it is a circle, or as wide as what was searched for. Everything that moves
-   with the card is calculated from these, so it moves together, and in fractions of a pixel. They are
-   only handed down to the few parts that need them, all others would be recalculated for nothing. */
-@property --w {
-  syntax: '<number>';
-  inherits: false;
-  initial-value: 0;
-}
-
-@property --o {
-  syntax: '<number>';
-  inherits: false;
-  initial-value: 0;
-}
-
-@property --h {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 30px;
-}
-
-@property --edge {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-
 @property --line {
   syntax: '<length>';
   inherits: false;
   initial-value: 40px;
 }
 
-/* The card slides out as one sheet: the icon, the bar and the filters keep their places on it. */
+/* The toolbar keeps its own 30px button or query pill underneath the sheet.
+   Its width can change without cropping or relocating the open search. */
 .find {
+  --search-radius: 20px;
+  --search-inset: 6px;
   --wide: min(464px, 100vw - 126px);
-  /* How far the open card reaches over Write. */
   --over: 0px;
-  --o: 0;
-  --w: var(--keep);
-  --h: 30px;
-  --line: var(--bar);
+  --lens: 0;
   position: relative;
   z-index: 5;
   flex: none;
-  /* The place it takes in the row, also while the open card lies over it. */
   width: calc(30px + var(--keep) * (var(--wide) - 30px));
   height: 30px;
-  transition:
-    width var(--move),
-    --o var(--move),
-    --w var(--move),
-    --h var(--move),
-    --line var(--move);
+  transition: width var(--move);
 }
 
 .find[data-open] {
-  --o: 1;
-  --w: 1;
-  --h: var(--tall);
+  --lens: 1;
 }
 
-.find[data-warm] {
-  transition: none;
-}
-
-.find[data-warm] > * {
-  opacity: 0.005;
-}
-
-.find-shade,
-.find-card,
-.find-face,
-.find-inner,
-.find-line,
-.find-lists,
-.find-face > .tab {
-  --o: inherit;
-  --w: inherit;
-  --h: inherit;
-  --line: inherit;
-}
-
-/* The shadow has the size of the card at every moment, and comes and goes with it. */
-.find-shade {
+/* Keep the returning magnifier above the fading white surface. */
+.find-origin {
   position: absolute;
-  top: calc(var(--o) * -5px);
-  right: calc(var(--o) * -1 * var(--over));
-  width: calc(30px + var(--w) * (var(--wide) - 30px));
-  height: var(--h);
-  border-radius: calc(15px + var(--o) * 5px);
-  box-shadow: var(--float);
-
-  opacity: var(--o);
-  pointer-events: none;
-}
-
-/* The gray one is the edge, the white one in it leaves a pixel of it and holds everything else. */
-.find-card {
-  /* What is cut off from the open card at each side. */
-  --t: calc((1 - var(--o)) * 5px);
-  --r: calc((1 - var(--o)) * var(--over));
-  --b: calc(480px - var(--h) - (1 - var(--o)) * 5px);
-  --l: calc((1 - var(--w)) * (var(--wide) - 30px) - (1 - var(--o)) * var(--over));
-  --q: calc(15px + var(--o) * 5px);
-  position: absolute;
-  top: -5px;
-  right: calc(-1 * var(--over));
-  width: var(--wide);
-  height: 480px;
-  background: #e4e4e7;
-}
-
-.find-face {
-  /* Where the left edge of the card is. Everything on the sheet moves with it. */
-  --edge: calc((1 - var(--w)) * (var(--wide) - 30px) - (1 - var(--o)) * var(--over));
-  --t: calc((1 - var(--o)) * 5px + 1px);
-  --r: calc((1 - var(--o)) * var(--over) + 1px);
-  --b: calc(480px - var(--h) - (1 - var(--o)) * 5px + 1px);
-  --l: calc(var(--edge) + 1px);
-  --q: calc(13.6px + var(--o) * 5px);
-  position: absolute;
+  z-index: 1;
   inset: 0;
-  background: #ffffff;
-}
-
-.find-face > .tab,
-.find-inner {
-  --edge: inherit;
-  translate: calc(var(--edge) - (1 - var(--o)) * 5px) 0;
-}
-
-.find-face > .tab {
-  position: absolute;
-  z-index: 2;
-  top: 5px;
-  left: 5px;
-  /* As dark as the one in Write next to it. */
-  color: #171717;
-}
-
-.find-face > .tab::before {
-  background: #e4e4e7;
-}
-
-/* In a bar the icon is only a sign, it needs no card of its own. */
-.find:is([data-open], [data-kept]) .find-face > .tab:first-child::before {
-  opacity: 0;
-}
-
-/* Folded up with something in it, all of it turns gray like Write and opens on a click. */
-.find-face {
+  overflow: clip;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #e4e4e7;
+  opacity: calc(1 - var(--lens));
   transition: background-color var(--fade);
 }
 
-.find[data-kept]:not([data-open]) .find-face:hover {
+.find[data-kept] .find-origin:hover {
   background: #e4e4e7;
   transition-delay: var(--late);
 }
 
-/* Clears the search. It stands at the right end, which never moves. */
-.find-face > .find-clear {
+.find-origin .find-line {
+  width: var(--wide);
+  translate: -5px -5px;
+  pointer-events: none;
+  mask-image: linear-gradient(to right, #000 var(--ends), transparent calc(var(--ends) + 18px));
+}
+
+.find-origin .find-line > span {
+  white-space: pre;
+  padding-bottom: 2px;
+}
+
+.find-card {
+  position: absolute;
+  isolation: isolate;
+  top: -5px;
+  right: calc(-1 * var(--over));
+  width: var(--wide);
+  height: var(--tall);
+  transform-origin: right 18px;
+}
+
+.find:is([data-open], [data-moving]) .find-card {
+  transition: height var(--move);
+}
+
+.find:not([data-open], [data-moving]) .find-card {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.find-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--search-radius);
+  background: #fff;
+  border: 1px solid #e4e4e7;
+  box-shadow: var(--float);
+  opacity: var(--surface, 1);
+  pointer-events: none;
+}
+
+.find-face {
+  position: relative;
+  height: 100%;
+  border-radius: var(--search-radius);
+  overflow: clip;
+}
+
+.find-inner {
+  opacity: var(--content, 1);
+}
+
+.find :is(.find-origin, .find-face) > .tab {
+  position: absolute;
+  z-index: 2;
+  color: #171717;
+}
+
+.find-origin > .tab:first-child {
+  top: 0;
+  left: 0;
+  scale: calc(1 + 0.18 * var(--lens));
+}
+
+.find-face > .tab:first-child {
+  top: 5px;
+  left: 5px;
+  opacity: var(--lens);
+  scale: calc(0.9 + 0.1 * var(--lens));
+}
+
+.find-origin > .tab::before {
+  background: #e4e4e7;
+}
+
+.find[data-full] .find-origin > .tab:first-child::before,
+.find-face > .tab:first-child::before {
+  opacity: 0;
+}
+
+.find :is(.find-face, .find-origin) > .find-clear {
   top: 8px;
-  right: calc((1 - var(--o)) * var(--over) + 3px);
-  left: auto;
+  right: 3px;
   width: 24px;
   height: 24px;
   border-radius: 12px;
   color: #6b6b6b;
   opacity: 0;
-  translate: none;
   visibility: hidden;
   transition:
     opacity var(--fade),
     color var(--fade),
-    visibility var(--fade);
+    visibility var(--fade),
+    var(--press, filter 0ms);
 }
 
+.find .find-origin > .find-clear {
+  top: 3px;
+}
+
+.find[data-kept] .find-origin > .find-clear,
 .find[data-full] .find-face > .find-clear {
-  opacity: 1;
-  visibility: visible;
+  visibility: inherit;
+  opacity: var(--surface, 1);
 }
 
-.find-face > .find-clear::before {
+.find[data-moving] .find-face > .find-clear {
+  transition: var(--press, none);
+}
+
+.find .find-clear::before {
   background: #d9d9dd;
-}
-
-/* What doesn't fit into the folded bar fades out in front of the clear button. */
-.find[data-kept]:not([data-open]) .find-line {
-  mask-image: linear-gradient(to right, #000 var(--ends), transparent calc(var(--ends) + 18px));
 }
 
 .find-line {
@@ -223,8 +189,19 @@
 
 /* When the bar gets a second line or loses it, the list glides along with the edge of the card. */
 .find-lists {
+  --line: var(--bar);
+  transition: --line var(--move);
   position: relative;
   translate: 0 calc(var(--line) - var(--bar));
+}
+
+.find-lists::before {
+  content: '';
+  display: block;
+  height: 2px;
+  margin: 0 12px;
+  background: #e7e7ea;
+  opacity: var(--surface, 1);
 }
 
 .find :is(b, i, small, p) {
@@ -238,13 +215,13 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 2px;
-  padding: 2px 8px 8px;
+  padding: var(--search-inset) 8px;
 }
 
 .find-rows {
   display: grid;
   gap: 1px;
-  padding: 1px 6px 6px;
+  padding: var(--search-inset);
 }
 
 .find-lists button,
@@ -261,14 +238,14 @@
   height: 30px;
   padding: 0 9px;
   border-radius: 15px;
-  transition: background-color var(--fade);
+  transition: background-color var(--fade), var(--press, filter 0ms);
 }
 
 .find-rows button {
   gap: 7px;
   height: 38px;
   padding: 0 14px 0 10px;
-  border-radius: 19px;
+  border-radius: calc(var(--search-radius) - var(--search-inset));
 }
 
 .find-lists span {
