@@ -61,7 +61,7 @@ export function grab(
   const line = menu && o.from.closest('button')
   const box = menu ? around(o.from.getBoundingClientRect()) : o.from.getBoundingClientRect()
   const wide = new Map(
-    Array.from(nav.children as HTMLCollectionOf<HTMLElement>, (tab) => [
+    Array.from(nav.querySelectorAll<HTMLElement>(':scope > .tab'), (tab) => [
       tab.dataset.name,
       tab.offsetWidth,
     ]),

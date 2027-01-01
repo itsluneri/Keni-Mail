@@ -11,7 +11,7 @@ import {
 import { Glides } from './glides.tsx'
 import { atButton, Menu, type At, type Content } from './menu.tsx'
 import { handOver, morph, takeOver } from './morph.ts'
-import { FADE, MOVE, scrollTo } from './motion.ts'
+import { FADE, MOVE, rise, scrollTo } from './motion.ts'
 import { Sign } from './signs.tsx'
 
 /** Keeps what was there until nobody sees it any more. */
@@ -105,7 +105,9 @@ function showAll(from: Element, to: Element) {
   const room = from.closest('.paper')
   if (!room) return
   const { top, bottom } = room.getBoundingClientRect()
-  const below = to.getBoundingClientRect().bottom + 14 - bottom
+  // It can go on below the edge that one sees.
+  const hidden = parseFloat(getComputedStyle(room).scrollPaddingBottom) || 0
+  const below = to.getBoundingClientRect().bottom + 14 - (bottom - hidden)
   const above = from.getBoundingClientRect().top - top - 58
   if (below > 0) scrollTo(room, room.scrollTop + Math.max(0, Math.min(below, above)))
 }
@@ -149,10 +151,14 @@ export function Way(props: {
   children: ReactNode
 }) {
   const line = useRef<HTMLButtonElement>(null)
+  const inside = useRef<HTMLElement>(null)
+  const last = useRef<HTMLElement>(null)
   // What opens comes into view, as much of it as there is room for.
   useLayoutEffect(() => {
-    const inside = props.open && line.current?.nextElementSibling
-    if (inside) showAll(line.current!, inside)
+    if (!props.open || !inside.current) return
+    showAll(line.current!, inside.current)
+    rise(inside.current, last.current)
+    last.current = inside.current
   }, [props.open])
   return (
     <>
@@ -169,7 +175,7 @@ export function Way(props: {
         <Sign name="chevron-down" size={14} />
       </button>
       {props.open && (
-        <Glides className="inside" of={props.of}>
+        <Glides box={inside} className="inside" data-rises="" of={props.of}>
           {props.children}
         </Glides>
       )}
@@ -308,6 +314,15 @@ export function Drawer(props: { open: boolean; className: string; children: Reac
     </div>
   )
 }
+
+/** Each layer adds a little more blur to the one above it. */
+export const PaperBlur = () => (
+  <div className="paper-blur" aria-hidden>
+    {[0.016, 0.061, 0.126, 0.207, 0.3, 0.405, 0.519, 0.643].map((weight, i) => (
+      <i key={i} style={{ '--start': `${i * 9}px`, '--weight': weight } as CSSProperties} />
+    ))}
+  </div>
+)
 
 /** Where something runs out at the bottom it gets soft, in two steps, so nobody sees where that begins. */
 export const FootBlur = () => (

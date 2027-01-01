@@ -9,6 +9,35 @@
   width: var(--wide);
 }
 
+.write[data-expanded] {
+  width: min(960px, 100% - 32px);
+  left: max(16px, 50% - 480px);
+  height: calc(100% - 68px);
+}
+
+.write-edge,
+.write-face,
+.write-in {
+  height: 100%;
+}
+
+.write-in,
+.write-paper {
+  display: flex;
+  flex-direction: column;
+}
+
+.write-paper,
+.write-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.write-paper > :not(.write-scroll),
+.write-base {
+  flex: none;
+}
+
 .write-shade {
   position: absolute;
   inset: 0;
@@ -434,6 +463,12 @@
   .write {
     --wide: calc(100% - 16px);
     bottom: 8px;
+  }
+
+  .write[data-expanded] {
+    width: var(--wide);
+    left: 8px;
+    height: calc(100% - 56px);
   }
 
   .write-more {

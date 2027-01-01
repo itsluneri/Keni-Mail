@@ -206,14 +206,16 @@
   opacity: 0;
 }
 
+/* It points to the side while folded, and down at what is open. */
 .way > .sign:last-child {
   flex: none;
   color: #a1a1a8;
+  rotate: -90deg;
   transition: rotate var(--move);
 }
 
 .way[aria-expanded='true'] > .sign:last-child {
-  rotate: 180deg;
+  rotate: 0deg;
 }
 
 .inside {
@@ -476,31 +478,82 @@ textarea.input {
   display: grid;
   min-height: 0;
   timeline-scope: --paper;
+  border-radius: var(--round-card) var(--round-card) 20px 20px;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 5%),
+    0 1px 3px rgb(0 0 0 / 4%);
+  overflow: clip;
 }
 
-.paper-box > .paper {
+/* A blur mirrors what is at its own edge, which makes text there dark and smeared, and takes in the gray behind
+   round corners. So paper and blur go on below the edge, and this cuts them off. It is a mask, because
+   right inside round corners or a clip-path the browser leaves out the masks of the blur. */
+.paper-cut {
+  --below: 24px;
+  display: grid;
+  min-height: 0;
+  mask: linear-gradient(#000 0 0);
+}
+
+.paper-cut > .paper {
+  margin-bottom: calc(-1 * var(--below));
+  padding-bottom: var(--below);
+  scroll-padding-bottom: var(--below);
+  border-radius: 0;
+  box-shadow: none;
   scroll-timeline: --paper block;
 }
 
-.paper-box > .foot-blur {
-  inset: auto 10px 1px;
-  height: 48px;
+.paper-blur {
+  position: absolute;
+  inset: auto 0 calc(-1 * var(--below));
+  height: calc(72px + var(--below));
+  z-index: 5;
+  pointer-events: none;
 }
 
-.paper-box > .foot-blur > i {
+/* Text also gets lighter towards the edge, under the blur, or it stands there as a dark streak. */
+.paper-cut::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 4;
+  height: 44px;
+  background: linear-gradient(to top, #ffffff, rgb(255 255 255 / 0));
   opacity: 0;
-  animation: foot-blur linear both;
+  pointer-events: none;
+  animation: paper-fade linear both;
   animation-timeline: --paper;
   animation-range: calc(100% - 28px) 100%;
 }
 
-@keyframes foot-blur {
+@keyframes paper-fade {
   from {
     opacity: 1;
   }
 
   to {
     opacity: 0;
+  }
+}
+
+.paper-blur > i {
+  position: absolute;
+  inset: 0;
+  /* Only soften the join between successive radii. */
+  mask-image: linear-gradient(transparent var(--start), #000 calc(var(--start) + 9px));
+  animation: paper-blur linear both;
+  animation-timeline: --paper;
+  animation-range: calc(100% - 28px) 100%;
+}
+
+@keyframes paper-blur {
+  from {
+    backdrop-filter: blur(calc(8px * var(--weight)));
+  }
+
+  to {
+    backdrop-filter: none;
   }
 }
 
