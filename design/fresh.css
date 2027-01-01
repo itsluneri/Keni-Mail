@@ -1,29 +1,125 @@
-/* The changelog in a menu: every update with its day, the newest first. */
+/* What's new: the latest update on the sky of keni.app, what one can try, and the updates before it. */
 .fresh {
-  max-height: min(60vh, 460px);
-  margin: 0 -6px -6px;
-  padding: 6px 20px 18px;
-  overflow: hidden auto;
-  scrollbar-width: thin;
-  scrollbar-color: #d4d4d8 transparent;
   user-select: text;
 }
 
-/* The words come in where the gray lines were. */
-.fresh > article {
-  transition: opacity var(--fade);
+.paper-box:has(.fresh) {
+  flex: 1;
 }
 
-@starting-style {
-  .fresh > article {
-    opacity: 0;
+/* It also goes on above the edge, for the blur up there. The reason stands at .paper-cut. */
+.paper-cut > .fresh {
+  margin-top: calc(-1 * var(--below));
+}
+
+/* The blur at the top grows with the first bit one scrolls. */
+.paper-blur[data-top] {
+  inset: calc(-1 * var(--below)) 0 auto;
+}
+
+.paper-blur[data-top] > i {
+  mask-image: linear-gradient(to top, transparent var(--start), #000 calc(var(--start) + 9px));
+  animation-direction: reverse;
+  animation-range: 0px 72px;
+}
+
+/* And once the white sheet is up there, it gets lighter towards the edge, like at the bottom. */
+.paper-cut:has(> .fresh)::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 4;
+  height: 44px;
+  background: linear-gradient(#ffffff, rgb(255 255 255 / 0));
+  pointer-events: none;
+  animation: paper-fade linear both reverse;
+  animation-timeline: --paper;
+  animation-range: 364px 404px;
+}
+
+.fresh header {
+  position: relative;
+  isolation: isolate;
+  height: calc(420px + var(--below));
+  padding: calc(40px + var(--below)) 24px 0;
+  background: #0f28b8;
+  color: #ffffff;
+  text-align: center;
+  overflow: clip;
+}
+
+/* The sky. It is a little darker where the words are, so they can be read on the bright part too. */
+.fresh header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(rgb(10 30 150 / 62%), rgb(10 30 150 / 50%) 40%, rgb(10 30 150 / 0) 75%),
+    url('./sky.webp') center / cover;
+}
+
+/* On the way down what is further away stays behind: the sky stands still, then come the words, then the app. The sheet
+   slides over all of them. Each one goes back down by a part of what has been scrolled. */
+@media (prefers-reduced-motion: no-preference) {
+  .fresh header::before,
+  .fresh header > * {
+    animation: fresh-behind linear both;
+    animation-timeline: --paper;
+    animation-range: 0px 420px;
+  }
+
+  .fresh header::before {
+    --behind: 420px;
+  }
+
+  .fresh header > :is(time, h2, p) {
+    --behind: 390px;
+    position: relative;
+    animation-name: fresh-behind, fresh-leaves;
+    animation-range:
+      0px 420px,
+      15px 110px;
+  }
+
+  .fresh header > time {
+    display: block;
+  }
+
+  .fresh header > img {
+    --behind: 310px;
+    position: relative;
+  }
+
+  /* The lower ones come up from further below, and are in their place at the end. */
+  .tries {
+    overflow: clip;
+  }
+
+  .tries > button:nth-child(n + 3) {
+    animation: fresh-rises linear both;
+    animation-timeline: --paper;
+    animation-range: calc(100% - 360px) 100%;
   }
 }
 
-.fresh > article + article {
-  margin-top: 18px;
-  padding-top: 18px;
-  border-top: 1px solid #f0f0f2;
+@keyframes fresh-behind {
+  to {
+    transform: translateY(var(--behind));
+  }
+}
+
+@keyframes fresh-rises {
+  from {
+    transform: translateY(120px);
+  }
+}
+
+/* The words are gone before the app gets to them. */
+@keyframes fresh-leaves {
+  to {
+    opacity: 0;
+  }
 }
 
 .fresh time {
@@ -31,12 +127,17 @@
   font-size: 13px;
 }
 
-.fresh h3 {
-  margin: 2px 0 4px;
-  color: #0a0a0a;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 24px;
+.fresh header > time {
+  color: rgb(255 255 255 / 80%);
+}
+
+.fresh h2 {
+  margin: 6px 0 8px;
+  font-size: 36px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 42px;
+  text-wrap: balance;
 }
 
 .fresh p {
@@ -47,49 +148,175 @@
   text-wrap: pretty;
 }
 
+.fresh header > p {
+  max-width: 52ch;
+  margin-inline: auto;
+  color: rgb(255 255 255 / 88%);
+  font-size: 15px;
+}
+
+/* The app itself. It comes up from below once the card is there. */
+.fresh header > img {
+  display: block;
+  width: min(660px, 100%);
+  height: auto;
+  margin: 30px auto 0;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1px rgb(10 20 80 / 20%),
+    0 20px 60px rgb(3 10 70 / 40%);
+  user-select: none;
+  transition: translate 600ms cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+@starting-style {
+  .fresh header > img {
+    translate: 0 56px;
+  }
+}
+
 .fresh ul {
   display: grid;
-  gap: 5px;
-  margin: 10px 0 0;
+  gap: 6px;
+  margin: 12px 0 0;
   padding-left: 17px;
   color: #3f3f46;
   font-weight: 400;
+  line-height: 21px;
+}
+
+/* What comes below lies on top of the picture like a sheet of its own, so the app goes on behind it instead of
+   being cut off. */
+.fresh-sheet {
+  position: relative;
+  z-index: 1;
+  min-height: 28px;
+  margin-top: -28px;
+  border-radius: var(--round-card) var(--round-card) 0 0;
+  background: #ffffff;
+  box-shadow:
+    0 -1px 0 rgb(10 20 80 / 12%),
+    0 -4px 12px rgb(3 10 70 / 12%),
+    0 -16px 44px rgb(3 10 70 / 30%);
+  /* The shadow only falls up, not on the update below. */
+  clip-path: inset(-80px 0 0);
+}
+
+.fresh-sheet > ul {
+  margin: 0;
+  padding: 24px 24px 24px 41px;
 }
 
 .fresh li::marker {
   color: #c4c4ca;
 }
 
-.menu .fresh .pill {
-  width: auto;
-  height: 30px;
-  margin: 12px 0 0;
-  padding: 0 13px;
-}
-
-.fresh-waits {
+/* Each one is a button that goes right to what it shows. */
+.tries {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  padding: 12px;
+  user-select: none;
 }
 
-.fresh-waits > i {
-  width: 88%;
-  height: 12px;
-  border-radius: 6px;
-  background: linear-gradient(90deg, #f0f0f2 40%, #fafafa 50%, #f0f0f2 60%) 100% 0 / 250% 100%;
-  animation: sheen var(--think) linear infinite;
+.tries > button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 6px 16px;
+  border-radius: 20px;
+  background: #f4f4f5;
+  color: #52525b;
+  text-align: left;
+  transition: background-color var(--fade);
 }
 
-.fresh-waits > i:first-child {
-  width: 34%;
+.tries > button:hover {
+  background: #ececef;
 }
 
-.fresh-waits > i:last-child {
-  width: 62%;
+.tries > button:focus-visible {
+  outline: 2px solid #1332d3;
+  outline-offset: 2px;
+}
+
+.tries i {
+  width: 100%;
+  height: 184px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background-color: #ffffff;
+  background-repeat: no-repeat;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 6%);
+}
+
+.tries :is(b, span, em) {
+  padding-inline: 12px;
+}
+
+.tries b {
+  color: #0a0a0a;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.tries span {
+  font-weight: 400;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+.tries em {
+  margin-top: 10px;
+  color: #1332d3;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.fresh-before {
+  margin-inline: 24px;
+  padding: 24px 0;
+  border-top: 1px solid #f0f0f2;
+}
+
+.fresh-before h3 {
+  margin: 2px 0 4px;
+  color: #0a0a0a;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.fresh-before > .tries {
+  margin: 8px -12px -12px;
+}
+
+/* It stays where it is while the rest scrolls, so it has a ground of its own. */
+.fresh-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  corner-shape: round;
+  background: #ffffff;
+  color: #171717;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 8%);
+  transition: background-color var(--fade);
+}
+
+.fresh-close:hover {
+  background: #ededf0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fresh-waits > i {
-    animation: none;
+  .fresh header > img {
+    transition: none;
   }
 }

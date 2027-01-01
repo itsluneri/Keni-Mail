@@ -315,9 +315,9 @@ export function Drawer(props: { open: boolean; className: string; children: Reac
   )
 }
 
-/** Each layer adds a little more blur to the one above it. */
-export const PaperBlur = () => (
-  <div className="paper-blur" aria-hidden>
+/** Each layer adds a little more blur to the one before it. It lies at the bottom, or with `top` at the top. */
+export const PaperBlur = ({ top }: { top?: boolean }) => (
+  <div className="paper-blur" data-top={top || undefined} aria-hidden>
     {[0.016, 0.061, 0.126, 0.207, 0.3, 0.405, 0.519, 0.643].map((weight, i) => (
       <i key={i} style={{ '--start': `${i * 9}px`, '--weight': weight } as CSSProperties} />
     ))}

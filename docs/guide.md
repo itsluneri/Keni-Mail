@@ -268,7 +268,7 @@ For a domain Keni Mail doesn’t know, it looks up the domain’s mail records a
 
 On Windows and Linux, the word lists for the spell check are downloaded from Google once per language. What you write is checked on your computer.
 
-What’s new is read from keni.app/changelog when the app starts. Nothing about you or your mail goes along.
+What’s new comes with the app, and newer updates are read from keni.app/changelog when it starts. Nothing about you or your mail goes along.
 
 Sender logos come from the sender’s own website or mail records and are kept on your computer. Keni Mail never asks for free mail addresses, for mail that failed its checks or for strangers who wrote less than three times, and it sends nothing but the request itself. You can turn logos off under Settings.
 

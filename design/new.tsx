@@ -26,7 +26,7 @@ import { Find } from './find.tsx'
 import { fly, words as standing, type Words } from './fly.ts'
 import { Finder } from './finder.tsx'
 import { Gate, gate } from './gate.tsx'
-import { freshMenu, useFresh } from './fresh.tsx'
+import { Fresh, useFresh } from './fresh.tsx'
 import { deedOf, isTyping, nameOfKey, type Deed } from './keymap.ts'
 import { cardAt, slide, slideCard, type CardStart } from './line.ts'
 import type { Way } from './list-motion.ts'
@@ -64,7 +64,7 @@ const Welcome = lazy(async () => ({ default: (await import('./welcome.tsx')).Wel
 const Search = memo(Find)
 
 type Open = {
-  kind: 'more' | 'add' | 'news' | 'folder' | 'view' | Kind
+  kind: 'more' | 'add' | 'folder' | 'view' | Kind
   name: string
   at: At
   away?: boolean
@@ -309,11 +309,8 @@ function Page() {
     e.preventDefault()
     setMenu({ kind, name, at: { left: e.clientX, top: e.clientY } })
   }
-  const instead = (kind: Open['kind']) => () =>
-    setMenu((open) => open && { kind, name: '', at: { ...open.at } })
   const contentOf = ({ kind, name }: Open): Content => {
     if (kind === 'add') return addMenu
-    if (kind === 'news') return freshMenu(instead('more'))
     if (kind === 'view') return viewMenu({ sort, sortBy: setSort })
     if (kind === 'folder')
       return folderMenu((folder) => {
@@ -331,7 +328,6 @@ function Page() {
         count,
         pickUp: pickUp('box', true),
         fresh,
-        news: instead('news'),
       })
     const names = kind === 'account' ? owners.map(({ address }) => address) : boxes
     const nth = names.indexOf(name)
@@ -515,7 +511,7 @@ function Page() {
           menu={here('box')}
           move={(name, to) => setBoxes(without(boxes, name).toSpliced(to, 0, name))}
           more={below('more')}
-          open={(menu?.kind === 'more' || menu?.kind === 'news') && !menu.away}
+          open={menu?.kind === 'more' && !menu.away}
           folder={below('folder')}
           fresh={fresh}
         />
@@ -542,8 +538,7 @@ function Page() {
                 icon="dots"
                 label="More"
                 open={
-                  (!!menu && ['more', 'news', 'folder'].includes(menu.kind) && !menu.away) ||
-                  !!held?.into
+                  (!!menu && ['more', 'folder'].includes(menu.kind) && !menu.away) || !!held?.into
                 }
                 onClick={below('more')}
               />
@@ -609,7 +604,6 @@ function Page() {
             {
               more: 'More',
               add: 'Add account',
-              news: 'What’s new',
               view: 'View',
               folder: 'New folder',
               account: menu.name,
@@ -662,6 +656,11 @@ function Dialogs() {
       {shown?.name === 'sync' && (
         <Dialog key="sync" label="Sync with your phone" wide={340} gone={!panel} close={leave}>
           <SyncPane leave={leave} />
+        </Dialog>
+      )}
+      {shown?.name === 'news' && (
+        <Dialog key="news" label="What’s new" wide={760} tall={680} gone={!panel} close={leave}>
+          <Fresh leave={leave} />
         </Dialog>
       )}
       <Finder />

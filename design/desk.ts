@@ -15,6 +15,8 @@ export const ui = store<{
     | { name: 'add'; step?: 'new'; kind?: string; back?: true; why?: 'new' | 'support' }
     /** The code for the phone. */
     | { name: 'sync' }
+    /** Everything that’s new. */
+    | { name: 'news' }
     | undefined
   /** Do anything by typing it. */
   finder: boolean
