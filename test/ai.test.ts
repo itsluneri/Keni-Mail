@@ -10,6 +10,7 @@ import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { appName, joinDesktop } from '../src/engine/ai.ts'
 import { createEngine } from '../src/engine/engine.ts'
+import { FREE } from '../src/shared/shop.ts'
 import { plain } from '../src/engine/gate.ts'
 import { secret } from '../src/engine/tools.ts'
 import type { Ability, Allow, EngineEvent } from '../src/shared/types.ts'
@@ -79,6 +80,7 @@ async function setup() {
   ])
   const desktop = join(dir, 'Desk', 'config.json')
   const engine = await createEngine({
+    shop: FREE,
     dir: join(dir, 'mail'),
     encrypt: async (text) => text,
     decrypt: async (text) => text,

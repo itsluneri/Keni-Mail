@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import { imapClient } from '../src/engine/account.ts'
 import { Store } from '../src/engine/db.ts'
 import { createEngine } from '../src/engine/engine.ts'
+import { FREE } from '../src/shared/shop.ts'
 import { smtpTransport } from '../src/engine/send.ts'
 import { gateIn, judge, linksOf, readHead, tokensOf, verified } from '../src/engine/spam.ts'
 import { decodeText, htmlToText, preview } from '../src/engine/text.ts'
@@ -37,6 +38,7 @@ async function setup(boxes: Boxes = { INBOX: [], Sent: [] }) {
   const events: EngineEvent[] = []
   const opened: string[] = []
   const engine = await createEngine({
+    shop: FREE,
     dir,
     encrypt: async (text) => text,
     decrypt: async (text) => text,
@@ -454,6 +456,7 @@ test('the client secret is encrypted, also one saved by an older version', async
   assert.ok((await files(dir)).join().includes('old-and-readable'))
   const flip = (text: string) => [...text].toReversed().join('')
   const engine = await createEngine({
+    shop: FREE,
     dir,
     encrypt: async (text) => flip(text),
     decrypt: async (text) => flip(text),

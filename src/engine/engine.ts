@@ -30,7 +30,7 @@ import { doesSomething, fitsRule, hasCondition } from '../shared/rules.ts'
 import { hasLeft } from '../shared/leave.ts'
 import { tells } from '../shared/notify.ts'
 import { parcelOf } from '../shared/sense.ts'
-import { SHOP } from '../shared/shop.ts'
+import { SHOP, type Shop } from '../shared/shop.ts'
 import { Resend, ResendSync } from './resend.ts'
 import { createLicense } from './license.ts'
 import { AccountSync, explain, imapClient, type AccountHooks, type Arrival } from './account.ts'
@@ -70,7 +70,7 @@ export type EngineDeps = {
   findLogo?(site: string): Promise<string>
   leave?(link: string): Promise<boolean>
   ai?: Partial<AiPlace> & { wait?: number }
-  shop?: { api: string; organization: string; devices?: string }
+  shop?: Shop
   resend?: string
   ollama?: { base?: string; rest?: number }
   /** How long the mail servers wait at the start, so your mail is on the screen first. */
@@ -140,7 +140,9 @@ const MIND = new Set(['ai', 'aiFrom', 'aiModel', 'aiCloud', 'aiAhead', 'aiAheadC
 const ALWAYS = new Set<EngineMethod>([
   'license',
   'activateLicense',
+  'startTrial',
   'removeLicense',
+  'buyComputers',
   'settings',
   'setSettings',
   'accounts',
@@ -959,6 +961,10 @@ export async function createEngine(deps: EngineDeps) {
     label: { darwin: 'Mac', win32: 'Windows', linux: 'Linux' }[process.platform as string] ?? 'PC',
     read: () => store.note('license'),
     write: (value) => store.setNote('license', value),
+    trial: {
+      read: () => store.note('trial'),
+      write: (value) => store.setNote('trial', value),
+    },
     encrypt: deps.encrypt,
     decrypt: deps.decrypt,
     changed: () => {
@@ -968,7 +974,7 @@ export async function createEngine(deps: EngineDeps) {
   })
   const open = () => {
     const { needed, state } = license.info()
-    return !needed || state === 'active'
+    return !needed || state === 'active' || state === 'trial'
   }
   const unlock = () => {
     if (closed) return
@@ -981,7 +987,20 @@ export async function createEngine(deps: EngineDeps) {
     applyAi()
     schedule()
   }
+  // A trial can end while the app is open. The page also wants to know how much of it is left.
+  let was = license.info().state
+  let minutes = 0
+  const watch = () => {
+    license.look()
+    const { state } = license.info()
+    if (state !== was) {
+      was = state
+      deps.emit({ type: 'license' })
+      unlock()
+    } else if (state === 'trial' && ++minutes % 30 === 0) deps.emit({ type: 'license' })
+  }
   const checks = [
+    setInterval(watch, 60_000),
     setTimeout(() => void license.check(), 20_000),
     setInterval(() => void license.check(), DAY / 2),
   ]
@@ -1071,7 +1090,9 @@ export async function createEngine(deps: EngineDeps) {
       return license.info()
     },
     activateLicense: (key) => license.activate(key),
+    startTrial: () => license.try(),
     removeLicense: () => license.remove(),
+    buyComputers: (count) => license.more(count),
     accounts: () =>
       store.accounts().map(({ secret: _secret, ...row }): Account => ({
         ...row,

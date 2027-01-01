@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { createEngine } from '../src/engine/engine.ts'
 import { createLicense } from '../src/engine/license.ts'
+import { keyIn, SHOP, timeLeft } from '../src/shared/shop.ts'
 import type { NewAccount } from '../src/shared/types.ts'
 import { startImap, startSmtp } from './servers.ts'
 
@@ -46,15 +47,18 @@ async function shop(answer: (call: Call) => Reply) {
   return { api, calls, stop: () => new Promise((done) => server.close(done)) }
 }
 
-function license(api: string, organization = ORG) {
+function license(api: string, organization = ORG, site = '') {
   let kept = ''
+  let tried = ''
   const flip = async (text: string) => [...text].toReversed().join('')
   const it = createLicense({
     api,
     organization,
+    site,
     label: 'Mac',
     read: () => kept,
     write: (value) => (kept = value),
+    trial: { read: () => tried, write: (value) => (tried = value) },
     encrypt: flip,
     decrypt: flip,
     changed: () => {},
@@ -139,6 +143,90 @@ test('only a clear answer from the shop ends a license', async () => {
   assert.equal(it.info().state, 'active')
 })
 
+test('more computers are paid for on the website', async () => {
+  let reply: Reply = [200, { url: 'https://polar.sh/checkout/abc' }]
+  const polar = await shop(({ path }) =>
+    path === 'activate'
+      ? [200, { id: 'activation-1', license_key: granted }]
+      : path === 'devices'
+        ? [200, { used: 1, limit: 2 }]
+        : reply,
+  )
+  const it = license(polar.api, ORG, `${polar.api}/api`)
+  await assert.rejects(it.more(1), /no license/)
+  await it.activate(KEY)
+  assert.deepEqual([it.info().used, it.info().limit], [1, 2])
+  assert.equal(await it.more(1), 'https://polar.sh/checkout/abc')
+  assert.deepEqual(polar.calls.at(-1), {
+    path: 'computers',
+    body: { key: KEY, activation_id: 'activation-1', count: 1 },
+  })
+  for (const odd of [
+    [200, { url: 'https://polar.sh.evil.example/x' }],
+    [200, { url: 'javascript:alert(1)' }],
+    [503, {}],
+  ] as Reply[]) {
+    reply = odd
+    await assert.rejects(it.more(1), /didn’t answer properly/)
+  }
+  await polar.stop()
+})
+
+test('it can be tried for three days, once, and the clock can’t be set back', async () => {
+  const polar = await shop(({ path }) =>
+    path === 'activate' ? [200, { id: 'activation-1', license_key: granted }] : [204],
+  )
+  const it = license(polar.api)
+  const now = Date.now()
+  const begun = it.try(now)
+  assert.deepEqual([begun.state, begun.ends], ['trial', now + 3 * DAY])
+  assert.equal(it.info().state, 'trial')
+  assert.throws(() => it.try(now), /tried Keni Mail/)
+  // Somebody was here after two days and then sets the clock back.
+  it.look(now + 2 * DAY)
+  assert.equal(it.info().state, 'trial')
+  it.look(now + 3 * DAY)
+  assert.equal(it.info().state, 'over')
+  assert.throws(() => it.try(now), /tried Keni Mail/)
+  // A key opens it, and without the key the trial is still over.
+  assert.equal((await it.activate(KEY)).state, 'active')
+  await it.remove()
+  assert.equal(it.info().state, 'over')
+  // Nothing was asked about the trial.
+  assert.deepEqual(
+    polar.calls.map(({ path }) => path),
+    ['activate', 'deactivate'],
+  )
+  await polar.stop()
+})
+
+test('what is left of the trial is said in days, and in hours on the last one', () => {
+  const left = (hours: number) => timeLeft(hours * 3_600_000, 0)
+  assert.deepEqual([72, 71.5, 48.5, 25, 24, 1.2, 1, 0].map(left), [
+    '3 days left',
+    '3 days left',
+    '3 days left',
+    '2 days left',
+    '24 hours left',
+    '2 hours left',
+    '1 hour left',
+    '1 hour left',
+  ])
+})
+
+test('the app that people get is locked and asks the real shop', () => {
+  assert.match(SHOP.organization, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+  assert.equal(SHOP.api, 'https://api.polar.sh')
+  assert.equal(SHOP.site, 'https://keni.app/api')
+})
+
+test('only a real link from the website brings a key along', () => {
+  assert.equal(keyIn(`keni-mail://license/${KEY}`), KEY)
+  assert.equal(keyIn(`keni-mail://license/${KEY}/`), KEY)
+  for (const odd of ['keni-mail://other/x', 'keni-mail://license/a b c d e f', 'mailto:a@b.c', ''])
+    assert.equal(keyIn(odd), '')
+})
+
 test('the license survives a restart and its key is not readable on disk', async () => {
   const polar = await shop(() => [200, { id: 'activation-1', license_key: granted }])
   const dir = await mkdtemp(join(tmpdir(), 'keni-mail-'))
@@ -190,7 +278,7 @@ test('without a license nothing opens, with one everything does', async () => {
       openExternal: () => {},
       openPath: async () => {},
       emit: () => {},
-      shop: { api: polar.api, organization, devices: `${polar.api}/devices` },
+      shop: { api: polar.api, organization, site: `${polar.api}/api` },
     })
   const account: NewAccount = {
     email: me,
@@ -221,6 +309,12 @@ test('without a license nothing opens, with one everything does', async () => {
   assert.throws(() => locked.api.sync(id), /needs a license/)
   assert.throws(() => void locked.api.addAccount(account), /needs a license/)
   assert.equal(locked.api.accounts()[0]?.state, 'connecting')
+  assert.equal(locked.api.startTrial().state, 'trial')
+  assert.equal(locked.api.threads(id, inbox, 5).rows.length, 1)
+  await wait(() => locked.api.accounts()[0]?.state === 'ready')
+  locked.store.setNote('trial', JSON.stringify({ start: 1, seen: 1 }))
+  assert.equal(locked.api.license().state, 'over')
+  assert.throws(() => locked.api.threads(id, inbox, 5), /needs a license/)
   const license = await locked.api.activateLicense(KEY)
   assert.deepEqual([license.state, license.used, license.limit], ['active', 2, 3])
   assert.equal(locked.api.threads(id, inbox, 5).rows.length, 1)

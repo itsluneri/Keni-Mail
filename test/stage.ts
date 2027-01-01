@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createEngine } from '../src/engine/engine.ts'
+import { FREE } from '../src/shared/shop.ts'
 import type { Cloud, EngineEvent } from '../src/shared/types.ts'
 import { startOllama, type Answer, type Asked } from './ollama.ts'
 import { startImap, startSmtp, type Seed } from './servers.ts'
@@ -49,6 +50,7 @@ export async function start(
   const dir = await mkdtemp(join(tmpdir(), 'keni-mail-'))
   const events: EngineEvent[] = []
   const engine = await createEngine({
+    shop: FREE,
     dir,
     encrypt: async (text) => Buffer.from(text).toString('base64'),
     decrypt: async (text) => Buffer.from(text, 'base64').toString(),

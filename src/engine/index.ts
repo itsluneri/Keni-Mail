@@ -6,6 +6,7 @@ import type {
   Request,
   Response,
 } from '../shared/types.ts'
+import { FREE, type Shop } from '../shared/shop.ts'
 import type { CloudPlace } from './addresses.ts'
 import { createEngine } from './engine.ts'
 
@@ -52,6 +53,13 @@ const ready = createEngine({
     desktop: process.env.KENI_AI_DESKTOP ?? '',
     downloads: process.env.KENI_DOWNLOADS ?? '',
   },
+  // From the code nothing is locked. An app somebody has installed has neither of these, so it always uses the
+  // real shop.
+  ...(process.env.KENI_SHOP
+    ? { shop: JSON.parse(process.env.KENI_SHOP) as Shop }
+    : process.env.KENI_FROM_CODE
+      ? { shop: FREE }
+      : {}),
   ...(process.env.KENI_DEMO && process.env.KENI_OLLAMA
     ? { ollama: { base: process.env.KENI_OLLAMA } }
     : {}),

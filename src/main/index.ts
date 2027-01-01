@@ -64,8 +64,10 @@ const pages = () => (window ? [window, ...own] : [...own])
 let quitting = false
 let closing: Promise<void> | null = null
 let tellUpdate = () => {}
-const mailtoIn = (args: string[]) => args.find((one) => /^mailto:/i.test(one)) ?? ''
-let mailto = MAC ? '' : mailtoIn(process.argv)
+/** A click on an address somewhere, or on “Open Keni Mail” on the website after somebody has bought a key. */
+const OURS = /^(mailto|keni-mail):/i
+const linkIn = (args: string[]) => args.find((one) => OURS.test(one)) ?? ''
+let mailto = MAC ? '' : linkIn(process.argv)
 /** A notification that was clicked before the page was there. */
 let toOpen: [number, string] | null = null
 let pageReady = false
@@ -121,6 +123,10 @@ function startEngine() {
     env: {
       ...process.env,
       KENI_DEMO: DEMO || '',
+      // To try the shop with Polar’s sandbox. An app somebody has installed always uses the real one.
+      KENI_SHOP: app.isPackaged ? '' : (process.env.KENI_SHOP ?? ''),
+      // Whoever starts it from the code has set it up themselves, and for them it is free.
+      KENI_FROM_CODE: app.isPackaged ? '' : 'yes',
       KENI_LOGOS: DEMO ? (process.env.KENI_LOGOS ?? '') : '',
       KENI_DATA: join(app.getPath('userData'), 'mail'),
       KENI_CACHE: join(app.getPath('userData'), 'Prepared'),
@@ -474,14 +480,14 @@ else {
     if (args.includes('--quit')) return app.quit()
     if (args.includes('--background')) return
     show()
-    write(mailtoIn(args))
+    write(linkIn(args))
   })
   app.on('activate', () => {
     if (!quiet) show()
   })
   app.on('open-url', (event, url) => {
     event.preventDefault()
-    if (!/^mailto:/i.test(url)) return
+    if (!OURS.test(url)) return
     if (app.isReady()) show()
     write(url)
   })
@@ -496,6 +502,7 @@ else {
 
   void app.whenReady().then(() => {
     guard()
+    if (app.isPackaged) app.setAsDefaultProtocolClient('keni-mail')
     if (process.platform === 'win32' && !app.isPackaged && !DEMO && !DEV) addToStartMenu()
     protocol.handle('app', (request) => {
       const { host, pathname } = new URL(request.url)

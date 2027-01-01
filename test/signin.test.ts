@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { createEngine } from '../src/engine/engine.ts'
+import { FREE } from '../src/shared/shop.ts'
 import { ENDPOINTS } from '../src/engine/oauth.ts'
 import { startImap } from './servers.ts'
 
@@ -53,6 +54,7 @@ before(async () => {
   ENDPOINTS.outlook.imap = { host: '127.0.0.1', port: imap.port, security: 'none' }
   dir = await mkdtemp(join(tmpdir(), 'keni-mail-signin-'))
   engine = await createEngine({
+    shop: FREE,
     dir,
     encrypt: async (text) => text,
     decrypt: async (text) => text,
