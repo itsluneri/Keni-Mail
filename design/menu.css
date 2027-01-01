@@ -48,12 +48,12 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .menu:not([data-button], [data-swap], [data-faint]) {
+  .menu:not([data-swap], [data-faint]) {
     --menu-enter: 260ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   /* Only while measuring. On close the menu still fades all the way out. */
-  .menu[data-placing]:not([data-button], [data-faint]) {
+  .menu[data-placing]:not([data-faint]) {
     opacity: 0.95;
   }
 }
