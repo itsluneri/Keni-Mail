@@ -105,7 +105,10 @@ export function Above({ box, rows, account }: { box: string; rows: Mail[]; accou
       {who > 0 && (
         <div key="news" className="strip">
           <Sign name="news" size={16} />
-          <span>{who === 1 ? 'One sender writes' : `${who} senders write`} you newsletters</span>
+          <span>
+            {who === 1 ? 'One sender' : `${who} senders`}
+            <span className="strip-more"> {who === 1 ? 'writes' : 'write'} you newsletters</span>
+          </span>
           <button
             type="button"
             className="tab"
@@ -135,9 +138,10 @@ function Empty({ box, rows, account }: { box: string; rows: Mail[]; account: str
     <Glides className="strip" of={sure}>
       <Sign name={box === 'Spam' ? 'octagon' : 'trash'} size={16} />
       <span key={String(sure)}>
-        {sure
-          ? `Delete all of ${box}? That can’t be undone.`
-          : `${many(source.total?.() ?? rows.length)} in ${box}`}
+        {sure ? 'Delete all' : many(source.total?.() ?? rows.length)}
+        <span className="strip-more">
+          {sure ? ` of ${box}? That can’t be undone.` : ` in ${box}`}
+        </span>
       </span>
       {sure && (
         <button key="keep" type="button" className="tab" onClick={() => setSure(false)}>

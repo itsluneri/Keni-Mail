@@ -65,14 +65,39 @@ export type Place = 'full' | 'docked' | 'near' | 'away'
 export const isSlim = (place: Place) => place === 'docked' || place === 'near'
 
 const DRAWER = 'drawer'
-/** The same as for its button in letter.css. */
-const DRAW = { duration: 460, easing: 'cubic-bezier(0.25, 0.9, 0.25, 1)' }
+/** It sets off gently and is fastest where it leaves, so nobody waits for its end. */
+const GO = { duration: 220, easing: 'cubic-bezier(0.5, 0, 0.8, 0.4)' }
+const DRAW = { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+/** What is in the drawer glides in after it, one line after the other, and gets clear on the way. */
+const LINE = { duration: 500, easing: DRAW.easing }
+const CLEAR = { duration: 280, easing: 'ease-out' }
+/** From the seventh line on they all come together, so a long list doesn't take longer. */
+const [WAIT, STEP, LINES] = [40, 26, 7]
+
+/** Only what one can see right now moves. The rest of the list is just there. */
+function cascade(list: HTMLElement) {
+  const view = list.getBoundingClientRect()
+  const lines = Array.from(
+    list.querySelectorAll<HTMLElement>('.above > *, .day, .mail, .list-empty'),
+  ).filter((line) => {
+    const { top, bottom } = line.getBoundingClientRect()
+    return !line.inert && bottom > view.top && top < view.bottom
+  })
+  for (const [i, line] of lines.entries()) {
+    const when = { delay: WAIT + Math.min(i, LINES - 1) * STEP, fill: 'backwards' } as const
+    line.animate([{ offset: 0, translate: '-32px 0' }], { ...LINE, ...when })
+    line.animate([{ offset: 0, opacity: 0, filter: 'blur(3px)' }], { ...CLEAR, ...when })
+  }
+}
 
 /** The list goes to another place. When a mail opens, that covers it at once, so there is nothing to do. */
 export function goesTo(list: HTMLElement, from: Place, to: Place, wide: number) {
   if (still() || from === to) return
   // It may still be on its way, and then it goes on from there.
-  const last = list.getAnimations().filter(({ id }) => id === DRAWER)
+  const pin = list.parentElement!.querySelector('.pin')
+  const last = [list, pin].flatMap(
+    (one) => one?.getAnimations().filter(({ id }) => id === DRAWER) ?? [],
+  )
   const at = last.length ? Number.parseFloat(getComputedStyle(list).translate) || 0 : undefined
   for (const run of last) run.cancel()
   const outside = -wide - 32
@@ -81,7 +106,10 @@ export function goesTo(list: HTMLElement, from: Place, to: Place, wide: number) 
     list.animate({ visibility: ['visible', 'visible'], opacity: [1, 0] }, LEAVE)
   else if (from === 'away' && to === 'full') list.animate([{ opacity: 0, offset: 0 }], NEXT)
   else if (from === 'away' && isSlim(to)) {
-    list.animate({ translate: [`${at ?? outside}px 0`, '0 0'] }, { ...DRAW, id: DRAWER })
+    for (const one of [list, pin])
+      one?.animate({ translate: [`${at ?? outside}px 0`, '0 0'] }, { ...DRAW, id: DRAWER })
+    // Caught on its way out, everything in it can still be seen, so that stays.
+    if (at === undefined) cascade(list)
   } else if (isSlim(from) && to === 'away') {
     // It keeps its size and its shadow, and stays on top until it is outside.
     const kept = {
@@ -95,7 +123,15 @@ export function goesTo(list: HTMLElement, from: Place, to: Place, wide: number) 
         { ...kept, translate: `${at ?? 0}px 0` },
         { ...kept, translate: `${outside}px 0` },
       ],
-      { ...MOVE, id: DRAWER },
+      { ...GO, id: DRAWER },
+    )
+    const seen = { visibility: 'visible' }
+    pin?.animate(
+      [
+        { ...seen, translate: `${at ?? 0}px 0` },
+        { ...seen, translate: `${outside}px 0` },
+      ],
+      { ...GO, id: DRAWER },
     )
   }
 }

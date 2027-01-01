@@ -143,6 +143,7 @@ section + section > .day {
   /* What lies below the mail right now, for the rim of the dot on a logo. */
   --under: #ffffff;
   --time: 66px;
+  --apart: 1px;
   position: relative;
   isolation: isolate;
   display: grid;
@@ -198,7 +199,8 @@ section:has(> .mail:first-child) + section > .mail:first-child::after {
 .mail::before {
   content: '';
   position: absolute;
-  inset: 0;
+  /* Two that touch, like an open one and the one below the mouse, still are two. */
+  inset: var(--apart) 0;
   z-index: -1;
   border-radius: var(--round-mail);
   background: var(--card);
@@ -238,11 +240,13 @@ section:has(> .mail:first-child) + section > .mail:first-child::after {
 
 /* Picked ones that touch melt into one card. */
 .mail[aria-selected='true'] + .mail[aria-selected='true']::before {
+  top: 0;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
 
 .mail[aria-selected='true']:has(+ .mail[aria-selected='true'])::before {
+  bottom: 0;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -632,6 +636,7 @@ section:has(> .mail:first-child) + section > .mail:first-child::after {
     align-content: center;
     row-gap: 1px;
     height: 66px;
+    --apart: 2px;
   }
 
   .mail-what {
