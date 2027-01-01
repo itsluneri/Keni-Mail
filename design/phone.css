@@ -1,0 +1,234 @@
+/* The sky from the first start, with the phone in front of it. */
+.phone-top {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  height: 300px;
+  margin: 2px 20px 12px;
+  padding: 0 44px 0 30px;
+  border-radius: 24px;
+  background: #0f28b8 url('./sky.webp') 30% 60% / 150% 190%;
+  color: #ffffff;
+  overflow: clip;
+}
+
+.phone-top > div {
+  align-self: center;
+}
+
+.phone-top h3 {
+  margin: 0 0 7px;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 31px;
+  letter-spacing: -0.015em;
+}
+
+.phone-top p {
+  max-width: 300px;
+  margin: 0 0 22px;
+  color: rgb(255 255 255 / 84%);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+  text-wrap: pretty;
+}
+
+/* The frame lies over the picture of the app. Its camera is part of it. */
+.phone-real {
+  flex: none;
+  position: relative;
+  align-self: flex-start;
+  width: 208px;
+  margin-top: 30px;
+  container-type: inline-size;
+  filter: drop-shadow(0 18px 34px rgb(3 10 70 / 45%));
+}
+
+.phone-real > img:first-child {
+  position: absolute;
+  top: calc(1.68% - 1px);
+  left: calc(3.73% - 1px);
+  width: calc(91.52% + 2px);
+  border-radius: 8.6cqw;
+}
+
+.phone-real > b {
+  position: absolute;
+  top: 5.6cqw;
+  left: 10.5cqw;
+  color: #171717;
+  font-size: 8.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.phone-real > img:last-child {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.store {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 18px 0 14px;
+  border-radius: 18px;
+  background: #ffffff;
+  color: #0a0a0a;
+  text-align: left;
+  outline-offset: 2px;
+}
+
+button.store {
+  transition: background-color var(--fade);
+}
+
+button.store:hover {
+  background: #e6ebff;
+}
+
+.store > span {
+  display: grid;
+}
+
+.store small {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 14px;
+  color: #6b6b73;
+}
+
+.store b {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 19px;
+  letter-spacing: -0.01em;
+}
+
+.sync {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 6px 24px 22px;
+}
+
+.sync > p {
+  margin: 0;
+  color: #52525b;
+  font-weight: 400;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.code {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.code > :is(svg, img) {
+  grid-area: 1 / 1;
+}
+
+.code > svg {
+  width: 100%;
+  height: 100%;
+  fill: #171717;
+}
+
+.code-dots {
+  fill: none;
+  stroke: #171717;
+  stroke-width: 0.84;
+  stroke-linecap: round;
+}
+
+.code-ring {
+  fill: none;
+  stroke: #171717;
+}
+
+.code > img {
+  border-radius: 28%;
+}
+
+.code-dots,
+.digits > b {
+  animation: code-comes 260ms ease backwards;
+}
+
+.digits {
+  display: flex;
+  gap: 5px;
+}
+
+.digits > b {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  border-radius: 12px;
+  background: #f3f3f5;
+  color: #0a0a0a;
+  font-size: 19px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  animation-delay: calc(var(--nth) * 35ms);
+}
+
+.digits > b:nth-child(3) {
+  margin-right: 9px;
+}
+
+@keyframes code-comes {
+  from {
+    opacity: 0;
+  }
+}
+
+.lasts {
+  color: #83838c;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The ring runs out along with the code. */
+.lasts circle {
+  fill: none;
+  stroke: #e4e4e7;
+  stroke-width: 2;
+}
+
+.lasts circle + circle {
+  stroke: #1332d3;
+  stroke-dasharray: 1;
+  stroke-linecap: round;
+  transform-origin: center;
+  rotate: -90deg;
+  animation: runs-out 30s linear forwards;
+}
+
+@keyframes runs-out {
+  to {
+    stroke-dashoffset: 1;
+  }
+}
+
+@media (max-width: 660px) {
+  .phone-real {
+    display: none;
+  }
+}

@@ -1,0 +1,54 @@
+/* How long the trial still goes, in front of the buttons of the window. */
+.trial {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 8px;
+}
+
+.trial[data-soon] > .tab {
+  color: #c4281b;
+}
+
+.trial-buy {
+  position: relative;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: #1332d3;
+  color: #ffffff;
+  white-space: nowrap;
+  transition:
+    background-color var(--fade),
+    scale var(--touch);
+}
+
+.trial-buy:hover {
+  background: #0f28ad;
+}
+
+.trial-buy:active {
+  scale: 0.96;
+}
+
+.trial-buy:focus-visible {
+  outline: 2px solid #1332d3;
+  outline-offset: 2px;
+}
+
+.countdown {
+  font-variant-numeric: tabular-nums;
+}
+
+/* In a small window the accounts need the room. The days are in the settings then. */
+@media (max-width: 620px) {
+  .trial > .tab {
+    display: none;
+  }
+}
+
+/* Not in a window of its own, that one is only for its mail. */
+#root[data-own] .trial {
+  display: none;
+}

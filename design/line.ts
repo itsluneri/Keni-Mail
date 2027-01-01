@@ -1,6 +1,4 @@
-import { CURVE } from './find-motion.ts'
-
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+import { MOVE, still } from './motion.ts'
 
 /** How far the line below an account starts and ends inside it, as in new.css. */
 const INSET = 12
@@ -27,7 +25,7 @@ export function slide(last: HTMLElement | null, account: HTMLElement) {
   const start = `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})`
   running = account.animate(
     { transform: [start, 'translateX(0px) scaleX(1)'] },
-    { duration: 300, easing: CURVE, pseudoElement: '::after' },
+    { ...MOVE, pseudoElement: '::after' },
   )
 }
 
@@ -80,7 +78,7 @@ export function slideCard(row: HTMLElement, tab: HTMLElement, from: Edges) {
       { ...room, clipPath: cut(left - start, right - start) },
       { ...room, clipPath: cut(-start, wide - start) },
     ],
-    { duration: 340, easing: CURVE, pseudoElement: '::before' },
+    { ...MOVE, pseudoElement: '::before' },
   )
   const mine = { run, from, to }
   card = mine

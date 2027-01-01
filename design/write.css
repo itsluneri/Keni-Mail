@@ -1,0 +1,425 @@
+/* What is being written. It stands where the bar was, as wide as the mail above it. */
+.write {
+  --wide: min(760px, 100% - var(--left, 0px) - 32px);
+  position: absolute;
+  bottom: 20px;
+  left: calc(var(--left, 0px) + (100% - var(--left, 0px) - var(--wide)) / 2);
+  z-index: 8;
+  width: var(--wide);
+}
+
+.write-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  box-shadow: var(--float);
+}
+
+/* The gray one is the edge, the one in it leaves a pixel of it. */
+.write-edge {
+  --q: 24px;
+  position: relative;
+  background: var(--rim);
+}
+
+.write-face {
+  --t: 1px;
+  --r: 1px;
+  --b: 1px;
+  --l: 1px;
+  --q: 22.6px;
+  background: #efeff1;
+}
+
+.write-paper {
+  position: relative;
+  z-index: 1;
+  border-radius: 0 0 18px 18px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 5%),
+    0 1px 3px rgb(0 0 0 / 4%);
+  overflow: clip;
+}
+
+.write-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 7px 8px;
+  border-bottom: 1px solid #f0f0f2;
+}
+
+/* Without a button in front, the words of every line start where the mail does. */
+.write-row:not(:has(> .write-how:first-child)) {
+  padding-left: 16px;
+}
+
+.write-how {
+  gap: 6px;
+  min-width: 0;
+  padding: 0 9px 0 10px;
+  color: #171717;
+}
+
+.write-how > .sign:last-child {
+  color: #83838c;
+  transition: rotate var(--move);
+}
+
+.write-how[aria-expanded='true'] > .sign:last-child {
+  rotate: 180deg;
+}
+
+.write-row > .tab {
+  flex: none;
+}
+
+.people {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  cursor: text;
+}
+
+.people > span:first-child {
+  margin: 0 5px 0 4px;
+  color: #83838c;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 220px;
+  height: 26px;
+  margin: 2px 0;
+  padding: 0 4px 0 11px;
+  border-radius: 13px;
+  background: #ededf0;
+  white-space: nowrap;
+}
+
+.person[data-bad] {
+  background: #fdeae8;
+  color: #c4281b;
+}
+
+.person > button {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  color: #83838c;
+  transition: color var(--fade);
+}
+
+.person > button:hover {
+  color: #171717;
+}
+
+/* Our hover card. */
+.person > button::before,
+.suggest > button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #d9d9dd;
+  opacity: 0;
+  scale: 0.9;
+  transition:
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.person > button:hover::before,
+.suggest > [data-on]::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.people > input,
+.write-title {
+  min-width: 60px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #171717;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.people > input {
+  flex: 1;
+  height: 30px;
+  padding: 0;
+}
+
+.write-row > .people > .person {
+  padding-right: 11px;
+}
+
+.write-row > .people > .person:has(button) {
+  padding-right: 4px;
+}
+
+.write-row:is(.write-about, .write-from) {
+  align-items: center;
+}
+
+.write-row:is(.write-about, .write-from) > span {
+  margin: 0 5px 0 4px;
+  color: #83838c;
+}
+
+/* What goes along with it, said before it goes. */
+.write-along {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 3px 8px 3px 20px;
+  border-top: 1px solid #f0f0f2;
+  color: #83838c;
+  font-size: 13px;
+}
+
+.write-along > span {
+  flex: 1;
+}
+
+.write-title {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0 20px;
+  border-bottom: 1px solid #f0f0f2;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.write-title::placeholder {
+  color: #a1a1a8;
+  opacity: 1;
+}
+
+/* Something to know before one sends it. */
+.write-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 8px 4px 20px;
+  border-bottom: 1px solid #f6e7c4;
+  background: #fef8ea;
+  color: #7a5200;
+}
+
+.write-note > span {
+  flex: 1;
+}
+
+.write-note > .tab {
+  color: inherit;
+}
+
+.write-note > .tab::before {
+  background: #f8e8bd;
+}
+
+.write-scroll {
+  max-height: min(44vh, 440px);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: #d4d4d8 transparent;
+}
+
+.write-text {
+  position: relative;
+  max-width: none;
+  min-height: 108px;
+  padding: 14px 20px;
+  outline: 0;
+  cursor: text;
+  user-select: text;
+}
+
+.write-text[data-blank]::before {
+  content: attr(data-blank);
+  position: absolute;
+  color: #a1a1a8;
+  pointer-events: none;
+}
+
+/* Its words glow while the AI goes over them. */
+.write-text[data-busy] {
+  background: linear-gradient(90deg, #232326 38%, #b5b5bd 50%, #232326 62%) 100% 0 / 260% 100% text;
+  color: transparent;
+  animation: sheen var(--think) linear infinite;
+}
+
+.write-text > :first-child {
+  margin-top: 0;
+}
+
+.write-ai {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 20px 14px;
+  color: #83838c;
+  font-size: 13px;
+}
+
+.write-quote {
+  max-width: none;
+  color: #71717a;
+}
+
+.write-files {
+  padding: 1px 12px 12px;
+}
+
+.write-styles {
+  display: flex;
+  gap: 2px;
+  padding: 5px 14px;
+  border-top: 1px solid #f0f0f2;
+  background: #ffffff;
+}
+
+.write-styles > [aria-pressed='true'],
+.write-base > .tab[aria-pressed='true'] {
+  color: #171717;
+}
+
+.write-styles > [aria-pressed='true']::before,
+.write-base > .tab[aria-pressed='true']::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.write-base {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 8px;
+}
+
+.write-base > .pill {
+  height: 32px;
+  margin: 0 4px 0 0;
+  padding: 0 15px 0 11px;
+  border-radius: 16px;
+}
+
+.write-base > .tab::before {
+  background: #dcdce0;
+}
+
+.write-base > .tab:disabled {
+  color: #b9b9c0;
+  pointer-events: none;
+}
+
+/* Files that are held over it. */
+.write-paper::after {
+  content: 'Drop to attach';
+  position: absolute;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: rgb(230 235 253 / 96%);
+  color: #1332d3;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--fade);
+}
+
+.write[data-over] .write-paper::after {
+  opacity: 1;
+}
+
+/* The people one writes with, below the field. It comes and goes like every menu. */
+.suggest {
+  position: fixed;
+  z-index: 22;
+  display: grid;
+  min-width: 280px;
+  padding: 6px;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px var(--rim),
+    var(--float);
+  transition:
+    opacity var(--fade),
+    translate var(--touch);
+}
+
+.suggest[data-gone] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@starting-style {
+  .suggest {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+.suggest > button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 14px;
+  text-align: left;
+}
+
+.suggest > button > .sign {
+  color: #6b6b73;
+}
+
+.suggest > button > small {
+  margin-left: auto;
+  padding-left: 16px;
+  color: #85858e;
+  font-size: inherit;
+}
+
+.suggest > button::before {
+  background: #f4f4f5;
+}
+
+@container box (max-width: 560px) {
+  .write {
+    --wide: calc(100% - 16px);
+    bottom: 8px;
+  }
+
+  .write-more {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .write-text[data-busy] {
+    animation: none;
+  }
+}

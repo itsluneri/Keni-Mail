@@ -283,6 +283,7 @@ const api: Answers = {
     localStorage.setItem(KEPT, JSON.stringify({ ...kept, ...patch }))
     return settings
   },
+  startTrial: () => ({ state: 'active', needed: false, key: '', since: 0, used: 1, limit: 3 }),
   license: () => ({ state: 'active', needed: false, key: '', since: 0, used: 1, limit: 3 }),
   accounts: () => accounts.map((one) => ({ ...one, unread: counts(one.id).unread['inbox'] ?? 0 })),
   updateAccount: (id, patch) => void Object.assign(accountOf(id), patch),

@@ -1,0 +1,451 @@
+/* The settings: their pages stand on top, next to the title. */
+.prefs {
+  flex: 1;
+}
+
+.prefs .paper {
+  /* So a page on its way out is cut off at its edge. */
+  position: relative;
+  border-radius: var(--round-card) var(--round-card) 20px 20px;
+}
+
+.pages {
+  display: flex;
+  gap: 2px;
+  margin-right: 6px;
+}
+
+.pages > .tab {
+  padding: 0 11px;
+}
+
+.pages > .tab[aria-current]::before {
+  opacity: 0;
+}
+
+/* What the lines below it are about. The first one needs less room above. */
+.topic {
+  margin: 0;
+  padding: 22px 20px 5px;
+  color: #83838c;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.topic:first-child {
+  padding-top: 6px;
+}
+
+.topic > small {
+  display: block;
+  max-width: 60ch;
+  padding-top: 2px;
+  color: #a1a1a8;
+  font-size: 13px;
+  font-weight: 400;
+  text-wrap: pretty;
+}
+
+/* Something secret to paste, with its button in the same field. */
+.secret {
+  flex: none;
+  position: relative;
+  width: 250px;
+}
+
+.name > .secret {
+  width: 200px;
+}
+
+.secret > .input {
+  padding-right: 74px;
+}
+
+.secret > button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 11px;
+  background: #171717;
+  color: #ffffff;
+  font-size: 13px;
+  opacity: 0;
+  translate: 6px 0;
+  transition:
+    opacity var(--fade),
+    translate var(--touch),
+    background-color var(--fade);
+}
+
+.secret > button[data-on] {
+  opacity: 1;
+  translate: 0;
+}
+
+.secret > button:hover {
+  background: #3a3a40;
+}
+
+/* A license key is longer than the others. */
+.secret:has([maxlength]) > .input {
+  text-overflow: ellipsis;
+}
+
+.help.license-wrong {
+  padding: 2px 20px 10px;
+}
+
+/* Everybody in the list, and a place to type the next one. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 6px 0 12px;
+  border-radius: 15px;
+  background: #ededf0;
+  color: #171717;
+  font-size: 13px;
+}
+
+.chip > button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  color: #83838c;
+}
+
+.chip > button:hover {
+  background: #dcdce0;
+  color: #171717;
+}
+
+.chips > .input {
+  flex: 1 1 220px;
+  height: 30px;
+}
+
+/* The sign of another app, on a card like the logos of the mailboxes. */
+.app-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 40%;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 9%);
+  color: #171717;
+}
+
+.app-face[data-app='claude'] {
+  color: #d97757;
+}
+
+.prefs-base > small {
+  padding-left: 4px;
+  color: #a1a1a8;
+  font-size: 12px;
+}
+
+/* Only there when there is something to take back. */
+.prefs-undo {
+  background: #ffffff;
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity var(--fade),
+    translate var(--touch);
+}
+
+.prefs-undo[data-on] {
+  opacity: 1;
+  translate: 0;
+}
+
+.page {
+  padding-bottom: 10px;
+}
+
+/* On its way out it lies where it was, below the title. */
+.prefs .page[data-goes] {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+}
+
+/* A few mails that show what is chosen below them. */
+.sample {
+  margin: 0 20px 10px;
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: #f7f7f8;
+  font-size: 13px;
+}
+
+.sample > b {
+  display: block;
+  padding-bottom: 3px;
+  color: #171717;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.sample > p {
+  display: grid;
+  grid-template-columns: 16px 112px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  margin: 0;
+  color: #52525b;
+  white-space: nowrap;
+}
+
+.sample > p > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sample > p > span:first-child {
+  display: grid;
+  place-items: center;
+  overflow: visible;
+}
+
+.sample i {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  corner-shape: round;
+  background: #1332d3;
+}
+
+.sample > p > b {
+  color: #171717;
+  font-weight: 500;
+}
+
+.sample small {
+  color: #9a9aa3;
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.sample > p > span > small {
+  margin-left: 8px;
+}
+
+.sample > p > small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* What is chosen comes in softly, right where it belongs. */
+.sample :is(p > b, small, .logo, i) {
+  transition: opacity var(--fade);
+}
+
+@starting-style {
+  .sample :is(p > b, small, .logo, i) {
+    opacity: 0;
+  }
+}
+
+/* A name one can change right where it stands: the dot is its color, the cross takes it out. */
+.names {
+  display: grid;
+  gap: 2px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.name > .input {
+  flex: 1;
+  height: 32px;
+  background: transparent;
+}
+
+.name > .input:is(:hover, :focus) {
+  background: #f4f4f5;
+}
+
+.name > .only-icon {
+  opacity: 0;
+  transition:
+    color var(--fade),
+    opacity var(--fade);
+}
+
+.name:is(:hover, :focus-within) > .only-icon {
+  opacity: 1;
+}
+
+/* One that opens with a click. */
+.name-line {
+  position: relative;
+  isolation: isolate;
+  gap: 12px;
+  width: calc(100% + 24px);
+  height: 36px;
+  margin-inline: -12px;
+  padding: 0 12px;
+  border-radius: 18px;
+  text-align: left;
+  outline: 0;
+}
+
+.name-line::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #f4f4f5;
+  opacity: 0;
+  scale: 0.99 0.9;
+  transition:
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.name-line:is(:hover, :focus-visible)::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.name-line > b {
+  flex: none;
+  font-weight: 500;
+}
+
+.name-line > span {
+  min-width: 0;
+  overflow: hidden;
+  color: #9a9aa3;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name > .hue {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  outline-offset: -2px;
+}
+
+.name > .hue > .label-mark {
+  transition: scale var(--touch);
+}
+
+.name > .hue:hover > .label-mark {
+  scale: 1.15;
+}
+
+.name > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 0 6px 8px;
+  line-height: 20px;
+}
+
+.name > p[data-off] {
+  color: #a1a1a8;
+}
+
+.name > p > small {
+  display: block;
+  color: #83838c;
+  font-size: 13px;
+}
+
+/* Everything that belongs to one thing that is being made. */
+.draws {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0;
+  padding: 12px;
+  border-radius: 20px;
+  background: #f4f4f5;
+  /* Not below the title, and not in what is blurred. */
+  scroll-margin: 64px 0 56px;
+}
+
+.draws .input,
+.draws .input:focus {
+  background: #ffffff;
+}
+
+.draws .pref {
+  padding-inline: 4px 0;
+}
+
+.draws .deeds > .pill:not([data-main]) {
+  background: #ffffff;
+}
+
+.draws .deeds > .tab::before {
+  background: #e4e4e7;
+}
+
+.draws .deeds > .tab[data-red]::before {
+  background: #fbdcd9;
+}
+
+/* In a small window the pages get a line of their own, and go to the side with the finger. */
+@media (max-width: 660px) {
+  .dialog-head:has(.pages) {
+    flex-wrap: wrap;
+  }
+
+  .dialog-head > .pages {
+    order: 3;
+    width: calc(100% + 8px);
+    margin: 0 0 0 -11px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pref:has(> .choice) {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .pref:has(> .choice) > .pref-text {
+    flex-basis: 100%;
+  }
+
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sample > p {
+    grid-template-columns: 16px 84px minmax(0, 1fr);
+  }
+
+  .sample > p > small {
+    display: none;
+  }
+}

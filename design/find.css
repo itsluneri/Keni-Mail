@@ -34,7 +34,7 @@
 
 /* The card slides out as one sheet: the icon, the bar and the filters keep their places on it. */
 .find {
-  --wide: min(464px, 100vw - 118px);
+  --wide: min(464px, 100vw - 126px);
   /* How far the open card reaches over Write. */
   --over: 0px;
   --o: 0;
@@ -48,22 +48,17 @@
   width: calc(30px + var(--keep) * (var(--wide) - 30px));
   height: 30px;
   transition:
-    width 360ms var(--curve),
-    --o 360ms var(--curve),
-    --w 360ms var(--curve),
-    --h 360ms var(--curve),
-    --line 360ms var(--curve);
+    width var(--move),
+    --o var(--move),
+    --w var(--move),
+    --h var(--move),
+    --line var(--move);
 }
 
 .find[data-open] {
   --o: 1;
   --w: 1;
   --h: var(--tall);
-  transition-duration: 340ms;
-}
-
-.find[data-opening] {
-  transition-duration: 440ms;
 }
 
 .find[data-warm] {
@@ -95,9 +90,8 @@
   width: calc(30px + var(--w) * (var(--wide) - 30px));
   height: var(--h);
   border-radius: calc(15px + var(--o) * 5px);
-  box-shadow:
-    0 2px 6px rgb(0 0 0 / 4%),
-    0 20px 48px rgb(0 0 0 / 12%);
+  box-shadow: var(--float);
+
   opacity: var(--o);
   pointer-events: none;
 }
@@ -157,12 +151,12 @@
 
 /* Folded up with something in it, all of it turns gray like Write and opens on a click. */
 .find-face {
-  transition: background-color 160ms ease;
+  transition: background-color var(--fade);
 }
 
 .find[data-kept]:not([data-open]) .find-face:hover {
   background: #e4e4e7;
-  transition-delay: 160ms;
+  transition-delay: var(--late);
 }
 
 /* Clears the search. It stands at the right end, which never moves. */
@@ -178,9 +172,9 @@
   translate: none;
   visibility: hidden;
   transition:
-    opacity 160ms ease,
-    color 160ms ease,
-    visibility 160ms;
+    opacity var(--fade),
+    color var(--fade),
+    visibility var(--fade);
 }
 
 .find[data-full] .find-face > .find-clear {
@@ -253,15 +247,6 @@
   padding: 1px 6px 6px;
 }
 
-.leaving {
-  position: absolute;
-  inset: 0 0 auto;
-}
-
-.leaving > .gone [data-flies] {
-  visibility: hidden;
-}
-
 .find-lists button,
 .tag {
   position: relative;
@@ -276,7 +261,7 @@
   height: 30px;
   padding: 0 9px;
   border-radius: 15px;
-  transition: background-color 160ms ease;
+  transition: background-color var(--fade);
 }
 
 .find-rows button {
@@ -309,8 +294,8 @@
   opacity: 0;
   scale: 0.9;
   transition:
-    opacity 160ms ease,
-    scale 280ms cubic-bezier(0.25, 1, 0.5, 1);
+    opacity var(--fade),
+    scale var(--touch);
 }
 
 .find-lists button::before {
@@ -378,14 +363,5 @@
 
   .find-grid {
     grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .find,
-  .find *,
-  .find *::before {
-    transition-duration: 1ms !important;
-    transition-delay: 0s !important;
   }
 }

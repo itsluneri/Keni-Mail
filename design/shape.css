@@ -6,10 +6,93 @@
   --round-mail: 20px;
   --round-menu: 24px;
   --round-card: 28px;
-  /* A soft start and a long soft stop, for everything that opens or changes its shape. */
-  --calm: cubic-bezier(0.3, 0, 0.1, 1);
-  /* Sets off right away, for everything that answers the mouse. */
-  --quick: cubic-bezier(0.25, 1, 0.5, 1);
+
+  /* How things move. There are only these, so everything feels like one piece. For what is moved by a script
+     they stand in motion.ts. */
+  /* Colors, and whatever comes or goes without moving. */
+  --fade: 150ms ease;
+  /* Opens, folds, grows or gets another place: a soft start and a long soft stop. */
+  --move: 300ms cubic-bezier(0.3, 0, 0.1, 1);
+  /* Answers the mouse: sets off right away. */
+  --touch: 300ms cubic-bezier(0.25, 1, 0.5, 1);
+  /* A switch that is flipped: it swings a little past its place and back. */
+  --spring: 460ms
+    linear(
+      0,
+      0.087,
+      0.285,
+      0.515,
+      0.728,
+      0.897,
+      1.013,
+      1.079,
+      1.105,
+      1.103,
+      1.086,
+      1.062,
+      1.038,
+      1.018,
+      1.003,
+      0.994,
+      0.99,
+      0.989,
+      0.99,
+      0.992,
+      0.995,
+      0.997,
+      0.999,
+      1,
+      1
+    );
+  /* A card that pops up. It swings so little that one only feels it. */
+  --pop: 420ms
+    linear(
+      0,
+      0.063,
+      0.204,
+      0.37,
+      0.531,
+      0.669,
+      0.781,
+      0.865,
+      0.925,
+      0.966,
+      0.991,
+      1.006,
+      1.013,
+      1.015,
+      1.015,
+      1.013,
+      1.01,
+      1.008,
+      1.005,
+      1.004,
+      1.002,
+      1.001,
+      1.001,
+      1,
+      1
+    );
+  /* What stands on something that grows comes in its second half, once there is room for it. */
+  --late: 150ms;
+  /* How long the light takes to run over words that are being written or fetched. */
+  --think: 1100ms;
+
+  /* What floats above the page has one edge and one shadow. Small labels have a smaller one. */
+  --rim: #d9d9dd;
+  --float: 0 2px 6px rgb(0 0 0 / 4%), 0 16px 40px rgb(0 0 0 / 13%);
+  --lift: 0 2px 5px rgb(0 0 0 / 5%), 0 6px 16px rgb(0 0 0 / 9%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fade: 1ms;
+    --move: 1ms;
+    --touch: 1ms;
+    --spring: 1ms;
+    --pop: 1ms;
+    --late: 0ms;
+  }
 }
 
 *,
@@ -87,4 +170,14 @@
       calc(var(--l) + var(--k)) var(--t),
     close
   );
+}
+
+/* Things of which one can come or go, see glides.tsx. */
+/* It gives way to whatever a box wants for itself, in whatever order the files are loaded. */
+:where(.glides) {
+  position: relative;
+  isolation: isolate;
+  display: flow-root;
+  /* While its height still moves, what stands in it doesn't spread out to fill it. */
+  align-content: start;
 }

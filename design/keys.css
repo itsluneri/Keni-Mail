@@ -1,0 +1,170 @@
+/* All shortcuts, one below the other. A click on a key and it can be another one. */
+.keys {
+  padding: 2px 8px 14px;
+}
+
+.keys-find {
+  position: relative;
+  display: block;
+  margin: 0 12px 6px;
+}
+
+.keys-find > .sign {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  color: #83838c;
+}
+
+.keys-find > .input {
+  padding-left: 34px;
+}
+
+.keys .topic {
+  padding: 18px 12px 4px;
+}
+
+.keys > .help {
+  padding: 12px;
+}
+
+.keys > .tab {
+  margin: 12px 0 0;
+}
+
+.key {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 6px 0 12px;
+  border-radius: 18px;
+  transition: background-color var(--fade);
+}
+
+.key[data-asked] {
+  background: #f4f4f5;
+}
+
+.key > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.key > .only-icon {
+  width: 28px;
+  height: 28px;
+  color: #83838c;
+}
+
+.key-set {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 5px;
+  border-radius: 12px;
+  outline: 0;
+}
+
+/* Our hover card. */
+.key-set::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #ededf0;
+  opacity: 0;
+  scale: 0.9;
+  transition:
+    background-color var(--fade),
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.key-set:is(:hover, :focus-visible)::before,
+.key[data-asked] > .key-set::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.key[data-asked] > .key-set::before {
+  background: #dfe5ff;
+}
+
+.key-set > :is(em, i) {
+  padding: 0 7px;
+  color: #a1a1a8;
+  font-style: normal;
+}
+
+.key-set > em {
+  color: #1332d3;
+}
+
+/* These are always the same, so there is nothing to click. */
+.key-same {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 5px;
+  color: #a1a1a8;
+}
+
+.key-same kbd {
+  color: #83838c;
+}
+
+.caps {
+  display: flex;
+  gap: 3px;
+}
+
+.caps kbd {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px #dcdce0,
+    0 1px 0 #dcdce0;
+  color: #3f3f46;
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+/* What one should know about the key that was just pressed. */
+.key-note {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 6px 0 12px;
+  color: #6b6b73;
+  font-size: 13px;
+}
+
+.key-note > span:only-child {
+  padding-right: 6px;
+}
+
+.key-note > .tab,
+.key-note > .pill {
+  height: 28px;
+  font-size: 13px;
+}
+
+.key-note > .pill {
+  margin: 0;
+  padding: 0 12px;
+}

@@ -1,0 +1,1197 @@
+/* The colors of labels and files: a light ground, a dark word and a dot of the same color. */
+[data-color] {
+  --tint: #ededf0;
+  --hue: #52525b;
+  --dot: #a1a1a8;
+}
+
+[data-color='red'] {
+  --tint: #fdeae8;
+  --hue: #c4281b;
+  --dot: #e5484d;
+}
+
+[data-color='orange'] {
+  --tint: #fdeedd;
+  --hue: #b0500a;
+  --dot: #f08c2e;
+}
+
+[data-color='yellow'] {
+  --tint: #fbf1cc;
+  --hue: #856000;
+  --dot: #e2b203;
+}
+
+[data-color='green'] {
+  --tint: #e3f5e8;
+  --hue: #1a7839;
+  --dot: #30a46c;
+}
+
+[data-color='teal'] {
+  --tint: #ddf4f0;
+  --hue: #0b7468;
+  --dot: #12a594;
+}
+
+[data-color='blue'] {
+  --tint: #e6ebfd;
+  --hue: #1332d3;
+  --dot: #3b5bfd;
+}
+
+[data-color='purple'] {
+  --tint: #efe9fd;
+  --hue: #683cce;
+  --dot: #8e6bf0;
+}
+
+[data-color='pink'] {
+  --tint: #fde8f1;
+  --hue: #b8286d;
+  --dot: #e5559b;
+}
+
+.grow {
+  flex: 1;
+}
+
+/* The one thing to do is dark, like in the app. What takes a bad mail away is red. */
+.pill:is([data-main], [data-red]) {
+  box-shadow: none;
+  color: #ffffff;
+}
+
+.pill[data-main] {
+  background: #171717;
+}
+
+.pill[data-main]::before {
+  background: #3a3a40;
+}
+
+.pill[data-red] {
+  background: #dc2626;
+}
+
+.pill[data-red]::before {
+  background: #b91c1c;
+}
+
+/* The list has three places while a mail is open: below it, next to it, or over its edge for as long as
+   the mouse stays there. How it gets from one to the other stands in list.tsx. */
+.list {
+  right: auto;
+  width: 100%;
+}
+
+.list[data-place='away'] {
+  visibility: hidden;
+}
+
+.list:is([data-place='docked'], [data-place='near']) {
+  width: var(--beside);
+}
+
+.list[data-place='near'] {
+  z-index: 5;
+  box-shadow:
+    1px 0 0 #e4e4e7,
+    var(--float);
+}
+/* The way to the list: a small grip at the edge. */
+.edge {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 5;
+  display: grid;
+  align-items: center;
+  width: 16px;
+}
+
+.edge > i {
+  width: 3px;
+  height: 36px;
+  margin-left: 6px;
+  border-radius: 2px;
+  background: #dcdce0;
+  transition:
+    height var(--touch),
+    background-color var(--fade);
+}
+
+.edge:hover > i {
+  height: 52px;
+  background: #a1a1a8;
+}
+
+/* While the list is there it isn't needed, and it comes back once the list has gone. */
+.edge {
+  opacity: 1;
+  transition: opacity var(--fade) var(--late);
+}
+
+.edge[data-near] {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+
+@starting-style {
+  .edge {
+    opacity: 0;
+  }
+}
+
+/* Keeps the list where it is, or lets it go again. */
+.list-box > .pin {
+  position: absolute;
+  top: 5px;
+  left: calc(var(--beside) - 46px);
+  z-index: 6;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    color var(--fade),
+    opacity var(--fade),
+    visibility var(--fade);
+}
+
+.list-box > .pin[data-on] {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* At the edge the list is a drawer, and its button comes and goes with it. */
+.list-box > .pin[data-drawer] {
+  opacity: 1;
+  transition:
+    color var(--fade),
+    translate var(--move),
+    visibility 0s 300ms;
+}
+
+.list-box > .pin[data-drawer]:not([data-on]) {
+  translate: calc(-1 * var(--beside) - 32px) 0;
+}
+
+.list-box > .pin[data-drawer][data-on] {
+  transition:
+    color var(--fade),
+    translate 460ms cubic-bezier(0.25, 0.9, 0.25, 1);
+}
+
+.list-box > .pin[aria-pressed='true'] {
+  color: #171717;
+}
+
+/* An open mail. Everything stands between the same two lines: the buttons, the subject and the mails. */
+.letter {
+  position: absolute;
+  inset: 0 0 0 var(--left);
+  z-index: 4;
+  container: letter / inline-size;
+  background: #ffffff;
+}
+
+.list[data-place='docked'] ~ .letter {
+  box-shadow: -1px 0 0 #ececef;
+}
+
+.letter-page {
+  height: 100%;
+  overflow: hidden auto;
+  outline: 0;
+  scrollbar-gutter: stable both-edges;
+}
+
+.letter-page::-webkit-scrollbar {
+  width: 8px;
+}
+
+.letter-page::-webkit-scrollbar-track {
+  margin: 4px 0 16px;
+}
+
+.letter-page::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+}
+
+.letter-page:hover::-webkit-scrollbar-thumb {
+  background: #d4d4d8 padding-box;
+}
+
+.letter-page::-webkit-scrollbar-thumb:is(:hover, :active) {
+  background: #a1a1a8 padding-box;
+}
+
+.letter-sheet {
+  width: min(760px, 100% - 40px);
+  margin: 0 auto;
+  /* So far that the last mail can stand above the bar, or above what is being written. */
+  padding-bottom: calc(86px + var(--writing, 0px));
+}
+
+.letter-bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 46px;
+  /* The icons stand on the lines, not their cards. */
+  margin: 0 -6px;
+  padding: 2px 0 10px;
+  background: linear-gradient(#ffffff 38px, rgb(255 255 255 / 0));
+}
+
+.letter-bar > .tab:disabled {
+  color: #cfcfd5;
+  pointer-events: none;
+}
+
+.letter-nth {
+  flex: none;
+  padding: 0 4px 0 10px;
+  color: #83838c;
+  font-variant-numeric: tabular-nums;
+}
+
+.letter-nth .roll {
+  display: inline-block;
+}
+
+/* The subject, as soon as the real one has left the page. */
+.letter-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0 14px;
+  overflow: hidden;
+  color: #171717;
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  translate: 0 6px;
+  transition:
+    opacity var(--fade),
+    translate var(--touch);
+}
+
+.letter-title[data-on] {
+  opacity: 1;
+  translate: 0;
+}
+
+.letter-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 4px 0 16px;
+}
+
+.letter h1 {
+  margin: 0 4px 0 0;
+  color: #0a0a0a;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.014em;
+  overflow-wrap: anywhere;
+}
+
+.letter :is(h1, .prose, .part-name, .details, .invite-what, .warning-says, .follow > p) {
+  user-select: text;
+}
+
+.letter :is(h1, .prose, .details, .warning-says, .follow > p) {
+  cursor: text;
+}
+
+.letter :is(small, b, time) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 11px;
+  background: var(--tint);
+  color: var(--hue);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+/* One mail of the conversation: white paper with one fine edge. What hangs on it lies on the gray base
+   below, like in the menus. */
+.part {
+  position: relative;
+  border-radius: var(--round-menu);
+  background: #f4f4f5;
+  box-shadow: 0 0 0 1px #e4e4e7;
+  overflow: clip;
+}
+
+.part + .part,
+.part + .pile,
+.pile + .part {
+  margin-top: 8px;
+}
+
+.part-sheet {
+  position: relative;
+  background: #ffffff;
+}
+
+.part[data-base] > .part-sheet {
+  border-radius: 0 0 20px 20px;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 5%),
+    0 1px 3px rgb(0 0 0 / 4%);
+  overflow: clip;
+}
+
+.part[data-shut] {
+  border-radius: 22px;
+}
+
+/* Folded up it is one line, like in the list. */
+.part-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 44px;
+  padding: 0 18px;
+  background: #ffffff;
+  text-align: left;
+  transition: background-color var(--fade);
+}
+
+.part-line:has(.logo) {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+}
+
+.part-line:is(:hover, :focus-visible) {
+  background: #f7f7f8;
+  outline: 0;
+}
+
+.part-line > span:not(.logo) {
+  overflow: hidden;
+  color: #9a9aa3;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.part-line > time {
+  color: #9a9aa3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The middle of a long conversation, as a pile between its first and its last line. */
+.pile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(100% - 28px);
+  height: 26px;
+  margin: 0 14px;
+  color: #6b6b6b;
+  font-size: 13px;
+  transition: color var(--fade);
+}
+
+.pile::before,
+.pile::after {
+  content: '';
+  position: absolute;
+  inset: 8px 0 auto;
+  height: 1px;
+  background: #e4e4e7;
+}
+
+.pile::after {
+  inset: 17px 10px auto;
+}
+
+.pile > span {
+  z-index: 1;
+  height: 26px;
+  padding: 0 14px;
+  background: #ffffff;
+  line-height: 26px;
+}
+
+.pile:hover {
+  color: #171717;
+}
+
+.part-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 12px 12px 20px;
+}
+
+.part-head > .logo {
+  flex: none;
+  margin-top: 1px;
+}
+
+.part-who {
+  flex: 1;
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+}
+
+.part-name,
+.part-to {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  max-width: 100%;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.part-name {
+  gap: 7px;
+  line-height: 20px;
+}
+
+.part-name > b {
+  color: #0a0a0a;
+  font-weight: 600;
+}
+
+.part-name > span {
+  overflow: hidden;
+  color: #83838c;
+  text-overflow: ellipsis;
+}
+
+.part-name::before {
+  content: '';
+  position: absolute;
+  inset: -4px -9px;
+  z-index: -1;
+  border-radius: 14px;
+  background: #f4f4f5;
+  opacity: 0;
+  scale: 0.96;
+  transition:
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.part-name:not(:disabled):is(:hover, :focus-visible, [aria-expanded='true'])::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.part-name:focus-visible,
+.part-to:focus-visible {
+  outline: 0;
+}
+
+.part-to {
+  align-items: center;
+  gap: 3px;
+  min-height: 18px;
+  color: #83838c;
+  font-size: 13px;
+  line-height: 18px;
+  transition: color var(--fade);
+}
+
+/* Small letters stand a little below the middle of their line, so this does too. */
+.part-to > .sign {
+  margin-top: 2px;
+  opacity: 0.7;
+  transition: rotate var(--move);
+}
+
+.part-to[aria-expanded='true'] > .sign {
+  rotate: 180deg;
+}
+
+.part-to:is(:hover, :focus-visible) {
+  color: #171717;
+}
+
+.part-head > time {
+  flex: none;
+  color: #83838c;
+  font-size: 13px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.part-do {
+  flex: none;
+  display: flex;
+  margin: -4px 0 0 -4px;
+}
+
+.letter .part-leave {
+  height: 26px;
+  margin: -2px 0 0;
+  padding: 0 11px;
+  font-size: 13px;
+}
+
+.part-left {
+  color: #83838c;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: 0 20px 14px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: #f7f7f8;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.details > dt {
+  color: #83838c;
+}
+
+.details > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Pictures tell the sender that somebody looks, so they wait for a yes. */
+.shades {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px 0 20px;
+  border-block: 1px solid #ececef;
+  background: #f7f7f8;
+  color: #6b6b6b;
+}
+
+.shades > span {
+  margin-right: 4px;
+}
+
+.shades > .tab {
+  height: 26px;
+  padding: 0 11px;
+}
+
+.shades > .tab:first-of-type {
+  color: #171717;
+}
+
+.shades > .tab::before {
+  background: #e4e4e7;
+}
+
+/* A mail with a look of its own. It is as wide as the paper. */
+.frame {
+  display: block;
+  width: 100%;
+  height: 60px;
+  border: 0;
+  background: #ffffff;
+}
+
+.prose {
+  max-width: 700px;
+  padding: 2px 20px 20px;
+  color: #232326;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 24px;
+  overflow-wrap: break-word;
+}
+
+.prose p {
+  margin: 0;
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+
+.prose a {
+  color: #1332d3;
+  text-decoration-color: rgb(19 50 211 / 32%);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.prose a:hover {
+  text-decoration-color: currentColor;
+}
+
+.prose :is(ul, ol) {
+  margin: 8px 0;
+  padding-left: 22px;
+}
+
+.prose :is(h1, h2, h3) {
+  margin: 14px 0 6px;
+  color: #0a0a0a;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.prose blockquote,
+.quoted {
+  margin: 8px 0;
+  padding-left: 14px;
+  border-left: 2px solid #e4e4e7;
+  color: #71717a;
+}
+
+.quoted {
+  margin-top: 16px;
+  white-space: pre-line;
+}
+
+.prose :is(code, pre) {
+  border-radius: 6px;
+  background: #f4f4f5;
+  font:
+    13px/20px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+.prose code {
+  padding: 2px 5px;
+}
+
+.prose pre {
+  margin: 8px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  white-space: pre-wrap;
+}
+
+.prose .signed {
+  margin-top: 16px;
+  color: #a1a1a8;
+}
+
+/* Three dots for everything that was only copied from before. */
+.earlier {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 14px;
+  margin: 0 0 18px 20px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: #e9e9ec;
+  transition: background-color var(--fade);
+}
+
+.prose + .earlier {
+  margin-top: -6px;
+}
+
+.earlier:is(:hover, [aria-expanded='true']) {
+  background: #d9d9dd;
+}
+
+.earlier > i {
+  width: 3px;
+  height: 3px;
+  border-radius: 2px;
+  corner-shape: round;
+  background: #6b6b6b;
+}
+
+/* An old mail that is just being fetched. */
+.body-waits {
+  display: grid;
+  gap: 12px;
+  padding: 8px 20px 28px;
+}
+
+.body-waits > i {
+  width: 72%;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #f0f0f2 40%, #fafafa 50%, #f0f0f2 60%) 100% 0 / 250% 100%;
+  animation: sheen var(--think) linear infinite;
+}
+
+.body-waits > i:nth-child(2) {
+  width: 88%;
+}
+
+.body-waits > i:nth-child(3) {
+  width: 46%;
+}
+
+@keyframes sheen {
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* The warning lies on top of the mail, which stays covered until somebody wants to see it. */
+.part:is([data-verdict='danger'], [data-verdict='spam']) {
+  box-shadow: 0 0 0 1px #f1b3af;
+}
+
+.warning {
+  --mark: #dc2626;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 20px 20px 18px;
+}
+
+.part[data-verdict='maybe'] .warning {
+  --mark: #c2620a;
+}
+
+.part[data-verdict='junk'] .warning {
+  --mark: #71717a;
+}
+
+.warning > .sign {
+  margin-top: 1px;
+  color: var(--mark);
+}
+
+.warning h2 {
+  margin: 0 0 4px;
+  color: #0a0a0a;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.warning p {
+  margin: 0;
+  color: #52525b;
+  font-weight: 400;
+  line-height: 22px;
+}
+
+.warning p > b {
+  color: #171717;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.warning .warning-from > b {
+  color: var(--mark);
+}
+
+.warning-do {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.letter .pill {
+  margin-left: 0;
+}
+
+.letter .pill:not(:has(.sign)) {
+  padding: 0 13px;
+}
+
+.warning-show {
+  margin-left: auto;
+}
+
+.part[data-verdict] .part-in {
+  border-top: 1px solid #ececef;
+}
+
+/* An event, with everything one needs to answer. */
+.invite {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  gap: 14px 16px;
+  margin: 2px 12px 14px;
+  padding: 16px;
+  border-radius: 18px;
+  background: #f4f4f5;
+}
+
+.invite-day {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  height: 54px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #e4e4e7;
+}
+
+.invite-day > small {
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.invite-day > b {
+  color: #0a0a0a;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.invite h2 {
+  margin: 0;
+  color: #0a0a0a;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.invite p {
+  margin: 0;
+  color: #6b6b6b;
+  line-height: 20px;
+}
+
+.invite h2 + p {
+  color: #171717;
+}
+
+.invite-do {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.invite-do > .tab::before {
+  background: #e4e4e7;
+}
+
+.invite-do > .pill:not([data-main]) {
+  background: #ffffff;
+}
+
+.invite-said {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-left: 2px;
+}
+
+/* What the AI says about a mail lies on gray above it, it isn't part of it. */
+.short {
+  margin-bottom: 8px;
+  padding: 12px 10px 15px 20px;
+  border-radius: var(--round-menu);
+  background: #f4f4f5;
+}
+
+.short > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #171717;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 30px;
+}
+
+.short > h2 > .sign {
+  color: #6b6b73;
+}
+
+.short > h2 > .tab {
+  margin-left: auto;
+}
+
+.short > h2 > .tab::before {
+  background: #e4e4e7;
+}
+
+.short > :is(ul, p) {
+  margin: 2px 10px 0 0;
+  color: #3f3f46;
+  font-weight: 400;
+  line-height: 22px;
+  user-select: text;
+}
+
+.short > ul {
+  display: grid;
+  gap: 3px;
+  padding-left: 17px;
+}
+
+.short li::marker {
+  color: #a1a1a8;
+}
+
+.short > .body-waits {
+  padding: 8px 10px 5px 0;
+}
+
+.short > .body-waits > i {
+  background-image: linear-gradient(90deg, #e4e4e7 40%, #f4f4f5 50%, #e4e4e7 60%);
+}
+
+/* A reminder that only has to be sent. */
+.follow {
+  margin-top: 8px;
+  padding: 16px 20px 14px;
+  border-radius: var(--round-menu);
+  background: #f4f4f5;
+}
+
+.follow > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: #171717;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.follow > h2 > .sign {
+  color: #6b6b73;
+}
+
+.follow > p {
+  margin: 0;
+  color: #52525b;
+  font-weight: 400;
+  line-height: 22px;
+  white-space: pre-line;
+}
+
+.follow > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.follow .pill {
+  margin-right: 4px;
+  background: #ffffff;
+}
+
+.follow .tab::before {
+  background: #e4e4e7;
+}
+
+/* Other mails of the same sender. Its title is a title: black, bigger, and further away from what is above it. */
+.related {
+  margin-top: 40px;
+}
+
+.related > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  margin: 0 8px 6px 20px;
+}
+
+.related h2 {
+  margin: 0;
+  color: #0a0a0a;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.related > header > .tab {
+  color: #83838c;
+}
+
+.related > header > .tab:hover {
+  color: #171717;
+}
+
+.related-line {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  padding: 0 20px;
+  color: #3f3f46;
+  text-align: left;
+  outline: 0;
+}
+
+.related-line::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 20px;
+  background: #f4f4f5;
+  opacity: 0;
+  scale: 0.995 0.92;
+  transition:
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.related-line:is(:hover, :focus-visible)::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.related-line[data-new] > b {
+  color: #0a0a0a;
+}
+
+.related-line > span {
+  overflow: hidden;
+  color: #9a9aa3;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.related-line > time {
+  color: #9a9aa3;
+}
+
+/* Where a link goes, for as long as the mouse is on it. */
+.far {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  z-index: 8;
+  max-width: min(70%, 620px);
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px var(--rim),
+    var(--lift);
+  color: #52525b;
+  font-size: 12px;
+  line-height: 26px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--fade);
+}
+
+.far[data-on] {
+  opacity: 1;
+  transition-delay: var(--late);
+}
+
+/* In the list the shield stands where the logo would. */
+.mail-risk {
+  border-radius: 0;
+  color: #dc2626;
+  overflow: visible;
+}
+
+@container letter (max-width: 620px) {
+  .letter-title,
+  .letter-nth {
+    display: none;
+  }
+
+  .letter-bar > [data-icon='arrow-down'] {
+    margin-right: auto;
+  }
+
+  .letter-sheet {
+    width: calc(100% - 16px);
+  }
+
+  .letter-head {
+    margin-left: 6px;
+  }
+
+  .part-head {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 14px 10px 10px 16px;
+  }
+
+  .part-head > .part-who {
+    flex-basis: 60%;
+  }
+
+  .part-name {
+    display: grid;
+  }
+
+  .prose {
+    padding-inline: 16px;
+  }
+
+  .warning {
+    padding: 16px;
+  }
+
+  .warning-show {
+    margin-left: 0;
+  }
+
+  .invite {
+    margin-inline: 8px;
+    padding: 12px;
+  }
+}
+
+/* The bar has the buttons for answering too, so here the head of a mail stays on one line. */
+@container letter (max-width: 460px) {
+  .part-head {
+    flex-wrap: nowrap;
+  }
+
+  .part-do > .tab:not([data-icon='dots']) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body-waits > i {
+    animation: none;
+  }
+}

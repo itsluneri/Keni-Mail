@@ -1,0 +1,521 @@
+.add-form {
+  padding: 0 20px 18px;
+}
+
+.add-in {
+  display: grid;
+  gap: 12px;
+}
+
+.add-in .field {
+  grid-template-columns: 100px minmax(0, 1fr);
+}
+
+.add-in .field .pick {
+  max-width: 100%;
+  margin: 0;
+}
+
+.help[data-bad] {
+  color: #c4281b;
+}
+
+/* Who it is at: the ones people have most, and any other one. Their logos stand on cards like on a phone. */
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* With this gap every logo stands on whole pixels. */
+  gap: 4px;
+}
+
+.kinds[data-five] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.kinds > button {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 13px 4px 10px;
+  border-radius: 20px;
+  color: #171717;
+  font-size: 13px;
+  line-height: 18px;
+  outline: 0;
+}
+
+/* Our hover card. The one that is chosen keeps it, a little darker. */
+.kinds > button::before,
+.lands > button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #f4f4f5;
+  box-shadow: inset 0 0 0 1.5px transparent;
+  opacity: 0;
+  transition:
+    opacity var(--fade),
+    background-color var(--fade),
+    box-shadow var(--fade);
+}
+
+.kinds > button:is(:hover, :focus-visible, [aria-expanded='true'], [aria-checked='true'])::before {
+  opacity: 1;
+}
+
+.kinds > [aria-checked='true']::before {
+  background: #ededf0;
+}
+
+.maker-any {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 40%;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 9%);
+  color: #52525b;
+}
+
+.maker-any[data-small] {
+  width: 30px;
+  height: 30px;
+}
+
+/* Whose mailbox it is. Its logo comes along from the step before. */
+.add-head {
+  display: flex;
+  align-items: center;
+}
+
+.add-head > h2 {
+  flex: 1;
+  margin: 0;
+  color: #0a0a0a;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 30px;
+}
+
+.add-head > :is(.maker, .maker-any) {
+  margin-right: 9px;
+}
+
+.dialog-head > .add-back {
+  margin-left: -8px;
+}
+
+.add-head > .add-back {
+  margin-right: 8px;
+  color: #52525b;
+}
+
+/* On a card of its own, so one sees that it is a button. */
+.add-back::before {
+  background: #f1f1f3;
+  opacity: 1;
+  scale: 1;
+}
+
+.add-back:hover::before {
+  background: #e4e4e7;
+}
+
+.account-form .add-head {
+  padding: 0 20px 14px;
+}
+
+/* The step before, while it fades. */
+.add-left {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.add-left [data-flies] {
+  visibility: hidden;
+}
+
+.add-comes {
+  animation: add-comes var(--fade) backwards;
+}
+
+@keyframes add-comes {
+  from {
+    opacity: 0;
+  }
+}
+
+.kinds .maker-any > .sign {
+  transition: rotate var(--move);
+}
+
+.kinds [aria-expanded='true'] .maker-any > .sign {
+  rotate: 180deg;
+}
+
+/* What one has to do somewhere else, one after the other. */
+.guide {
+  padding: 13px 16px 14px;
+  border-radius: 20px;
+  background: #f7f7f8;
+}
+
+.guide > h3 {
+  margin: 0 0 9px;
+  color: #171717;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.guide > ol {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+  list-style: none;
+}
+
+.guide li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  color: #52525b;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 19px;
+  counter-increment: step;
+  text-wrap: pretty;
+}
+
+.guide li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  corner-shape: round;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 9%);
+  color: #171717;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.add-base {
+  min-height: 44px;
+}
+
+.add-base > small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-left: 11px;
+  color: #83838c;
+  font-size: 13px;
+}
+
+.add-or {
+  display: flex;
+  gap: 8px;
+}
+
+.add-or > .pill {
+  flex: none;
+  height: 34px;
+  margin: 0;
+  padding: 0 14px;
+}
+
+/* A new address: the window is as high for all of them, so it doesn’t jump when one picks another. */
+.add-in[data-own] {
+  display: flex;
+  flex-direction: column;
+  min-height: 400px;
+}
+
+.add-in[data-own] > .deeds {
+  margin-top: auto;
+}
+
+/* The chosen card and the words about it are one gray shape: the card runs down into them, and where the two meet
+   the corner is round on the inside. All of it glides along when one picks another. */
+.joined {
+  --gray: #f0f0f2;
+  position: relative;
+  overflow: clip;
+  border-radius: 20px;
+}
+
+.joined > .glider {
+  padding-bottom: 8px;
+}
+
+.joined > .glider::before {
+  height: calc(var(--on-tall, 0px) + 34px);
+  border-radius: 20px;
+  background: var(--gray);
+}
+
+.joined > .glider::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  width: calc(var(--on-wide, 0px) + 24px);
+  height: 12px;
+  background:
+    radial-gradient(circle 12px at 0 0, transparent 11.5px, var(--gray) 12px) 0 0 / 12px 12px
+      no-repeat,
+    radial-gradient(circle 12px at 100% 0, transparent 11.5px, var(--gray) 12px) 100% 0 / 12px 12px
+      no-repeat;
+  translate: calc(var(--on-left, 0px) - 12px) 0;
+}
+
+.joined > .glider[data-there]::after {
+  transition:
+    translate var(--move),
+    width var(--move);
+}
+
+.joined > .kinds > button::before {
+  inset: 0;
+}
+
+.joined > .glider > [aria-checked='true']::before {
+  opacity: 0;
+}
+
+.joined-words {
+  position: relative;
+  border-radius: 20px;
+  background: var(--gray);
+}
+
+.joined-words > p {
+  margin: 0;
+  padding: 12px 16px 13px;
+  color: #52525b;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  text-wrap: pretty;
+  animation: add-comes var(--fade) backwards;
+}
+
+.joined-words b {
+  color: #171717;
+  font-weight: 500;
+}
+
+.joined-kept {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  margin-top: 4px;
+}
+
+.joined-words .pill.pick {
+  height: 28px;
+  padding: 0 8px 0 11px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 8%);
+  font-size: 13px;
+}
+
+/* Two of them, with an icon and a word. */
+.deals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.deals > button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  border-radius: 20px;
+  color: #6b6b73;
+  outline: 0;
+  transition: color var(--fade);
+}
+
+.deals > button:is(:hover, :focus-visible, [aria-checked='true']) {
+  color: #171717;
+}
+
+.add-in .deeds > .help {
+  margin-left: 6px;
+}
+
+/* Where the mail of a new address goes. */
+.lands {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lands > button {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 3px 9px;
+  padding: 13px 14px 14px;
+  border-radius: 20px;
+  color: #171717;
+  text-align: left;
+  outline: 0;
+}
+
+/* These two always have their edge, so one sees that there is something to choose. */
+.lands > button::before {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px #e4e4e7;
+  opacity: 1;
+}
+
+.lands > button:is(:hover, :focus-visible)::before {
+  background: #f7f7f8;
+}
+
+.lands > [aria-checked='true']::before {
+  background: #ededf0;
+  box-shadow: none;
+}
+
+.lands .sign {
+  color: #6b6b73;
+}
+
+.lands > [aria-checked='true'] .sign {
+  color: #171717;
+}
+
+.lands b {
+  font-weight: 600;
+}
+
+.lands small {
+  grid-column: 1 / -1;
+  color: #83838c;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  text-wrap: pretty;
+}
+
+/* What happens one after the other, each with its check once it is done. */
+.steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 2px 0 4px;
+  list-style: none;
+}
+
+.steps > li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 34px;
+  color: #a1a1a8;
+  transition: color var(--fade);
+}
+
+.steps > li:is([data-now], [data-done]) {
+  color: #171717;
+}
+
+.steps i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+
+.steps i::before,
+.steps i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid #e4e4e7;
+  border-radius: 11px;
+  corner-shape: round;
+  transition:
+    background-color var(--fade),
+    border-color var(--fade),
+    opacity var(--fade);
+}
+
+.steps i::after {
+  border-color: #171717 transparent transparent;
+  opacity: 0;
+}
+
+.steps [data-now] i::after {
+  opacity: 1;
+  animation: turn 900ms linear infinite;
+}
+
+.steps [data-done] i::before {
+  border-color: #171717;
+  background: #171717;
+}
+
+.steps .sign {
+  z-index: 1;
+  color: #ffffff;
+  opacity: 0;
+  scale: 0.4;
+  transition:
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.steps [data-done] .sign {
+  opacity: 1;
+  scale: 1;
+}
+
+@media (max-width: 460px) {
+  .kinds,
+  .kinds[data-five] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .lands {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .steps [data-now] i::after {
+    animation: none;
+  }
+}
+
+/* Why it starts with an account, for whoever wanted something else. */
+.help.add-why {
+  margin: -4px 20px 14px;
+  text-wrap: pretty;
+}

@@ -1,5 +1,6 @@
 /* The bar at the bottom. It opens out of a small one and folds back into it, and when it has something
-   else to say, it only changes its width. */
+   else to say, it only changes its width. What stood on it fades in the first half of that, and what comes
+   is seen in the second. */
 @property --bar {
   syntax: '<length>';
   inherits: false;
@@ -13,64 +14,57 @@
 }
 
 .bar {
+  --low: 20px;
   position: absolute;
-  bottom: 20px;
-  left: calc(50% - 340px);
+  /* Above whatever is being written, and in the middle of what stands next to the list. */
+  bottom: calc(var(--low) + var(--writing, 0px));
+  left: calc(50% + var(--left, 0px) / 2 - 340px);
   z-index: 6;
   width: 680px;
   height: 42px;
   pointer-events: none;
   will-change: opacity;
   transition:
-    --bar 340ms var(--calm),
-    translate 340ms var(--calm),
-    opacity 100ms ease;
+    --bar var(--move),
+    translate var(--move),
+    opacity var(--fade);
+}
+
+/* Answering always stays in reach, so messages stand above that. */
+.bar[data-high] {
+  bottom: calc(var(--low) + max(var(--writing, 0px), 50px));
 }
 
 .bar[data-gone] {
   opacity: 0;
-  translate: 0 14px;
+  translate: 0 12px;
   transition:
-    --bar 220ms var(--calm),
-    translate 220ms var(--calm),
-    opacity 110ms ease 110ms;
+    --bar var(--move),
+    translate var(--move),
+    opacity var(--fade) var(--late);
 }
 
 @starting-style {
   .bar {
     --bar: 42px;
     opacity: 0;
-    translate: 0 14px;
+    translate: 0 12px;
   }
 }
 
+/* The shadow belongs to it at every moment: it has the same size, and comes and goes with it. */
+.bar-shade,
 .bar-edge,
 .bar-face {
   --bar: inherit;
   --side: calc((680px - var(--bar)) / 2);
 }
 
-/* The shadow gets its new size at once, that is much less work, and nobody can see it. */
 .bar-shade {
   position: absolute;
-  inset: 0 calc((680px - var(--full)) / 2);
+  inset: 0 var(--side);
   border-radius: 21px;
-  box-shadow:
-    0 2px 6px rgb(0 0 0 / 4%),
-    0 16px 40px rgb(0 0 0 / 14%);
-  transition: opacity 340ms var(--calm);
-  will-change: opacity;
-}
-
-.bar[data-gone] .bar-shade {
-  opacity: 0;
-  transition-duration: 140ms;
-}
-
-@starting-style {
-  .bar-shade {
-    opacity: 0;
-  }
+  box-shadow: var(--float);
 }
 
 .bar-edge,
@@ -83,7 +77,7 @@
   --r: var(--side);
   --q: 21px;
   position: relative;
-  background: #dcdce0;
+  background: var(--rim);
 }
 
 .bar-face {
@@ -108,13 +102,14 @@
   padding: 0 6px;
   white-space: nowrap;
   pointer-events: auto;
-  transition: opacity 180ms ease 60ms;
+  transition: opacity var(--fade) var(--late);
 }
 
-.bar-in[data-old] {
+.bar-in[data-old],
+.bar[data-gone] .bar-in {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 90ms ease;
+  transition: opacity var(--fade);
 }
 
 @starting-style {
@@ -123,10 +118,32 @@
   }
 }
 
-.bar[data-gone] .bar-in {
-  pointer-events: none;
+/* What is said while something is being written stands on top of that. */
+.write ~ .bar {
+  z-index: 9;
 }
 
+/* The writing box starts as the bar and ends as it again. On the way only the words of the bar are there, on
+   top of the box: two edges and two shadows on each other would be seen. */
+.write[data-grows] ~ .bar[data-gone]:not([data-high]),
+.write[inert] ~ .bar:not([data-high]) {
+  bottom: var(--low);
+  opacity: 1;
+  translate: 0;
+  transition: none;
+}
+
+.write[data-grows] ~ .bar[data-gone]:not([data-high]) .bar-shade,
+.write[inert] ~ .bar:not([data-high]) .bar-shade,
+.write[inert] ~ .bar:not([data-high]) .bar-in[data-old] {
+  visibility: hidden;
+}
+
+.write[data-grows] ~ .bar[data-gone]:not([data-high]) :is(.bar-edge, .bar-face),
+.write[inert] ~ .bar:not([data-high]) :is(.bar-edge, .bar-face) {
+  --bar: 680px;
+  background: none;
+}
 .bar-text {
   display: flex;
   padding: 0 10px 0 13px;
@@ -145,15 +162,104 @@
 .bar-word > span {
   grid-area: 1 / 1;
   opacity: 0;
-  transition: opacity 160ms ease;
+  transition: opacity var(--fade);
 }
 
 .bar-word > [data-on] {
   opacity: 1;
 }
 
+.bar-in > .sign {
+  margin-left: 12px;
+  color: #6b6b73;
+}
+
+.bar-in > .sign + .bar-text {
+  padding-left: 9px;
+}
+
+.bar kbd {
+  margin-left: 1px;
+  color: #a1a1a8;
+  font: inherit;
+  font-size: 12px;
+}
+
+/* Answering is what one opens a mail for, so it is the dark one. */
+.bar .bar-main {
+  margin-right: 2px;
+  color: #ffffff;
+}
+
+.bar .bar-main::before {
+  background: #171717;
+  opacity: 1;
+  scale: 1;
+}
+
+.bar .bar-main:hover::before {
+  background: #3a3a40;
+}
+
+.bar .bar-more {
+  width: 24px;
+  margin-left: -5px;
+  color: #83838c;
+}
+
+.bar .bar-more > .sign {
+  transition: rotate var(--move);
+}
+
+/* Its menu opens above it, so it points up. */
+.bar .bar-more > .sign {
+  rotate: 180deg;
+}
+
+.bar .bar-more[aria-expanded='true'] > .sign {
+  rotate: 0deg;
+}
+
+.bar-note {
+  padding: 0 12px 0 8px;
+  color: #83838c;
+}
+
+/* Something is being thought about. */
+.bar .tab[data-busy] {
+  background: linear-gradient(90deg, #83838c 38%, #dcdce0 50%, #83838c 62%) 100% 0 / 260% 100% text;
+  color: transparent;
+  animation: sheen var(--think) linear infinite;
+}
+
+.bar .tab[data-busy] > .sign {
+  color: #83838c;
+}
+
 .bar .divider {
   margin: 0 4px;
+}
+
+@container box (max-width: 560px) {
+  .bar {
+    --low: 8px;
+  }
+}
+
+@container box (max-width: 680px) {
+  .bar kbd {
+    display: none;
+  }
+}
+
+@container box (max-width: 520px) {
+  .bar :is(.bar-note, .divider:has(+ .bar-note)) {
+    display: none;
+  }
+
+  .bar .tab {
+    padding: 0 9px;
+  }
 }
 
 @container box (max-width: 480px) {
@@ -173,13 +279,13 @@
 }
 
 .roll-in {
-  animation: roll-in 240ms var(--quick);
+  animation: roll-in var(--touch);
 }
 
 .roll-out {
   position: absolute;
   inset: 0 0 auto auto;
-  animation: roll-out 140ms ease forwards;
+  animation: roll-out var(--fade) forwards;
 }
 
 .roll[data-down] :is(.roll-in, .roll-out) {
@@ -201,9 +307,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bar,
-  .bar * {
-    transition-duration: 1ms !important;
-    animation-duration: 1ms !important;
+  .bar .tab[data-busy] {
+    animation: none;
   }
 }

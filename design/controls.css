@@ -1,0 +1,564 @@
+/* A row or a column of words. The card behind the one that is on glides from one to the next. The search has
+   --w and --h for something else (find.css), so these have longer names. */
+.glider {
+  position: relative;
+  isolation: isolate;
+}
+
+.glider::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: var(--on-wide, 0);
+  height: var(--on-tall, 0);
+  border-radius: var(--round);
+  background: #e4e4e7;
+  translate: var(--on-left, 0) var(--on-top, 0);
+  opacity: var(--on, 0);
+}
+
+.glider[data-there]::before {
+  transition:
+    translate var(--move),
+    width var(--move),
+    height var(--move),
+    opacity var(--fade);
+}
+
+/* One of a few, side by side. */
+.choice {
+  flex: none;
+  display: flex;
+  padding: 2px;
+  border-radius: 14px;
+  background: #ededf0;
+}
+
+.choice[data-there]::before {
+  transition:
+    translate var(--pop),
+    width var(--pop),
+    scale var(--touch),
+    opacity var(--fade);
+}
+
+/* Pressed, the card gives a little. */
+.choice:active::before {
+  scale: 0.95;
+}
+
+.choice::before {
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 6%),
+    0 1px 3px rgb(0 0 0 / 8%);
+}
+
+.choice > button {
+  /* A whole number of pixels, so nothing in it lies between two of them and shifts when it moves. */
+  width: calc-size(max-content, round(up, size, 1px));
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 12px;
+  color: #6b6b73;
+  white-space: nowrap;
+  outline: 0;
+  transition: color var(--fade);
+}
+
+.choice > button:is(:hover, [aria-checked='true']) {
+  color: #171717;
+}
+
+.choice > button:focus-visible {
+  outline: 2px solid #1332d3;
+  outline-offset: -2px;
+}
+
+.switch {
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 22px;
+  border-radius: 11px;
+  background: #d4d4d8;
+  outline: 0;
+  transition:
+    background-color 220ms ease,
+    scale var(--spring);
+}
+
+/* While it is pressed it gets a little bigger, and its knob reaches for the other side. Let go, both swing back. */
+.switch:active {
+  scale: 1.08;
+}
+
+.switch > i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 16%);
+  transition:
+    translate var(--spring),
+    width var(--touch);
+}
+
+.switch:active > i {
+  width: 22px;
+}
+
+.switch[aria-checked='true']:active > i {
+  translate: 10px 0;
+}
+
+.switch[aria-checked='true'] {
+  background: #1332d3;
+}
+
+.switch[aria-checked='true'] > i {
+  translate: 14px 0;
+}
+
+.switch:focus-visible {
+  outline: 2px solid #1332d3;
+  outline-offset: 2px;
+}
+
+/* One thing one can decide: what it is on the left, the answer on the right. */
+.pref {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 18px 8px 20px;
+  color: #171717;
+  text-align: left;
+}
+
+.pref + .pref::before,
+.inside + .pref::before {
+  content: '';
+  position: absolute;
+  inset: 0 18px auto 20px;
+  height: 1px;
+  background: #f0f0f2;
+  transition: opacity var(--fade);
+}
+
+.pref-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pref small {
+  color: #83838c;
+  font-size: 13px;
+}
+
+.pref-text > small {
+  display: block;
+  line-height: 18px;
+}
+
+.pref > :is(.logo, .sign:first-child) {
+  flex: none;
+  color: #6b6b73;
+}
+
+/* One with more to it opens in place. It gets our hover card, and next to that no fine line is needed. */
+.way {
+  isolation: isolate;
+  outline: 0;
+}
+
+.way::after {
+  content: '';
+  position: absolute;
+  inset: 3px 8px;
+  z-index: -1;
+  border-radius: 18px;
+  background: #f4f4f5;
+  opacity: 0;
+  scale: 0.99 0.9;
+  transition:
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.way:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  scale: 1;
+}
+
+.way:is(:hover, :focus-visible)::before,
+.way:is(:hover, :focus-visible) + .pref::before {
+  opacity: 0;
+}
+
+.way > .sign:last-child {
+  flex: none;
+  color: #a1a1a8;
+  transition: rotate var(--move);
+}
+
+.way[aria-expanded='true'] > .sign:last-child {
+  rotate: 180deg;
+}
+
+.inside {
+  display: grid;
+  gap: 10px;
+  padding: 4px 18px 16px 20px;
+}
+
+.inside-in {
+  display: grid;
+  gap: 10px;
+}
+
+.help {
+  margin: 0;
+  color: #83838c;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.inside .pref {
+  min-height: 40px;
+  padding: 5px 0;
+}
+
+.inside .pref::before {
+  inset-inline: 0;
+}
+
+/* Something to type in. */
+.field {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.field > span {
+  color: #6b6b73;
+}
+
+.field:has(> textarea) {
+  align-items: start;
+}
+
+.field:has(> textarea) > span {
+  padding-top: 7px;
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  outline: 0;
+  background: #f4f4f5;
+  color: #171717;
+  font: inherit;
+  letter-spacing: inherit;
+  user-select: text;
+  transition: background-color var(--fade);
+}
+
+textarea.input {
+  height: auto;
+  min-height: 74px;
+  padding: 7px 12px;
+  resize: none;
+  field-sizing: content;
+}
+
+.input::placeholder {
+  color: #a1a1a8;
+  opacity: 1;
+}
+
+.input:focus {
+  background: #ececef;
+}
+
+.deeds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Its words stand on the line of everything above, not its card. */
+.deeds > .tab:first-child {
+  margin-left: -12px;
+}
+
+:is(.deeds, .pref) > .pill {
+  flex: none;
+  margin-left: 0;
+}
+
+:is(.deeds, .pref) > .pill:not(:has(.sign)) {
+  padding: 0 13px;
+}
+
+.pill.pick {
+  padding: 0 10px 0 13px;
+}
+
+.pill.pick > .sign {
+  color: #83838c;
+  transition: rotate var(--move);
+}
+
+.pill.pick[aria-expanded='true'] > .sign {
+  rotate: 180deg;
+}
+
+.tab[data-red] {
+  color: #c4281b;
+}
+
+.tab[data-red]::before {
+  background: #fdeae8;
+}
+
+.pill:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* In a dialog the buttons stand out a little more. */
+.dialog .pill {
+  height: 32px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px #dfdfe4,
+    0 1px 2px rgb(0 0 0 / 7%);
+  transition:
+    opacity var(--fade),
+    translate var(--touch);
+}
+
+.dialog .pill[data-main] {
+  background: #171717;
+  box-shadow: none;
+  color: #ffffff;
+}
+
+.dialog .pill[data-main]::before {
+  background: #34343a;
+}
+
+.dialog .pill[data-blue] {
+  background: #1332d3;
+}
+
+.dialog .pill[data-blue]::before {
+  background: #0f28ad;
+}
+
+/* What lies over the page. The page behind it steps back. */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  background: rgb(244 244 245 / 40%);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--fade);
+}
+
+.veil[data-there] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* A dialog: white paper on the gray base, like everything that opens. It always stands in the middle, also while
+   it grows. */
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--wide), 100vw - 24px);
+  height: var(--tall, fit-content);
+  max-height: calc(100vh - 24px);
+  margin: auto;
+  border-radius: var(--round-card);
+  background: #efeff1;
+  box-shadow:
+    0 0 0 1px var(--rim),
+    var(--float);
+  outline: 0;
+  opacity: 0;
+  translate: 0 6px;
+  scale: 0.97;
+  transition:
+    opacity var(--fade),
+    translate var(--fade),
+    scale var(--fade);
+}
+
+/* It pops up from a little below and swings into its place. It goes much quicker than it comes. */
+.dialog[data-there] {
+  opacity: 1;
+  translate: 0;
+  scale: 1;
+  transition:
+    opacity var(--fade),
+    translate var(--pop),
+    scale var(--pop);
+}
+
+@starting-style {
+  .dialog[data-there] {
+    opacity: 0;
+    translate: 0 22px;
+    scale: 0.93;
+  }
+}
+
+.dialog-in {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* It turns into the next one (morph.ts). What stands on it keeps its place in the middle. */
+.dialog[data-morphs] {
+  overflow: clip;
+}
+
+.dialog[data-morphs] > .dialog-in {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+
+.paper {
+  flex: 0 1 auto;
+  min-height: 0;
+  border-radius: var(--round-card) var(--round-card) 20px 20px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 5%),
+    0 1px 3px rgb(0 0 0 / 4%);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+/* What is further down gets soft at the edge, and that says that there is more. It lies over the paper, not in
+   it: in something that scrolls and has round corners, the browser leaves out that it comes in softly. */
+.paper-box {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  timeline-scope: --paper;
+}
+
+.paper-box > .paper {
+  scroll-timeline: --paper block;
+}
+
+.paper-box > .foot-blur {
+  inset: auto 10px 1px;
+  height: 48px;
+}
+
+.paper-box > .foot-blur > i {
+  opacity: 0;
+  animation: foot-blur linear both;
+  animation-timeline: --paper;
+  animation-range: calc(100% - 28px) 100%;
+}
+
+@keyframes foot-blur {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.dialog-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 12px 10px 20px;
+  background: linear-gradient(#ffffff 78%, rgb(255 255 255 / 0));
+}
+
+.dialog-head > h2 {
+  flex: 1;
+  margin: 0;
+  color: #0a0a0a;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 30px;
+}
+
+.dialog-base {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 10px;
+}
+
+.dialog-base > .tab::before {
+  background: #e2e2e6;
+}
+
+/* Something at the side of the page. It opens and closes like a drawer: its inner edge moves, and what stands in
+   it comes along. */
+.drawer {
+  position: relative;
+  width: 0;
+  min-height: 0;
+  overflow: clip;
+  transition:
+    width var(--move),
+    translate var(--move);
+}
+
+.drawer[data-open] {
+  width: var(--wide);
+}
+
+@starting-style {
+  .drawer[data-open]:not([data-born]) {
+    width: 0;
+  }
+}
+
+.drawer > * {
+  position: absolute;
+  inset-block: 0;
+  width: var(--wide);
+}

@@ -10,6 +10,14 @@ export default defineConfig({
     port: 5212,
     strictPort: true,
     fs: { allow: ['..'] },
+    // The changelog comes from the website. A browser may not read another site itself, so this does.
+    proxy: {
+      '/keni.app': {
+        target: 'https://keni.app',
+        changeOrigin: true,
+        rewrite: (path) => path.slice('/keni.app'.length),
+      },
+    },
     // Without this it can read a file that is only half saved, and keeps it that way.
     watch: { awaitWriteFinish: { stabilityThreshold: 60, pollInterval: 15 } },
   },

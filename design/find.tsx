@@ -7,30 +7,36 @@ import {
   type CSSProperties,
   type KeyboardEvent as Key,
 } from 'react'
-import { CURVE, enter, glide, leave, look, settle, vanish, type Way } from './find-motion.ts'
-import { DAYS as DATES, PEOPLE, type Query } from './mails.ts'
+import { ui } from './desk.ts'
+import { enter, glide, look, settle, vanish, type Way } from './find-motion.ts'
+import { deedOf } from './keymap.ts'
+import { DAYS as DATES, type Query } from './mails.ts'
+import { MOVE } from './motion.ts'
 import { Sign, type SignName } from './signs.tsx'
+import { source } from './source.ts'
 
 type Value = { name: string; more?: string }
 
+const people = (): Value[] =>
+  source.people().map(({ name, address }) => ({ name: name || address, more: address }))
 const DAYS: Value[] = Object.entries(DATES).map(([name, day]) => ({
   name,
   more: day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
 }))
 
 /** The filters of Keni Mail's search. `word` is what one types for it, one without values is just on or off. */
-type Filter = { word: string; label: string; icon: SignName; values?: Value[] }
+type Filter = { word: string; label: string; icon: SignName; values?: () => Value[] }
 
 const FILTERS: Filter[] = [
   { word: 'is:unread', label: 'Unread', icon: 'unread' },
   { word: 'is:starred', label: 'Starred', icon: 'starred' },
   { word: 'has:attachment', label: 'With files', icon: 'files' },
-  { word: 'from:', label: 'From someone', icon: 'from', values: PEOPLE },
-  { word: 'to:', label: 'To someone', icon: 'to', values: PEOPLE },
+  { word: 'from:', label: 'From someone', icon: 'from', values: people },
+  { word: 'to:', label: 'To someone', icon: 'to', values: people },
   { word: 'larger:5mb', label: 'With big files', icon: 'big' },
-  { word: 'after:', label: 'After a date', icon: 'date', values: DAYS },
-  { word: 'before:', label: 'Before a date', icon: 'date', values: DAYS },
-  { word: 'subject:', label: 'In the subject', icon: 'subject', values: [] },
+  { word: 'after:', label: 'After a date', icon: 'date', values: () => DAYS },
+  { word: 'before:', label: 'Before a date', icon: 'date', values: () => DAYS },
+  { word: 'subject:', label: 'In the subject', icon: 'subject', values: () => [] },
 ]
 
 /** What stands in the bar. The last one can still wait for its value. */
@@ -46,7 +52,9 @@ function picksFor(waiting: Tag | undefined, typed: string): Pick[] {
   const word = typed.trim().toLowerCase()
   const fits = (text: string) => ` ${text.toLowerCase()}`.includes(` ${word}`)
   if (waiting) {
-    const found = waiting.filter.values!.filter(({ name }) => fits(name)).slice(0, 7)
+    const found = waiting.filter.values!()
+      .filter(({ name }) => fits(name))
+      .slice(0, 7)
     if (!found.length && word) found.push({ name: typed.trim() })
     return found.map(({ name, more }) => ({ value: name, more }))
   }
@@ -58,7 +66,8 @@ function picksFor(waiting: Tag | undefined, typed: string): Pick[] {
     ...FILTERS.filter((f) => fits(f.label) || f.word.startsWith(word)).map((filter) => ({
       filter,
     })),
-    ...PEOPLE.filter(({ name }) => fits(name))
+    ...people()
+      .filter(({ name }) => fits(name))
       .slice(0, 5)
       .map(({ name, more }) => ({
         filter: from,
@@ -74,14 +83,15 @@ let ids = 0
 export function Find({
   search,
   over,
+  ask,
 }: {
   search: (query: Query | undefined) => void
   /** Counts up when somebody goes to a mailbox. Then the search is over. */
   over: number
+  /** Somebody wants to see all mails of one person. */
+  ask?: { who: string } | undefined
 }) {
   const [open, setOpen] = useState(false)
-  // Opening takes a little longer than everything after it.
-  const [opening, setOpening] = useState(false)
   const [tags, setTags] = useState<Tag[]>([])
   const [text, setText] = useState('')
   const [at, setAt] = useState(-1)
@@ -114,6 +124,14 @@ export function Find({
     setClearing(full)
   }, [over])
 
+  useEffect(() => {
+    if (!ask) return
+    const from = FILTERS.find((f) => f.word === 'from:')!
+    setClearing(false)
+    setText('')
+    setTags([{ id: ids++, filter: from, value: ask.who }])
+  }, [ask])
+
   // The list below follows while you type.
   useEffect(() => {
     const ready = tags.filter((tag) => !waits(tag))
@@ -136,7 +154,6 @@ export function Find({
 
   const show = (next: boolean) => {
     if (clearing) empty()
-    setOpening(next)
     setOpen(next)
   }
 
@@ -151,7 +168,6 @@ export function Find({
     stood.current = look(line.current!)
     start.current = picked?.querySelector('[data-flies]')?.getBoundingClientRect()
     if (how !== 'stay') {
-      leave(list.current!, how, picked)
       way.current = how
       setAt(how === 'on' ? 0 : -1)
     }
@@ -205,6 +221,21 @@ export function Find({
     else if (e.key === 'Backspace' && !text && last) remove(last)
   }
 
+  // More people than one knows from the start are looked up by what is typed.
+  const [, setMet] = useState(0)
+  useEffect(() => {
+    const word = text.trim().toLowerCase()
+    if (!open || word.length < 2) return
+    let live = true
+    void Promise.resolve(source.find(word)).then(
+      () => live && setMet((n) => n + 1),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [open, text])
+
   // Before anything is drawn: the size of the card, and everything that moves.
   const shown = picks.map(same).join('\n')
   useLayoutEffect(() => {
@@ -233,7 +264,7 @@ export function Find({
 
   useEffect(() => {
     if (!clearing) return
-    const done = setTimeout(empty, 340)
+    const done = setTimeout(empty, MOVE.duration)
     return () => clearTimeout(done)
   }, [clearing])
 
@@ -261,15 +292,12 @@ export function Find({
   }, [open])
 
   useEffect(() => {
-    if (!opening) return
-    const done = setTimeout(() => setOpening(false), 460)
-    return () => clearTimeout(done)
-  }, [opening])
-
-  useEffect(() => {
     if (!warm) return
+    // Works its size out now. Otherwise a page that draws nothing yet would show it closing later.
+    field.current!.getBoundingClientRect()
     // A page nobody sees yet draws nothing. Then the icon must not wait for it.
-    const late = setTimeout(() => setWarm(0), 300)
+    // It closes first and is seen again only after that, also when the page is slow to start.
+    const late = setTimeout(() => setWarm(warm - 1), 300)
     const frames = warm === 2 ? 4 : 1
     let id = 0
     const next = (left: number) => {
@@ -284,7 +312,7 @@ export function Find({
 
   useEffect(() => {
     const slash = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.target instanceof HTMLInputElement) return
+      if (deedOf(e) !== 'search' || ui.get().panel || ui.get().finder) return
       e.preventDefault()
       show(true)
     }
@@ -296,13 +324,11 @@ export function Find({
     <div
       className="find"
       data-open={open || warm === 2 || undefined}
-      data-opening={opening || undefined}
       data-warm={warm > 0 || undefined}
       data-full={kept || undefined}
       data-kept={kept || undefined}
       style={
         {
-          '--curve': CURVE,
           '--tall': `${size.tall}px`,
           '--bar': `${size.bar}px`,
           '--keep': size.keep,
