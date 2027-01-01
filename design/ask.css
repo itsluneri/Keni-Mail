@@ -1,7 +1,35 @@
 /* The AI has a card of its own, next to the one with the mails. That one makes room for it. */
-.asks-drawer {
-  --wide: 368px;
+#root {
+  --ask-width: 368px;
+}
+
+.asks-drawer.drawer {
+  --wide: var(--ask-width);
   grid-area: 2 / 3;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .asks-drawer.drawer {
+    transition-duration: 270ms;
+    transition-timing-function: cubic-bezier(0.253, 0.407, 0.16, 0.988);
+  }
+}
+
+/* Reserve the open drawer's space for the preview only. The list container shrinks
+   as the drawer grows, so the timestamp follows its edge and the fade stays put.
+   The list excludes the window insets (16px) and its scrollbar (8px). */
+@media (width > 860px) {
+  .card[data-ai] {
+    --open-list: calc(100vw - 24px - var(--ask-width));
+  }
+
+  .side-drawer[data-open] + .card[data-ai] {
+    --open-list: calc(100vw - 24px - var(--ask-width) - 196px);
+  }
+
+  .card[data-ai] .list[data-place='full'] .mail-what {
+    width: max(0px, 100% - max(0px, 100cqw - var(--open-list)));
+  }
 }
 
 .drawer > .asks {
