@@ -1,4 +1,3 @@
-import { FACTS } from "@/components/facts";
 import type { MenuIconName } from "@/components/MenuIcon";
 
 export type MenuItem = {
@@ -10,7 +9,7 @@ export type MenuItem = {
 
 export type MenuSection = { label: string; href: string; items?: MenuItem[] };
 
-// Also a column in the footer
+// Also a column in the footer, which has GitHub too
 export const RESOURCES: MenuItem[] = [
   {
     label: "Download",
@@ -35,12 +34,6 @@ export const RESOURCES: MenuItem[] = [
     text: "What’s new in Keni",
     href: "/changelog",
     icon: "changelog",
-  },
-  {
-    label: "GitHub",
-    text: "Read the code",
-    href: FACTS.github,
-    icon: "github",
   },
 ];
 

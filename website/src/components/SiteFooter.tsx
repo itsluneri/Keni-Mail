@@ -4,12 +4,16 @@ import { Fragment } from "react";
 import mark from "@/assets/mark.webp";
 import { DOT, Rule, SheetLines } from "@/components/GuideLines";
 import { COLUMN, PADDING } from "@/components/Section";
+import { FACTS } from "@/components/facts";
 import { RESOURCES } from "@/components/site-menu";
 
 const LINKS = [
   {
     title: "Resources",
-    items: [...RESOURCES.map(({ label, href }) => [label, href])],
+    items: [
+      ...RESOURCES.map(({ label, href }) => [label, href]),
+      ["GitHub", FACTS.github],
+    ],
   },
   {
     title: "Legal",
