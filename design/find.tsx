@@ -11,7 +11,7 @@ import {
 import { ui } from './desk.ts'
 import {
   enter,
-  glide,
+  popTag,
   look,
   restoreFilters,
   searchMotion,
@@ -118,7 +118,7 @@ export function Find({
   // How the next list comes in, where the bar's content stood, and from where the new tag comes.
   const way = useRef<Way>('open')
   const stood = useRef(new Map<Element, DOMRect>())
-  const start = useRef<DOMRect>(undefined)
+  const picked = useRef<Tag['id']>(undefined)
 
   const last = tags.at(-1)
   const waiting = waits(last) ? last : undefined
@@ -176,9 +176,8 @@ export function Find({
   }
 
   /** What is in the bar changes, and with it maybe the list below. */
-  const change = (next: Tag[], how: 'on' | 'back' | 'stay', typed = '', picked?: Element) => {
+  const change = (next: Tag[], how: 'on' | 'back' | 'stay', typed = '') => {
     stood.current = look(line.current!)
-    start.current = picked?.querySelector('[data-flies]')?.getBoundingClientRect()
     if (how !== 'stay') {
       way.current = how
       setAt(how === 'on' ? 0 : -1)
@@ -196,16 +195,18 @@ export function Find({
     )
   }
 
-  const pick = ({ filter, value }: Pick, element?: Element) => {
+  const pick = ({ filter, value }: Pick) => {
     if (waiting) {
       const full = { ...waiting, value }
-      return change([...tags.slice(0, -1), full], 'back', '', element)
+      picked.current = full.id
+      return change([...tags.slice(0, -1), full], 'back')
     }
     if (!filter) return show(false)
     const already = !filter.values && tags.find((tag) => tag.filter === filter)
     if (already) return remove(already)
     const tag = { id: ids++, filter, value }
-    change([...tags, tag], waits(tag) ? 'on' : grid ? 'stay' : 'back', '', element)
+    picked.current = tag.id
+    change([...tags, tag], waits(tag) ? 'on' : grid ? 'stay' : 'back')
   }
 
   const type = (typed: string) => {
@@ -228,7 +229,7 @@ export function Find({
     } else if (e.key === 'Escape') {
       show(false)
       setClearing(full)
-    } else if (e.key === 'Enter' && picks[at]) pick(picks[at], list.current!.children[at])
+    } else if (e.key === 'Enter' && picks[at]) pick(picks[at])
     else if (e.key === 'Enter' && full) show(false)
     else if (e.key === 'Backspace' && !text && last) remove(last)
   }
@@ -300,12 +301,11 @@ export function Find({
   useLayoutEffect(() => {
     settle(line.current!, stood.current)
     const newest = line.current!.querySelector('[data-tag]:nth-last-child(1 of [data-tag])')
-    if (start.current && newest) {
-      const known = stood.current.has(newest)
-      glide(known ? newest.querySelector('[data-value]')! : newest, start.current)
+    if (newest && picked.current === tags.at(-1)?.id && picked.current !== undefined) {
+      popTag(stood.current.has(newest) ? newest.querySelector('[data-value]') : newest)
     }
     stood.current = new Map()
-    start.current = undefined
+    picked.current = undefined
   }, [tags])
 
   useEffect(() => {
@@ -437,16 +437,16 @@ export function Find({
                       undefined
                     }
                     onPointerMove={() => setAt(i)}
-                    onClick={(e) => pick(row, e.currentTarget)}
+                    onClick={() => pick(row)}
                   >
                     {row.filter && (
-                      <span data-flies>
+                      <span>
                         <Sign name={row.filter.icon} size={16} />
                         {row.value ? row.filter.word : <b>{match(row.filter.label, text)}</b>}
                       </span>
                     )}
                     {row.value && (row.filter || waiting) && (
-                      <b data-flies={!row.filter || undefined}>{match(row.value, text)}</b>
+                      <b>{match(row.value, text)}</b>
                     )}
                     {row.value && !row.filter && !waiting && <b>Search for “{row.value}”</b>}
                     {row.more && <small>{row.more}</small>}
