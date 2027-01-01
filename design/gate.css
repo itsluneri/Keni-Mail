@@ -97,7 +97,7 @@
 /* A mail in its own window has no accounts, but one still moves and closes that window. */
 :root[data-os] #root[data-own] {
   grid-template-rows: 40px minmax(0, 1fr);
-  padding: 0 8px 8px;
+  padding: 0 var(--inset, 8px) var(--inset, 8px);
 }
 
 :root[data-os] #root[data-own] > .row.accounts {
