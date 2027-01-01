@@ -236,7 +236,7 @@
 }
 
 .write-scroll {
-  max-height: min(44vh, 440px);
+  height: min(44vh, 174px);
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: #d4d4d8 transparent;
@@ -245,7 +245,7 @@
 .write-text {
   position: relative;
   max-width: none;
-  min-height: 108px;
+  min-height: 100%;
   padding: 14px 20px;
   outline: 0;
   cursor: text;
