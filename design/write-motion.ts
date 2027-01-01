@@ -9,8 +9,7 @@ const overshoot = 0.016
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 const out = (x: number) => 1 - (1 - clamp(x)) ** 4
 
-// Sample the spring every 5ms, including its peak at 295ms. The browser can
-// then reverse an interrupted entrance without restarting it.
+// Sample the spring every 5ms, including its peak at 295ms.
 function play(element: Element, frame: (p: number) => Keyframe, wait = 0) {
   return element.animate(Array.from({ length: 101 }, (_, i) => frame(i / 100)), {
     duration, delay: wait, fill: 'backwards',
@@ -40,6 +39,37 @@ export function openComposer(box: HTMLElement) {
     lift(box.querySelector('.write-row')!, rise * 0.45, stagger),
     lift(box.querySelector('.write-base')!, rise * 0.6, stagger * 2),
   ]
+}
+
+/** Keep the whole sheet together, even when closed partway through its entrance. */
+export function closeComposer(box: HTMLElement, opening: Animation[], gone: () => void) {
+  for (const run of opening) if (run.playState === 'running') run.pause()
+  const pose = getComputedStyle(box).transform
+  const current = new DOMMatrixReadOnly(pose === 'none' ? undefined : pose)
+  const duration = 200
+  const hold = 33
+  // An early close can catch the sheet below 95%. Don't shrink it any further.
+  const end = `translateY(${current.f + 18}px) scale(${Math.min(current.a, 0.95)})`
+  const motion = box.animate(
+    { transform: [pose, end], filter: ['blur(0px)', 'blur(8px)'] },
+    { duration, easing: 'cubic-bezier(0.553, 0.42, 0.763, 0.237)', fill: 'forwards' },
+  )
+  const fade = box.animate(
+    { opacity: [1, 0] },
+    {
+      duration: duration - hold,
+      delay: hold,
+      easing: 'cubic-bezier(0.36, 0, 0.54, 1)',
+      fill: 'forwards',
+    },
+  )
+  fade.onfinish = gone
+  return () => {
+    fade.onfinish = null
+    fade.cancel()
+    motion.cancel()
+    for (const run of opening) run.cancel()
+  }
 }
 
 export function openSuggestions(list: HTMLElement, elapsed: number) {

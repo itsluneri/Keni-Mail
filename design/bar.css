@@ -123,24 +123,11 @@
   z-index: 9;
 }
 
-/* The writing box closes into the bar. On the way only the words of the bar are there, on
-   top of the box: two edges and two shadows on each other would be seen. */
-.write[inert] ~ .bar:not([data-high]) {
+/* Keep the draft notice at the bottom while the composer fades away. */
+.write[inert]:not(:has(~ .write)) ~ .bar:not([data-high]) {
   bottom: var(--low);
-  opacity: 1;
-  translate: 0;
-  transition: none;
 }
 
-.write[inert] ~ .bar:not([data-high]) .bar-shade,
-.write[inert] ~ .bar:not([data-high]) .bar-in[data-old] {
-  visibility: hidden;
-}
-
-.write[inert] ~ .bar:not([data-high]) :is(.bar-edge, .bar-face) {
-  --bar: 680px;
-  background: none;
-}
 .bar-text {
   display: flex;
   padding: 0 10px 0 13px;
