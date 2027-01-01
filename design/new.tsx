@@ -28,7 +28,7 @@ import { Finder } from './finder.tsx'
 import { Gate, gate } from './gate.tsx'
 import { freshMenu, useFresh } from './fresh.tsx'
 import { deedOf, isTyping, nameOfKey, type Deed } from './keymap.ts'
-import { cardAt, slide, slideCard, type Edges } from './line.ts'
+import { cardAt, slide, slideCard, type CardStart } from './line.ts'
 import type { Way } from './list-motion.ts'
 import { List } from './list.tsx'
 import { mailboxSpace, popIn, popOut, type MailboxChange } from './mailbox-motion.ts'
@@ -132,7 +132,7 @@ function Page() {
   const last = useRef<HTMLElement>(null)
   const stood = useRef<{ before: Map<Element, DOMRect>; mailbox?: MailboxChange }>(undefined)
   // And from where the card of the open mailbox glides to the next one.
-  const card = useRef<Edges>(undefined)
+  const card = useRef<CardStart>(undefined)
 
   // A mailbox that isn't in the row stands at its end for as long as it is open.
   const inRow = boxes.includes(box) ? boxes : [...boxes, box]
@@ -373,9 +373,10 @@ function Page() {
   }, [account])
   useLayoutEffect(() => {
     const tab = tabOf(box)
-    if (card.current && tab) slideCard(boxRow.current!, tab, card.current)
+    const from = card.current
     card.current = undefined
-  }, [box])
+    if (from && tab) return slideCard(boxRow.current!, tab, from)
+  }, [box, order, side])
 
   // Only a demo, no mail is fetched here: it runs when the page opens, when the account changes, and when
   // somebody asks for it.

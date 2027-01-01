@@ -166,6 +166,17 @@
   visibility: visible;
 }
 
+@starting-style {
+  .list-box > .pin[data-on]:not([data-drawer]) {
+    opacity: 0;
+  }
+}
+
+/* It comes when the words that stood there are gone. */
+.list-box > .pin[data-on]:not([data-drawer]) {
+  transition-delay: 0ms, 80ms, 0ms;
+}
+
 /* At the edge the list is a drawer, and its button comes and goes with it (list-motion.ts). */
 .list-box > .pin[data-drawer] {
   opacity: 1;
@@ -229,6 +240,11 @@
   z-index: 4;
   container: letter / inline-size;
   background: #ffffff;
+}
+
+/* A list that lay over its edge isn't covered by it on the way out. */
+.letter[data-goes='beside'] {
+  clip-path: inset(0 0 0 var(--beside));
 }
 
 .list[data-place='docked'] ~ .letter {

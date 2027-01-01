@@ -10,6 +10,7 @@ import {
   useRef,
   useSyncExternalStore,
   useState,
+  type ComponentProps,
   type CSSProperties,
   type MouseEvent,
   type PointerEvent,
@@ -40,7 +41,17 @@ import {
   type Short,
 } from './letter.tsx'
 import { hasLogo, Logo, logos as marks } from './logo.tsx'
-import { goesTo, isSlim, play, stand, type Place, type Way } from './list-motion.ts'
+import {
+  goesTo,
+  isSlim,
+  play,
+  reshape,
+  shapeOf,
+  stand,
+  type Place,
+  type Shape,
+  type Way,
+} from './list-motion.ts'
 import { change, post, putAway, siteOf, type Mail } from './mails.ts'
 import { atButton, Menu, type At, type Content } from './menu.tsx'
 import {
@@ -238,7 +249,6 @@ export function List(props: {
   const [asked, setAsked] = useState<Asked>()
   /** The mail that is open, and from which side it came. */
   const [reading, setReading] = useState(props.own)
-  const [turn, setTurn] = useState<Way>('on')
   /** What is being written, the last one while it folds up, and what waits to be finished. */
   const [writing, setWriting] = useState<Writing>()
   const [folding, setFolding] = useState<Writing>()
@@ -363,6 +373,25 @@ export function List(props: {
   const edge = useRef<ReturnType<typeof setTimeout>>(undefined)
   const docked = !!reading && beside && free >= 2
   const side = docked || (!!reading && near)
+  // A mail that was closed is still there for a moment, while it fades off the list.
+  const shut = useRef<Closed>(undefined)
+  const [leaves, setLeaves] = useState<{ reading: string | undefined; view: string; it?: Closed }>({
+    reading,
+    view,
+  })
+  if (leaves.reading !== reading || leaves.view !== view) {
+    const it = !reading && leaves.view === view && !still() ? shut.current : undefined
+    setLeaves({ reading, view, ...(it && { it }) })
+  }
+  const leaving = reading ? undefined : leaves.it
+  useEffect(() => {
+    if (!leaving) return
+    const done = setTimeout(
+      () => setLeaves(({ reading, view }) => ({ reading, view })),
+      MOVE.duration,
+    )
+    return () => clearTimeout(done)
+  }, [leaving])
   // Whoever stands next to the mails wants to know which one is open.
   useLayoutEffect(() => opened.save({ id: reading }), [reading])
   // The mail and what belongs to it glide over when the list takes its place next to them, or gives it back.
@@ -519,10 +548,7 @@ export function List(props: {
       return take(writingOf(mail))
     }
     if (reading === id) return
-    const nth = (one: string) => rows.findIndex((row) => row.id === one)
-    const way = reading && nth(id) < nth(reading) ? 'back' : 'on'
     rest()
-    setTurn(way)
     setReading(id)
     setPicked([])
     setAt(id)
@@ -1119,6 +1145,12 @@ export function List(props: {
     }
     wasOpen.current = !!reading
   }, [reading])
+  // Only now everything stands where it belongs.
+  const shape = useRef<Shape>(undefined)
+  useLayoutEffect(() => {
+    if (shape.current) reshape(list.current!, shape.current)
+    shape.current = undefined
+  })
 
   const shown = mails.filter((mail) => picked.includes(mail.id))
   const reply = thread && !writing && answersTo(thread)
@@ -1135,6 +1167,24 @@ export function List(props: {
   const keeps = place !== 'full' && (narrow || isSlim(place))
   if (narrow !== keeps) setNarrow(keeps)
   const slim = keeps || !free
+  const letter: Closed['props'] | undefined = mail &&
+    thread && {
+      mail,
+      thread,
+      others: source.others(mail, mails),
+      nth: rows.findIndex((one) => one.id === mail.id),
+      all: Math.max(rows.length, source.total?.() ?? 0),
+      menu: asked?.away ? undefined : asked?.kind,
+      menuOf: asked?.message?.id,
+      sending,
+      short: decided.ai ? shorts[mail.id] : undefined,
+      related: decided.related,
+      does,
+    }
+  useLayoutEffect(() => {
+    shut.current = letter && { props: letter, docked, side }
+  })
+  const paper = letter ?? leaving?.props
   const sheet = (
     <Sheet
       key={view}
@@ -1154,7 +1204,7 @@ export function List(props: {
       onEnter={() => reading && !docked && later(true)}
       onLeave={() => reading && !docked && later(false)}
     >
-      <Moves of={layout} calm={!!words || grows} slim={slim}>
+      <Moves of={layout} calm={!!words || grows} slim={slim} place={place} shape={shape}>
         {!words && <Above box={box} rows={rows} account={props.account} />}
         {box === 'Drafts' && !words && rows.length > 0 && (
           <div className="sketches">
@@ -1211,32 +1261,24 @@ export function List(props: {
       // Above the words of a mail nothing is heard of its moves, only that it came there.
       onPointerOver={reach}
       onPointerLeave={leave}
-      style={{ '--left': docked ? `${SIDE}px` : '0px', '--beside': `${SIDE}px` } as CSSProperties}
+      style={
+        {
+          '--left': docked || leaving?.docked ? `${SIDE}px` : '0px',
+          '--beside': `${SIDE}px`,
+        } as CSSProperties
+      }
     >
       {sheet}
 
-      {mail && thread && (
-        <Letter
-          mail={mail}
-          thread={thread}
-          others={source.others(mail, mails)}
-          way={turn}
-          nth={rows.findIndex((one) => one.id === mail.id)}
-          all={Math.max(rows.length, source.total?.() ?? 0)}
-          menu={asked?.away ? undefined : asked?.kind}
-          menuOf={asked?.message?.id}
-          sending={sending}
-          short={decided.ai ? shorts[mail.id] : undefined}
-          related={decided.related}
-          does={does}
-        />
+      {paper && (
+        <Letter {...paper} goes={leaving && (leaving.side && !leaving.docked ? 'beside' : 'all')} />
       )}
-      {reading && (
+      {(reading || leaving) && (
         <button
           type="button"
           className="tab only-icon pin"
           data-on={side || undefined}
-          data-drawer={!docked || undefined}
+          data-drawer={!(docked || leaving?.docked) || undefined}
           inert={!side}
           data-tip={beside ? 'Only show it at the edge' : 'Keep it open'}
           data-deed="beside"
@@ -1283,7 +1325,7 @@ export function List(props: {
             />
           ),
       )}
-      <Bar name={replies || undefined}>
+      <Bar name={replies || undefined} dock>
         {reply && (
           <Answers
             thread={thread}
@@ -1298,6 +1340,7 @@ export function List(props: {
       <Bar
         name={note}
         high={!!reading}
+        left={docked ? SIDE : 0}
         gone={said && !picked.length ? hush : undefined}
         again={said}
         stay={said?.stay}
@@ -1417,6 +1460,13 @@ const toDraft = (mail: Mail): Draft =>
     files: mail.files.map((name) => ({ name, path: name, size: 2_700_000 })),
   })
 
+/** The mail that was open last, and how the list stood next to it. */
+type Closed = {
+  props: Omit<ComponentProps<typeof Letter>, 'goes'>
+  docked: boolean
+  side: boolean
+}
+
 type SheetProps = {
   box: { current: HTMLDivElement | null }
   view: string
@@ -1502,10 +1552,21 @@ function Sheet(props: SheetProps) {
 }
 
 /** Looks where every mail stands right before something changes, and lets them glide afterwards. */
-class Moves extends Component<{ of: unknown; calm: boolean; slim: boolean; children: ReactNode }> {
+type MovesProps = {
+  of: unknown
+  calm: boolean
+  slim: boolean
+  place: Place
+  /** What it looked like before a mail was opened or closed next to it. */
+  shape: { current: Shape | undefined }
+  children: ReactNode
+}
+class Moves extends Component<MovesProps> {
   sheet = createRef<HTMLDivElement>()
-  override getSnapshotBeforeUpdate(was: { of: unknown; slim: boolean }) {
-    const { of, calm, slim } = this.props
+  override getSnapshotBeforeUpdate(was: MovesProps) {
+    const { of, calm, slim, place, shape } = this.props
+    if (was.slim !== slim && was.place !== place && [was.place, place].includes('full'))
+      shape.current = shapeOf(this.sheet.current!.parentElement!)
     // Narrow and wide are two different layouts. From one to the other nothing glides.
     return was.of === of || calm || was.slim !== slim ? null : stand(this.sheet.current!)
   }

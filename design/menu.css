@@ -88,6 +88,10 @@
   left: 0;
 }
 
+.menu .morph-sheet {
+  border-radius: 0 0 17px 17px;
+}
+
 .menu[data-faint] {
   opacity: 0.005;
 }

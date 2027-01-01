@@ -25,7 +25,7 @@ export const tells = ({ kind }: Mail) => {
 export function Cards() {
   const { all } = news.use()
   return (
-    <Glides className="cards" role="status" of={all} floats>
+    <Glides className="cards" role="status" of={all} floats="rise">
       {all.map(({ id, mail }) => (
         <Card key={id} mail={mail} gone={() => drop(id)} />
       ))}
