@@ -520,7 +520,7 @@ function Page() {
           fresh={fresh}
         />
       </Drawer>
-      <main className="card">
+      <main className="card" data-ai={now.ai || undefined}>
         <div className="row boxes">
           {side ? (
             <h1 className="box-name">{query ? 'Search' : box}</h1>
