@@ -52,6 +52,83 @@
   }
 }
 
+/* Answering springs up from below the edge, already in its full width and with everything on it. Its buttons
+   follow one after the other. */
+.bar[data-dock] {
+  --enter: 460ms cubic-bezier(0.2, 1.25, 0.35, 1);
+  --leave: 220ms cubic-bezier(0.5, 0, 0.9, 0.5);
+  bottom: var(--low);
+  transition:
+    --bar var(--move),
+    translate var(--enter);
+}
+
+.bar[data-dock][data-rising] {
+  transition: translate var(--enter);
+}
+
+.bar[data-dock][data-gone] {
+  opacity: 1;
+  translate: 0 90px;
+  transition: translate var(--leave);
+}
+
+/* Always behind the writing box, also while that closes. */
+.write ~ .bar[data-dock] {
+  z-index: 6;
+}
+
+/* The writing box opens right on top of it, so there it stays and fades instead of looking out below. */
+.write:not([inert]) ~ .bar[data-dock][data-gone] {
+  opacity: 0;
+  translate: 0;
+  transition: opacity var(--fade);
+}
+
+.bar[data-dock][data-gone] .bar-shade {
+  box-shadow: none;
+}
+
+.bar[data-dock][data-gone] .bar-in:not([data-old]) {
+  opacity: 1;
+  transition: none;
+}
+
+.bar[data-rising] .bar-in {
+  transition: none;
+}
+
+.bar[data-rising] .bar-in > * {
+  --after: calc((sibling-index() - 1) * 40ms);
+  animation:
+    bar-follow var(--enter) var(--after) backwards,
+    bar-show var(--fade) var(--after) backwards;
+}
+
+/* The first one is there from the start, so the bar is never empty. */
+.bar[data-rising] .bar-in > :first-child {
+  animation: bar-follow var(--enter) backwards;
+}
+
+@keyframes bar-follow {
+  from {
+    translate: 0 12px;
+  }
+}
+
+@keyframes bar-show {
+  from {
+    opacity: 0;
+  }
+}
+
+@starting-style {
+  .bar[data-dock] {
+    opacity: 1;
+    translate: 0 90px;
+  }
+}
+
 /* The shadow belongs to it at every moment: it has the same size, and comes and goes with it. */
 .bar-shade,
 .bar-edge,
@@ -291,6 +368,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bar[data-dock] {
+    --enter: 1ms;
+    --leave: 1ms;
+  }
+
+  .bar[data-rising] .bar-in > :nth-child(n) {
+    animation: none;
+  }
+
   .bar .tab[data-busy] {
     animation: none;
   }
