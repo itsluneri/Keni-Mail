@@ -15,6 +15,8 @@ type Said = { name: string; children: ReactNode }
     Without one it folds up, still showing the last thing it said. */
 export function Bar(props: {
   name: string | undefined
+  /** How much at the left isn't its page, if that isn't what it is for everything else. */
+  left?: number | undefined
   /** It goes by itself after a while, unless the mouse is on it. Starts again with every `again`. */
   gone?: (() => void) | undefined
   again?: unknown
@@ -72,7 +74,12 @@ export function Bar(props: {
       data-high={high || undefined}
       role="status"
       data-gone={name === undefined || undefined}
-      style={{ '--bar': `${wide}px` } as CSSProperties}
+      style={
+        {
+          '--bar': `${wide}px`,
+          ...(props.left !== undefined && { '--left': `${props.left}px` }),
+        } as CSSProperties
+      }
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
     >
