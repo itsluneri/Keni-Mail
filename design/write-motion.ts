@@ -54,3 +54,44 @@ export function openSuggestions(list: HTMLElement, elapsed: number) {
   ]
   return () => runs.forEach(run => run.cancel())
 }
+
+// Blur along the flight path only. Feather the exit at the inbox boundary.
+export function flyOut(box: HTMLElement, gone: () => void) {
+  const bottom = box.getBoundingClientRect().bottom - box.parentElement!.getBoundingClientRect().top
+  const height = box.offsetHeight
+  const distance = bottom + 180
+  // Extend the mask past the element to include the blur and shadow.
+  box.style.mask = 'linear-gradient(transparent 8px, #0002 46px, #000c 128px, black 180px) center top / 140% calc(100% + 540px) no-repeat no-clip'
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  const id = 'flight-' + crypto.randomUUID()
+  svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none'
+  svg.setAttribute('aria-hidden', 'true')
+  svg.innerHTML = `<defs><filter id="${id}" x="-10%" y="-70%" width="120%" height="240%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0 0"/></filter></defs>`
+  document.body.append(svg)
+  const blur = svg.querySelector('feGaussianBlur')!
+  box.style.filter = `url(#${id})`
+  const started = performance.now()
+  let frame: number
+  function move(now: number) {
+    const p = clamp((now - started) / 440)
+    const dip = 7 * Math.sin(clamp(p / 0.16) * Math.PI / 2) ** 2
+    const t = clamp((p - 0.16) / 0.84)
+    const travel = t * t * (0.32 + 0.68 * t)
+    const y = dip - (distance + 7) * travel
+    const scale = 1 - 0.08 * t * t
+    box.style.translate = `0 ${y}px`
+    box.style.scale = String(scale)
+    // Counter the bottom-anchored transform so the fade stays put as the mail moves.
+    box.style.maskPosition = `center ${Math.max(-200, height - (bottom + y) / scale)}px`
+    blur.setAttribute('stdDeviation', '0 ' + Math.min(54, 18 * t + 52 * t * t))
+    if (p < 1) frame = requestAnimationFrame(move)
+    else gone()
+  }
+  frame = requestAnimationFrame(move)
+  return () => {
+    cancelAnimationFrame(frame)
+    svg.remove()
+    box.style.mask = ''
+    box.style.filter = box.style.translate = box.style.scale = ''
+  }
+}

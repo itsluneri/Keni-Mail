@@ -16,7 +16,7 @@ import type { Address, Draft, DraftFile, Rewrite } from '../src/shared/types.ts'
 import { cleanSimple } from '../src/web/html.ts'
 import { insertPlain, near, pasteText, tidy, useMarks } from '../src/web/marks.ts'
 import { looksLike, sizeOf } from './files.tsx'
-import { glide } from './find-motion.ts'
+import { match } from './match.tsx'
 import { Glides, grow } from './glides.tsx'
 import type { Said } from './list.tsx'
 import { Choice } from './controls.tsx'
@@ -24,7 +24,7 @@ import { desk, openSettings } from './desk.ts'
 import { deedOf } from './keymap.ts'
 import { atButton, Menu, type At, type Content, type Item } from './menu.tsx'
 import { laterMenu } from './menus.ts'
-import { openComposer, openSuggestions } from './write-motion.ts'
+import { flyOut, openComposer, openSuggestions } from './write-motion.ts'
 import { FADE, LATE, MOVE, still } from './motion.ts'
 import { REWRITES } from './rewrites.ts'
 import { homeOf, nextId, senderOf, senders, settings } from './settings.ts'
@@ -180,6 +180,7 @@ export function Write(props: {
     select(end)
   }, [])
 
+  const sending = useRef(false)
   // Open from the bottom. A settled draft still folds back into the bar.
   useLayoutEffect(() => {
     const it = box.current!
@@ -188,6 +189,7 @@ export function Write(props: {
       opening.current = openComposer(it)
       return
     }
+    if (sending.current) return flyOut(it, gone)
     // Closed while it still opens, it goes back from where it is.
     const live = opening.current.some(run => run.playState === 'running') ? opening.current : []
     opening.current = []
@@ -269,6 +271,7 @@ export function Write(props: {
       if (unsure)
         return say({ text: unsure, icon: 'help', label: 'Send anyway', run: () => send(at, true) })
       const html = support && along ? `${it.html}<div><br></div><div>${SYSTEM}</div>` : it.html
+      sending.current = !at
       props.send({ ...it, html }, at)
     })
   }
@@ -982,7 +985,7 @@ function People(props: {
 
   // The list keeps what stood in it while it fades out.
   const names = found.map((one) => one.address).join()
-  const [list, setList] = useState<{ found: Address[]; left: number; top: number }>()
+  const [list, setList] = useState<{ found: Address[]; query: string; left: number; top: number }>()
   useLayoutEffect(() => {
     if (names) {
       // Measure before transforms. The list shares the composer's scale and origin.
@@ -992,20 +995,26 @@ function People(props: {
         left += node.offsetLeft
         top += node.offsetTop
       }
-      return setList({ found, left, top })
+      return setList({ found, query, left, top })
     }
     const done = setTimeout(() => setList(undefined), FADE.duration)
     return () => clearTimeout(done)
-  }, [names])
+  }, [names, query])
   useLayoutEffect(() => {
     if (list && names) return openSuggestions(suggestions.current!, performance.now() - born.current)
   }, [!!list, !!names])
-  // A name that was picked flies from the list into its place.
-  const start = useRef<DOMRect>(undefined)
+  // Pop new recipients in place, whether picked with the mouse or keyboard.
+  const previous = useRef(value.length)
   useLayoutEffect(() => {
-    const newest = Array.from(row.current!.querySelectorAll('.person:not([inert])')).at(-1)
-    if (start.current && newest) glide(newest, start.current)
-    start.current = undefined
+    const added = value.length - previous.current
+    previous.current = value.length
+    if (added <= 0 || still()) return
+    const chips = row.current!.querySelectorAll('.person:not([inert])')
+    for (const chip of Array.from(chips).slice(-added)) {
+      chip.animate({ scale: [0.86, 1] }, {
+        duration: 230, easing: 'cubic-bezier(0.2, 1.5, 0.4, 1)',
+      })
+    }
   }, [value])
 
   return (
@@ -1068,15 +1077,14 @@ function People(props: {
                 onPointerMove={() => n !== at && setAt(n)}
                 onPointerDown={(e) => {
                   e.preventDefault()
-                  const { left, top, width, height } =
-                    e.currentTarget.children[1]!.getBoundingClientRect()
-                  start.current = new DOMRect(left - 11, top, width, height)
                   add([one])
                 }}
               >
                 <Sign name="from" size={16} />
-                <span>{one.name}</span>
-                <small>{one.address}</small>
+                <span>{match(one.name, list.query)}</span>
+                {list.query && !one.name.toLowerCase().includes(list.query) ? (
+                  <small style={{ color: 'inherit' }}>{match(one.address, list.query)}</small>
+                ) : <small>{one.address}</small>}
               </button>
             ))}
           </div>,
