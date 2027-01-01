@@ -2,11 +2,12 @@ import './add.css'
 import { useEffect, useLayoutEffect, useRef, useState, Fragment, type ReactNode } from 'react'
 import { KEY_PAGE } from '../src/shared/cloudflare.ts'
 import type { Discovery, Server } from '../src/shared/types.ts'
+import { appear, calm, come, GROW, leave } from './cascade.ts'
 import { Field, Pick, Track } from './controls.tsx'
 import { desk } from './desk.ts'
 import { Glides } from './glides.tsx'
 import { MakerLogo, makerOf, type Maker } from './logo.tsx'
-import { FADE, MOVE, still } from './motion.ts'
+import { still } from './motion.ts'
 import { owner, saveOwner, settings, homeOf } from './settings.ts'
 import { Sign } from './signs.tsx'
 import { source } from './source.ts'
@@ -148,7 +149,13 @@ const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 type Step = Name | 'pick' | 'new'
 
 /** What was there a moment ago: a copy of it, and where the logo stood that goes along. */
-type Left = { copy: HTMLElement; logo: DOMRect | undefined; step: Step }
+type Left = {
+  copy: HTMLElement
+  /** What stood on the gray base below it. */
+  foot: HTMLElement | undefined
+  logo: DOMRect | undefined
+  step: Step
+}
 
 function copyOf(page: HTMLElement, step: Step, from: Element | null): Left {
   const logo = from?.querySelector<HTMLElement>('.maker, .maker-any')
@@ -159,25 +166,47 @@ function copyOf(page: HTMLElement, step: Step, from: Element | null): Left {
   const typed = page.querySelectorAll('input')
   copy.querySelectorAll('input').forEach((one, nth) => (one.value = typed[nth]!.value))
   copy.style.width = `${page.offsetWidth}px`
-  return { copy, logo: logo?.getBoundingClientRect(), step }
+  const foot = page.closest('.dialog')?.querySelector('.dialog-base')?.cloneNode(true)
+  return { copy, foot: foot as HTMLElement | undefined, logo: logo?.getBoundingClientRect(), step }
 }
 
 const tile = (page: HTMLElement, name: string) =>
   page.querySelector(`[data-kind="${CSS.escape(name)}"]`)
 
-/** The last step fades right where it was, and the logo somebody has clicked goes on to its place in the next one. */
-function turnTo(page: HTMLElement, { copy, logo, step }: Left) {
+/** One step makes room for the next like one window does for another (cascade.ts), and the logo somebody has clicked
+    goes on to its place in the next one. */
+function turnTo(page: HTMLElement, { copy, foot: under, logo, step }: Left) {
+  const way = page.querySelector('.add-back') ? 1 : -1
   copy.className = 'add-left'
   copy.dataset.goes = ''
   copy.inert = true
   page.after(copy)
-  copy.animate({ opacity: [1, 0] }, { ...FADE, fill: 'forwards' }).onfinish = () => copy.remove()
+  // The button to close it is the same one in both.
+  const close = '.dialog-head > [aria-label="Close"]'
+  copy.querySelector<HTMLElement>(close)?.style.setProperty('visibility', 'hidden')
+  calm(page)
+  const last = leave(copy, way)
+  if (last) last.onfinish = () => copy.remove()
+  const dialog = page.closest('.dialog')
+  if (dialog && under) {
+    under.classList.add('add-left-foot')
+    under.inert = true
+    dialog.append(under)
+    const gone = leave(under, way)
+    if (gone) gone.onfinish = () => under.remove()
+  }
   const head = page.querySelector('.add-head')
   const goal = head?.querySelector('.maker, .maker-any') ? head : tile(page, step)
   const lands = logo && goal?.querySelector<HTMLElement>('.maker, .maker-any')
-  for (const one of page.querySelectorAll('.add-head > *, .kinds > button, .add-or, .add-form'))
-    if (!lands || !one.contains(lands))
-      one.animate({ opacity: [0, 1] }, { ...FADE, delay: 90, fill: 'backwards' })
+  // The logo is on its way all the time, so the tile or the head it stands in has to be there all the time too.
+  const carries = lands ? (goal as HTMLElement) : null
+  come(page, way, undefined, [head, carries])
+  for (const part of [head, carries === head ? null : carries])
+    for (const one of part?.children ?? [])
+      if (one !== lands && !one.matches('[aria-label="Close"]'))
+        appear(one as HTMLElement, way > 0 ? 130 : 90, way)
+  const foot = dialog?.querySelectorAll<HTMLElement>('.dialog-in > .dialog-base > *') ?? []
+  for (const one of foot) appear(one, way > 0 ? 300 : 220, way)
   if (!lands) return
   const at = lands.getBoundingClientRect()
   lands.style.transformOrigin = '0 0'
@@ -187,7 +216,7 @@ function turnTo(page: HTMLElement, { copy, logo, step }: Left) {
       translate: [`${logo.left - at.left}px ${logo.top - at.top}px`, '0 0'],
       scale: [logo.width / at.width, 1],
     },
-    MOVE,
+    GROW,
   ).onfinish = () => (lands.style.zIndex = '')
 }
 
@@ -280,7 +309,7 @@ export function Add(props: {
   const { step, turn } = it
   return (
     <>
-      <Glides className="paper" of={step} swaps>
+      <Glides className="paper" of={step} swaps pace={GROW}>
         <div key={step} ref={it.page}>
           <header className="dialog-head add-head">
             {step === 'pick' ? (
@@ -332,7 +361,7 @@ export function AddSteps({ leave }: { leave: () => void }) {
   const it = useAdding('pick')
   const { step, turn } = it
   return (
-    <Glides of={step} swaps>
+    <Glides of={step} swaps pace={GROW}>
       <div key={step} ref={it.page}>
         {step === 'pick' ? (
           <Who {...it} />

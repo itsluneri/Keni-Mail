@@ -457,6 +457,26 @@ textarea.input {
   translate: -50% -50%;
 }
 
+/* All of them share one white paper meanwhile, so it is never empty or see-through. */
+.morph-sheet {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--round-card) var(--round-card) 20px 20px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 5%),
+    0 1px 3px rgb(0 0 0 / 4%);
+}
+
+[data-morphs] :is(.paper, .paper-box, .dialog-head, .menu-sheet) {
+  background: none;
+  box-shadow: none;
+}
+
+[data-leaves] .foot-blur {
+  display: none;
+}
+
 .paper {
   flex: 0 1 auto;
   min-height: 0;

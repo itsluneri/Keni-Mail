@@ -1,9 +1,19 @@
-import { FADE, LATE, MOVE, still } from './motion.ts'
+import { BACK, calm, come, freeze, GROW, leave, PAGE, SMALL } from './cascade.ts'
+import { MOVE, still } from './motion.ts'
 
-/** A card that has just made room for another one: where it was, and a copy of what stood on it. */
-/** `seen` is less than 1 when it was still coming itself. */
-type Last = { card: DOMRect; copy: HTMLElement; tops: [nth: number, top: number][]; seen: number }
+/** A card that has just made room for another one: where it was, and a copy of what stood on it. `foot` is how much
+    of the gray base one saw below its white paper. */
+type Last = { card: DOMRect; copy: HTMLElement; tops: [nth: number, top: number][]; foot: number }
 let last: Last | undefined
+
+const PAPER = '.paper, .menu-sheet'
+
+/** While it still turns, its paper has the color of nothing and lies on one that all of them share. */
+const footOf = (card: DOMRect, inside: HTMLElement) => {
+  const sheet = inside.parentElement!.querySelector(':scope > .morph-sheet')
+  const paper = sheet ?? inside.querySelector(PAPER)
+  return paper ? Math.max(0, card.bottom - paper.getBoundingClientRect().bottom) : 0
+}
 
 /** Called by a card right before it goes. If another one comes in the same moment, that one starts as this one. */
 export function handOver(card: Element, inside: HTMLElement) {
@@ -11,13 +21,14 @@ export function handOver(card: Element, inside: HTMLElement) {
   const copy = inside.cloneNode(true) as HTMLElement
   copy.style.width = `${inside.offsetWidth}px`
   copy.style.height = `${inside.offsetHeight}px`
+  freeze(inside, copy)
   // How far something was scrolled isn't copied along.
   const tops: Last['tops'] = []
   inside.querySelectorAll('*').forEach(({ scrollTop }, nth) => {
     if (scrollTop) tops.push([nth, scrollTop])
   })
-  const seen = Number(getComputedStyle(inside).opacity)
-  last = { card: card.getBoundingClientRect(), copy, tops, seen }
+  const at = card.getBoundingClientRect()
+  last = { card: at, copy, tops, foot: footOf(at, inside) }
   setTimeout(() => (last = undefined))
 }
 
@@ -28,8 +39,8 @@ export function takeOver() {
 }
 
 /**
- * One card turns into the next. It takes its new size in one movement, what stood on it fades in the first half,
- * and what comes is seen in the second. Neither of the two moves on the way, only the edge around them does.
+ * One card turns into the next. It takes its new size in one movement, and what stands on it changes piece by piece
+ * (cascade.ts). The white paper and the gray base below it are there all the time, they only change their size.
  */
 export function morph(
   from: Last,
@@ -39,7 +50,7 @@ export function morph(
     inside: HTMLElement
     /** The card as one sees it. The lower part of a menu can be hidden. */
     card: Element
-    /** What carries the color of the card. In between it is white, like the paper on it. */
+    /** What carries the color of the card. The paper lies on it. */
     ground: HTMLElement
     /** It stays in the middle of the window by itself. */
     middle?: boolean
@@ -51,8 +62,13 @@ export function morph(
   const hidden = box.offsetHeight - now.height
   const x = from.card.left - now.left
   const y = from.card.top - now.top
+  const foot = footOf(now, inside)
   const place = getComputedStyle(box)
   const to = (value: string, by: number) => [`${Number.parseFloat(value) + by}px`, value]
+  const move = o.middle ? GROW : MOVE
+  // From a big window into a small one is the way in, and the other way round one goes back.
+  const way = o.middle && now.width > from.card.width ? -1 : 1
+  const pace = !o.middle ? SMALL : way > 0 ? PAGE : BACK
   inside.style.width = `${inside.offsetWidth}px`
   inside.style.height = `${inside.offsetHeight}px`
   box.dataset.morphs = ''
@@ -61,6 +77,9 @@ export function morph(
   inside.after(copy)
   const all = copy.querySelectorAll('*')
   for (const [nth, top] of from.tops) if (all[nth]) all[nth].scrollTop = top
+  const sheet = document.createElement('div')
+  sheet.className = 'morph-sheet'
+  ground.prepend(sheet)
 
   const run = box.animate(
     {
@@ -68,18 +87,26 @@ export function morph(
       height: [`${from.card.height + hidden}px`, `${now.height + hidden}px`],
       ...(!o.middle && { left: to(place.left, x), top: to(place.top, y) }),
     },
-    MOVE,
+    // Until everything is put back it must not lose its size, not even for one frame.
+    { ...move, fill: 'forwards' },
+  )
+  sheet.animate(
+    { bottom: [`${from.foot + hidden}px`, `${foot + hidden}px`] },
+    { ...move, fill: 'forwards' },
   )
   if (!o.middle) {
-    inside.animate({ translate: [`${-x}px ${-y}px`, '0 0'] }, MOVE)
-    copy.animate({ translate: ['0 0', `${x}px ${y}px`] }, MOVE)
+    inside.animate({ translate: [`${-x}px ${-y}px`, '0 0'] }, move)
+    copy.animate({ translate: ['0 0', `${x}px ${y}px`] }, move)
   }
-  inside.animate({ opacity: [0, 1] }, LATE)
-  copy.animate({ opacity: [from.seen, 0] }, { ...FADE, fill: 'forwards' })
-  const color = getComputedStyle(ground).backgroundColor
-  ground.animate({ backgroundColor: ['#ffffff', color] }, LATE)
+  calm(inside)
+  calm(copy)
+  leave(copy, way, pace)
+  come(inside, way, pace)
   const over = () => {
+    run.oncancel = null
+    run.cancel()
     copy.remove()
+    sheet.remove()
     delete box.dataset.morphs
     inside.style.width = ''
     inside.style.height = ''

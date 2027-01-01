@@ -84,14 +84,14 @@ function alone(part: HTMLElement, { parts }: Stood) {
   return bottom > top
 }
 
-function stretch(box: HTMLElement, from: number, to: number) {
+function stretch(box: HTMLElement, from: number, to: number, how = MOVE) {
   if (Math.abs(to - from) < 0.5) return
   // One that has to scroll keeps its scrollbar on the way. No other one may show any for that moment.
   const scrolls =
     getComputedStyle(box).overflowY === 'auto' && box.scrollHeight > box.clientHeight + 1
   // Only above and below: cards have their fine edge outside, and at the sides it has to stay.
   const cuts = !scrolls && { overflowY: ['clip', 'clip'] }
-  box.animate({ height: [`${from}px`, `${to}px`], ...cuts }, move)
+  box.animate({ height: [`${from}px`, `${to}px`], ...cuts }, { ...how, id: MINE })
 }
 
 /** Opens or folds like a drawer: its lower edge moves along with everything below it, so there is never a gap. */
@@ -104,13 +104,17 @@ function fold(part: HTMLElement, from: number, to: number, way: [string, string]
   return run
 }
 
-function play(box: HTMLElement, before: Stood, how: { swaps: boolean; floats: boolean }) {
+function play(
+  box: HTMLElement,
+  before: Stood,
+  how: { swaps: boolean; floats: boolean; pace?: typeof MOVE | undefined },
+) {
   for (const one of [box, ...box.children] as HTMLElement[])
     if (one.dataset.goes === undefined) stop(one)
   // First look at everything, then move it. The other way round, every look would cost a layout.
   const now = look(box)
   const grows = now.tall > before.tall + 0.5
-  stretch(box, before.tall, now.tall)
+  stretch(box, before.tall, now.tall, how.pace)
   // Without all it had in it, the page couldn't stay scrolled that far for a moment. Now it is as high as before.
   if (before.room && before.room.scrollTop !== before.top) before.room.scrollTop = before.top!
   if (how.swaps) return
@@ -225,6 +229,8 @@ export class Glides extends Component<
     swaps?: boolean
     /** They lie above the page, each on a card of its own. Those only fade. */
     floats?: boolean
+    /** How its height changes, if not like everywhere else. */
+    pace?: typeof MOVE
   }
 > {
   own = this.props.box ?? createRef<HTMLElement>()
@@ -234,8 +240,8 @@ export class Glides extends Component<
     return { ...look(this.own.current!), room, top: room?.scrollTop ?? 0 }
   }
   override componentDidUpdate(_: unknown, __: unknown, before: Stood | null) {
-    const { swaps = false, floats = false } = this.props
-    if (before) play(this.own.current!, before, { swaps, floats })
+    const { swaps = false, floats = false, pace } = this.props
+    if (before) play(this.own.current!, before, { swaps, floats, pace })
   }
   override render() {
     const { as = 'div', className = '', ...rest } = this.props
@@ -245,6 +251,7 @@ export class Glides extends Component<
       box: undefined,
       swaps: undefined,
       floats: undefined,
+      pace: undefined,
       className: `glides ${className}`,
       ref: this.own,
     })
