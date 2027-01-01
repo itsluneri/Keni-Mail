@@ -1,0 +1,26 @@
+{
+  // Deploy with: npm run deploy. It puts the folder together, see scripts/deploy.mjs
+  "name": "keni-website",
+  "account_id": "79dfd1e94ed0f1d0745a36c53f4e40a3",
+  "compatibility_date": "2026-12-01",
+  // The site is plain files. Only the video and the shop go through the worker
+  "main": "worker.mjs",
+  "assets": {
+    "directory": "./.upload",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/video/*", "/api/*"],
+  },
+  // What the shop needs from Polar isn't in here: npm run shop, then npx wrangler secret bulk .env
+  // Until then it is closed, and the price list says so.
+  "vars": { "SITE": "https://keni.app" },
+  // Nobody needs more than this many checkouts a minute
+  "ratelimits": [
+    {
+      "name": "LIMIT",
+      "namespace_id": "4101",
+      "simple": { "limit": 30, "period": 60 },
+    },
+  ],
+  "routes": [{ "pattern": "keni.app", "custom_domain": true }],
+}
