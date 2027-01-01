@@ -309,6 +309,15 @@ export function Drawer(props: { open: boolean; className: string; children: Reac
   )
 }
 
+/** Each layer adds a little more blur to the one above it. */
+export const PaperBlur = () => (
+  <div className="paper-blur" aria-hidden>
+    {[0.016, 0.061, 0.126, 0.207, 0.3, 0.405, 0.519, 0.643].map((weight, i) => (
+      <i key={i} style={{ '--start': `${i * 12.5}%`, '--weight': weight } as CSSProperties} />
+    ))}
+  </div>
+)
+
 /** Where something runs out at the bottom it gets soft, in two steps, so nobody sees where that begins. */
 export const FootBlur = () => (
   <div className="foot-blur" aria-hidden>

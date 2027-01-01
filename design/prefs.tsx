@@ -5,7 +5,7 @@ import { MODELS } from '../src/shared/models.ts'
 import { SHOP } from '../src/shared/shop.ts'
 import type { AiAppInfo, Color, ServerState } from '../src/shared/types.ts'
 import { Guide } from './add.tsx'
-import { Choice, Field, FootBlur, Line, Pick, Switch, Track, useView, Way } from './controls.tsx'
+import { Choice, Field, Line, PaperBlur, Pick, Switch, Track, useView, Way } from './controls.tsx'
 import { desk, ui, type Tab } from './desk.ts'
 import { push } from './find-motion.ts'
 import { gate } from './gate.tsx'
@@ -249,7 +249,7 @@ export function Prefs({ at, leave }: { at: { tab?: Tab; inside?: string }; leave
             )}
           </Glides>
         </div>
-        <FootBlur />
+        <PaperBlur />
       </div>
       <footer className="dialog-base prefs-base">
         <button

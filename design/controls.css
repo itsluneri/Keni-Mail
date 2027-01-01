@@ -482,25 +482,33 @@ textarea.input {
   scroll-timeline: --paper block;
 }
 
-.paper-box > .foot-blur {
-  inset: auto 10px 1px;
+.paper-blur {
+  position: absolute;
+  inset: auto 0 0;
   height: 48px;
+  z-index: 5;
+  border-radius: 0 0 20px 20px;
+  pointer-events: none;
 }
 
-.paper-box > .foot-blur > i {
-  opacity: 0;
-  animation: foot-blur linear both;
+.paper-blur > i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  /* Only soften the join between successive radii. */
+  mask-image: linear-gradient(transparent var(--start), #000 calc(var(--start) + 12.5%));
+  animation: paper-blur linear both;
   animation-timeline: --paper;
   animation-range: calc(100% - 28px) 100%;
 }
 
-@keyframes foot-blur {
+@keyframes paper-blur {
   from {
-    opacity: 1;
+    backdrop-filter: blur(calc(8px * var(--weight)));
   }
 
   to {
-    opacity: 0;
+    backdrop-filter: none;
   }
 }
 
