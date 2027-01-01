@@ -62,6 +62,7 @@ const cut = (left: number, right: number) => {
 
 /** The card glides over from the last mailbox and takes the width of the new one on the way. */
 export function slideCard(row: HTMLElement, tab: HTMLElement, from: Edges) {
+  const interrupted = card?.run.playState === 'running'
   card?.run.cancel()
   if (still()) return
   const to = edges(tab)
@@ -78,7 +79,7 @@ export function slideCard(row: HTMLElement, tab: HTMLElement, from: Edges) {
       { ...room, clipPath: cut(left - start, right - start) },
       { ...room, clipPath: cut(-start, wide - start) },
     ],
-    { ...MOVE, pseudoElement: '::before' },
+    { duration: interrupted ? 140 : 190, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', pseudoElement: '::before' },
   )
   const mine = { run, from, to }
   card = mine
