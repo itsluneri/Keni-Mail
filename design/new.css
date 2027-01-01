@@ -63,6 +63,21 @@ button {
   font: inherit;
   letter-spacing: inherit;
   cursor: default;
+  transition: var(--press);
+}
+
+:root {
+  --press: filter 60ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --press: filter 0ms;
+  }
+}
+
+button:enabled:active:not([aria-disabled='true']) {
+  filter: brightness(0.94);
 }
 
 /* The gray of the page shows all around the card, with more of it on top for the accounts. The mailboxes and the
@@ -85,7 +100,8 @@ button {
   transition:
     color var(--fade),
     opacity var(--fade),
-    visibility var(--fade);
+    visibility var(--fade),
+    var(--press);
 }
 
 .accounts[data-off] > :is(nav, .divider, .only-icon) {
@@ -341,7 +357,7 @@ button {
   padding: 0 12px;
   border-radius: var(--round);
   color: #6b6b6b;
-  transition: color var(--fade);
+  transition: color var(--fade), var(--press);
 }
 
 /* Looks in the middle with and without a card around the last word: 10px to its card, 6px to the button. */

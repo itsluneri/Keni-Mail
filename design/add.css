@@ -354,7 +354,7 @@
   border-radius: 20px;
   color: #6b6b73;
   outline: 0;
-  transition: color var(--fade);
+  transition: color var(--fade), var(--press);
 }
 
 .deals > button:is(:hover, :focus-visible, [aria-checked='true']) {

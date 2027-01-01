@@ -480,7 +480,8 @@ section:has(> .mail:first-child) + section > .mail:first-child::after {
   transition:
     display var(--move) allow-discrete,
     opacity var(--fade),
-    scale var(--move);
+    scale var(--move),
+    var(--press);
 }
 
 .mail-end > time {

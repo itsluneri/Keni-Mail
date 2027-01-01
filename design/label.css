@@ -88,7 +88,8 @@
   outline-offset: -2px;
   transition:
     color var(--fade),
-    background-color var(--fade);
+    background-color var(--fade),
+    var(--press);
 }
 
 .looks .looks-icons > button::before {

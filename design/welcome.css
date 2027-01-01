@@ -346,7 +346,8 @@
   white-space: nowrap;
   transition:
     background-color var(--fade),
-    color var(--fade);
+    color var(--fade),
+    var(--press);
 }
 
 .welcome .go:hover {
@@ -374,7 +375,7 @@
   color: var(--words);
   font-size: 14px;
   font-weight: 500;
-  transition: color var(--fade);
+  transition: color var(--fade), var(--press);
 }
 
 .welcome .back:hover {

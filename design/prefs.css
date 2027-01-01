@@ -77,7 +77,8 @@
   transition:
     opacity var(--fade),
     translate var(--touch),
-    background-color var(--fade);
+    background-color var(--fade),
+    var(--press);
 }
 
 .secret > button[data-on] {
@@ -166,7 +167,8 @@
   translate: 0 4px;
   transition:
     opacity var(--fade),
-    translate var(--touch);
+    translate var(--touch),
+    var(--press);
 }
 
 .prefs-undo[data-on] {
@@ -291,7 +293,8 @@
   opacity: 0;
   transition:
     color var(--fade),
-    opacity var(--fade);
+    opacity var(--fade),
+    var(--press);
 }
 
 .name:is(:hover, :focus-within) > .only-icon {
