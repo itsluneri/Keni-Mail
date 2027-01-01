@@ -13,7 +13,7 @@ const GAP = 4
 const page = () => document.getElementById('root')!
 
 /** A tab where a word stood, so the word itself doesn't jump when it turns into one. */
-export const around = (word: DOMRect) =>
+const around = (word: DOMRect) =>
   new DOMRect(word.left - 12, word.top + word.height / 2 - TAB / 2, word.width + 24, TAB)
 
 /** Where something will stand once it has stopped moving. */

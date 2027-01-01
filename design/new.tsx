@@ -20,8 +20,8 @@ import { Ask } from './ask.tsx'
 import { Cards, tell, tells } from './cards.tsx'
 import { Dialog, Drawer, useLinger } from './controls.tsx'
 import { desk, openSettings, ui } from './desk.ts'
-import { around, arrive, grab, loosen, putAway, type Held, type Kind } from './drag.ts'
-import { glide, look, settle, vanish } from './find-motion.ts'
+import { arrive, grab, loosen, putAway, type Held, type Kind } from './drag.ts'
+import { look, settle } from './find-motion.ts'
 import { Find } from './find.tsx'
 import { fly, words as standing, type Words } from './fly.ts'
 import { Finder } from './finder.tsx'
@@ -31,6 +31,7 @@ import { deedOf, isTyping, nameOfKey, type Deed } from './keymap.ts'
 import { cardAt, slide, slideCard, type Edges } from './line.ts'
 import type { Way } from './list-motion.ts'
 import { List } from './list.tsx'
+import { mailboxSpace, popIn, popOut, type MailboxChange } from './mailbox-motion.ts'
 import { change as changeMails, post, type Mail, type Query } from './mails.ts'
 import { Menu, type At, type Content } from './menu.tsx'
 import {
@@ -129,9 +130,7 @@ function Page() {
   const boxRow = useRef<HTMLElement>(null)
   const dots = useRef<HTMLButtonElement>(null)
   const last = useRef<HTMLElement>(null)
-  // Where everything stood before a change, and where a new tab comes from.
-  const stood = useRef(new Map<Element, DOMRect>())
-  const start = useRef<DOMRect>(undefined)
+  const stood = useRef<{ before: Map<Element, DOMRect>; mailbox?: MailboxChange }>(undefined)
   // And from where the card of the open mailbox glides to the next one.
   const card = useRef<Edges>(undefined)
 
@@ -151,35 +150,30 @@ function Page() {
     })
 
   /** Before something in the rows changes, so everything can glide to its new place. */
-  const change = (from?: DOMRect) => {
+  const change = (mailbox?: MailboxChange) => {
     const all = [accountRow, boxRow].flatMap(({ current }) =>
       current ? [...look(current), ...look(current.parentElement!)] : [],
     )
-    stood.current = new Map(all)
-    start.current = from
+    stood.current = { before: new Map(all), mailbox }
   }
   const order = [...accountTabs, ...boxTabs].join('\n')
   useLayoutEffect(() => {
-    const before = stood.current
-    if (!before.size) return
+    if (!stood.current) return
+    const { before, mailbox } = stood.current
+    stood.current = undefined
     const how = held && TOUCH
     for (const { current: nav } of [accountRow, boxRow]) {
       if (!nav) continue
       loosen(nav)
       settle(nav, before, how)
-      settle(nav.parentElement!, before, how)
+      const pop = nav === boxRow.current && mailbox
+      settle(nav.parentElement!, before, pop ? mailboxSpace[pop] : how)
       for (const tab of nav.querySelectorAll<HTMLElement>('.tab')) {
         if (before.has(tab)) continue
-        if (!start.current) {
-          arrive(tab)
-          continue
-        }
-        glide(tab, start.current)
-        tab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+        if (pop) popIn(tab, pop)
+        else arrive(tab)
       }
     }
-    stood.current = new Map()
-    start.current = undefined
   }, [order])
 
   const search = useCallback((next: Query | undefined) => {
@@ -221,19 +215,24 @@ function Page() {
   const tabOf = (name: string) =>
     boxRow.current?.querySelector<HTMLElement>(`[data-name="${CSS.escape(name)}"]`)
 
-  const go = (name: string, word?: DOMRect) => {
+  const go = (name: string) => {
     if (query) {
       setQuery(undefined)
       setLeft(left + 1)
     }
     if (name === box) return setHome(home + 1)
     const all = side ? [...boxes, ...BOXES] : boxTabs
-    setWay(all.indexOf(name) < all.indexOf(box) && !word ? 'back' : 'on')
-    // One that comes out of the menu brings its own card along.
+    const next = all.indexOf(name)
+    setWay(next >= 0 && next < all.indexOf(box) ? 'back' : 'on')
+    // Only the permanent tabs share a sliding card. A temporary mailbox takes its card with it.
     const tab = tabOf(box)
-    card.current = tab && inRow.includes(name) ? cardAt(tab) : undefined
-    if (tab && !boxes.includes(box)) vanish(tab)
-    change(word && around(word))
+    const leaving = tab && !boxes.includes(box)
+    const entering = !side && !boxes.includes(name)
+    card.current = tab && !leaving && !entering ? cardAt(tab) : undefined
+    if (leaving) {
+      popOut(tab)
+      change(entering ? 'swap' : 'close')
+    } else if (entering) change('open')
     setBox(name)
   }
   const goAccount = (name: string) => {

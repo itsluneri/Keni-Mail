@@ -39,8 +39,7 @@ export type Item = {
   fresh?: boolean
   /** Stays open after a click. */
   stays?: boolean
-  /** Gets the place of the word, for whatever comes out of it. */
-  run?: (word: DOMRect) => void
+  run?: () => void
   /** Can be dragged out of the menu. */
   grab?: (e: Press, word: HTMLElement) => void
   more?: Item[]
@@ -219,10 +218,10 @@ export function Menu(props: {
     }
   }
 
-  const click = (item: Item, line: HTMLElement) => {
+  const click = (item: Item) => {
     if (leaving) return
     if (item.more) return setOpen(open === item.label ? undefined : item.label)
-    item.run?.(line.querySelector('span')!.getBoundingClientRect())
+    item.run?.()
     if (item.stays) setOpen(undefined)
     else if (item.turns) {
       setLeaving(now.current)
@@ -392,7 +391,7 @@ function Line(props: {
   open?: boolean
   turned?: boolean
   up?: string
-  click: (item: Item, line: HTMLElement) => void
+  click: (item: Item) => void
 }) {
   const { item } = props
   return (
@@ -403,7 +402,7 @@ function Line(props: {
       aria-expanded={item.more ? !!props.open : undefined}
       style={{ translate: props.up }}
       onPointerDown={(e) => item.grab?.(e, e.currentTarget.querySelector('span')!)}
-      onClick={(e) => props.click(item, e.currentTarget)}
+      onClick={() => props.click(item)}
     >
       {item.logo && <MakerLogo of={item.logo} size={16} />}
       {item.color !== undefined && (

@@ -75,7 +75,7 @@ export const moreMenu = (o: {
   folders: Folder[]
   box: string
   count: (box: string) => number
-  go: (name: string, word?: DOMRect) => void
+  go: (name: string) => void
   pickUp: (name: string, e: PointerEvent, word: HTMLElement) => void
   /** There is news. */
   fresh: boolean
@@ -88,7 +88,7 @@ export const moreMenu = (o: {
       ...(color === undefined ? { icon } : { color }),
       ...(o.count(name) && { hint: o.count(name) }),
       ...(name === o.box && { on: true }),
-      run: (word) => o.go(name, word),
+      run: () => o.go(name),
       grab: (e, word) => o.pickUp(name, e, word),
     }
   }
