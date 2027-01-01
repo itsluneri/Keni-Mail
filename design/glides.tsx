@@ -104,13 +104,16 @@ function fold(part: HTMLElement, from: number, to: number, way: [string, string]
   return run
 }
 
-function play(box: HTMLElement, before: Stood, how: { swaps: boolean; floats: boolean }) {
+type Float = boolean | 'rise'
+
+function play(box: HTMLElement, before: Stood, how: { swaps: boolean; floats: Float }) {
   for (const one of [box, ...box.children] as HTMLElement[])
     if (one.dataset.goes === undefined) stop(one)
   // First look at everything, then move it. The other way round, every look would cost a layout.
   const now = look(box)
   const grows = now.tall > before.tall + 0.5
-  stretch(box, before.tall, now.tall)
+  // Floating cards don't push the page around. Clipping their stack would cut off their shadows.
+  if (!how.floats) stretch(box, before.tall, now.tall)
   // Without all it had in it, the page couldn't stay scrolled that far for a moment. Now it is as high as before.
   if (before.room && before.room.scrollTop !== before.top) before.room.scrollTop = before.top!
   if (how.swaps) return
@@ -149,6 +152,17 @@ function play(box: HTMLElement, before: Stood, how: { swaps: boolean; floats: bo
       continue
     }
     first ??= at.top
+    if (how.floats === 'rise') {
+      part.animate(
+        { translate: ['0 140px', '0 0'] },
+        { id: MINE, duration: 1210, easing: 'cubic-bezier(0.077, 0.809, 0, 0.997)' },
+      )
+      part.animate(
+        { opacity: [0, 1] },
+        { id: MINE, duration: 698, easing: 'cubic-bezier(0.456, 0.221, 0.35, 1)' },
+      )
+      continue
+    }
     if (how.floats || !alone(part, now)) {
       part.animate({ opacity: [0, 1] }, { ...(grows ? LATE : FADE), id: MINE })
       continue
@@ -223,8 +237,8 @@ export class Glides extends Component<
     box?: RefObject<HTMLElement | null>
     /** One thing takes the place of another. Then only the box changes its height, the rest is up to them. */
     swaps?: boolean
-    /** They lie above the page, each on a card of its own. Those only fade. */
-    floats?: boolean
+    /** Floating cards fade in place or rise from below as they appear. */
+    floats?: Float
   }
 > {
   own = this.props.box ?? createRef<HTMLElement>()
