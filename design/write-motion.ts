@@ -125,3 +125,54 @@ export function flyOut(box: HTMLElement, gone: () => void) {
     box.style.filter = box.style.translate = box.style.scale = ''
   }
 }
+
+// Ignore the opening scale, which can still be running on the first click.
+export function composerBounds(box: HTMLElement) {
+  const style = getComputedStyle(box)
+  return {
+    left: parseFloat(style.left) + (parseFloat(style.translate) || 0),
+    width: style.width,
+    height: style.height,
+  }
+}
+
+// Dial's elastic curves include the entire overshoot and return.
+const expand = `linear(0, 0.0018 2.25%, 0.0074 4.38%, 0.0171 6.5%, 0.0312 8.63%, 0.0499 10.75%,
+  0.0733 12.88%, 0.0996 14.88%, 0.132 17%, 0.1691 19.13%, 0.2133 21.38%, 0.2622 23.63%,
+  0.3153 25.87%, 0.369 28%, 0.4322 30.38%, 0.6702 38.88%, 0.7609 42.25%, 0.8081 44.13%,
+  0.8496 45.88%, 0.8854 47.5%, 0.9182 49.13%, 0.9544 51.13%, 0.9854 53.13%, 1.0098 55%,
+  1.0306 57%, 1.0463 59%, 1.0571 61%, 1.0637 63.13%, 1.0658 65.3%, 1.0638 69.13%,
+  1.0578 73.25%, 1.047 78%, 1.01 91.63%, 1.0025 96%, 1)`
+const restore = `linear(0, 0.003 1.38%, 0.0114 3%, 0.0241 4.63%, 0.042 6.38%, 0.0638 8.13%, 0.091 10%,
+  0.1219 11.88%, 0.1562 13.75%, 0.1884 15.38%, 0.2226 17%, 0.3048 20.63%, 0.39 24.13%,
+  0.6095 32.88%, 0.6695 35.38%, 0.7211 37.63%, 0.7749 40.13%, 0.8222 42.5%,
+  0.8651 44.88%, 0.9016 47.13%, 0.9387 49.75%, 0.9684 52.25%, 0.9928 54.75%,
+  1.013 57.38%, 1.0279 60%, 1.0384 62.75%, 1.0446 65.63%, 1.0467 68.8%, 1.0455 70.75%,
+  1.0419 73%, 1.0177 82.75%, 1.0079 87.88%, 1.0019 93.5%, 1)`
+
+// Measure both ends in pixels. Interpolating back to auto can move the footer
+// while the editor resolves its intrinsic height. Keep the bottom fixed instead.
+export function resizeComposer(box: HTMLElement, from: ReturnType<typeof composerBounds>) {
+  if (still()) return []
+  const to = composerBounds(box)
+  const expanding = box.hasAttribute('data-expanded')
+  const motion = box.animate(
+    [
+      { width: from.width, height: from.height, translate: `${from.left - to.left}px 0` },
+      { width: to.width, height: to.height, translate: '0px 0' },
+    ],
+    { duration: 480, easing: expanding ? expand : restore },
+  )
+  const runs = [motion]
+  // Keep the address popup attached to the first row as the fields settle.
+  const parts = box.querySelectorAll('.write-row, .write-scroll, .write-base, .suggest')
+  parts.forEach((part, index) => {
+    const delay = part.matches('.suggest') ? 0 : Math.min(index, 4) * 22
+    runs.push(part.animate([
+      { filter: 'blur(0px)', translate: '0 0' },
+      { filter: 'blur(1.6px)', translate: expanding ? '0 5px' : '0 -5px', offset: 0.28 },
+      { filter: 'blur(0px)', translate: '0 0' },
+    ], { duration: 340, delay, easing: 'cubic-bezier(0.65, 0, 0.3, 1)' }))
+  })
+  return runs
+}

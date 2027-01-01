@@ -24,7 +24,14 @@ import { desk, openSettings } from './desk.ts'
 import { deedOf } from './keymap.ts'
 import { atButton, Menu, type At, type Content, type Item } from './menu.tsx'
 import { laterMenu } from './menus.ts'
-import { closeComposer, flyOut, openComposer, openSuggestions } from './write-motion.ts'
+import {
+  closeComposer,
+  composerBounds,
+  flyOut,
+  openComposer,
+  openSuggestions,
+  resizeComposer,
+} from './write-motion.ts'
 import { FADE, still } from './motion.ts'
 import { REWRITES } from './rewrites.ts'
 import { homeOf, nextId, senderOf, senders, settings } from './settings.ts'
@@ -127,6 +134,7 @@ export function Write(props: {
   const [fresh, setFresh] = useState(!!writing.ai)
   const [busy, setBusy] = useState(false)
   const [over, setOver] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   // For support it helps to know which version it is. One sees that, and can leave it out.
   const [along, setAlong] = useState(true)
   const [menu, setMenu] = useState<{ kind: string; at: At; content: Content; away?: boolean }>()
@@ -135,6 +143,19 @@ export function Write(props: {
   const sheet = useRef<HTMLElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const opening = useRef<Animation[]>([])
+  const resizeFrom = useRef<ReturnType<typeof composerBounds> | null>(null)
+  const resizing = useRef<Animation[]>([])
+  useLayoutEffect(() => {
+    const from = resizeFrom.current
+    if (!from) return
+    resizeFrom.current = null
+    for (const run of resizing.current) run.cancel()
+    resizing.current = resizeComposer(box.current!, from)
+    const motion = resizing.current[0]
+    if (motion) motion.onfinish = () => {
+      if (box.current && !box.current.inert) props.tall(box.current.offsetHeight + 12)
+    }
+  }, [expanded])
   const latest = useRef(draft)
   useLayoutEffect(() => {
     latest.current = draft
@@ -193,7 +214,9 @@ export function Write(props: {
   // The mail above gets as much room below it as this takes.
   useLayoutEffect(() => {
     if (gone) return props.tall(0)
-    const look = () => props.tall(box.current!.offsetHeight + 12)
+    const look = () => {
+      if (resizing.current[0]?.playState !== 'running') props.tall(box.current!.offsetHeight + 12)
+    }
     look()
     const watch = new ResizeObserver(look)
     watch.observe(box.current!)
@@ -454,11 +477,13 @@ export function Write(props: {
   })
 
   const { label, icon } = HOW[how]
+  const resizeLabel = expanded ? 'Restore composer' : 'Expand composer'
   return (
     <>
       <section
         ref={box}
         className="write"
+        data-expanded={expanded || undefined}
         aria-label={label}
         inert={!!gone}
         data-over={over || undefined}
@@ -535,6 +560,20 @@ export function Write(props: {
                         </button>
                       ),
                   )}
+                  <button
+                    type="button"
+                    className="tab only-icon"
+                    data-tip={resizeLabel}
+                    aria-label={resizeLabel}
+                    aria-expanded={expanded}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      resizeFrom.current = composerBounds(box.current!)
+                      setExpanded(!expanded)
+                    }}
+                  >
+                    <Sign name={expanded ? 'fullscreen-exit' : 'fullscreen'} size={16} />
+                  </button>
                   <button
                     type="button"
                     className="tab only-icon"
