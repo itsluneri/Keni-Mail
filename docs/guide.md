@@ -22,13 +22,15 @@ pnpm install
 pnpm start
 ```
 
-To work on the look, open only the page in a browser. Its mails are made up, nothing runs behind it, and changes show up right away on `localhost:5212/?all`. Without `?all` it shows a new look that is built piece by piece:
+To work on the look, open only the page in a browser. Its mails are made up, nothing runs behind it, and changes show up right away on `localhost:5212`. The look before this one is still there at `localhost:5212/?all`:
 
 ```bash
 pnpm design
 ```
 
-Its mails are in `design/mails.json`. `node design/record.ts` writes them down again after a change in `test/demo-mail.ts`.
+The page is in `design`, and the app shows the same one. Where its mails come from is decided in one place, `design/source.ts`: on the design page that is `design/made.ts`, where everything is made up, and in the app `src/live`, which asks the engine.
+
+The mails of the old look are in `design/mails.json`. `node design/record.ts` writes them down again after a change in `test/demo-mail.ts`.
 
 `pnpm dist` builds an installer into `release/`. On a Mac this needs Xcode 26 or newer, for the app icon.
 
@@ -210,12 +212,18 @@ New mail shows up as a notification of your system, and as a small card in the c
 - **New mail** gets a priority with a reason, and a label where the simple rules found none. Reminders are written to fit the mail. For Claude and ChatGPT this is off until you turn it on, because every new mail would go there.
 - **Writing:** `I` writes a first reply, with `___` where only you know the answer. The AI button fixes spelling or makes a text shorter, friendlier or more formal.
 
+- **In short:** an open mail can be summed up in a few lines, or in what you have to do because of it.
+
+### MCP servers
+
+Under **Settings, AI, Other tools it can use** you can give the AI in Keni Mail more to work with than your mail, like your notes or your tasks. Notion, Linear and GitHub are one click away, any other one works with its address or with the command that starts it. It signs in in your browser or takes a key, and both are encrypted. Looking something up happens right away. Before anything is changed there, Keni Mail asks you, every time.
+
 ### Other AI apps
 
 Keni Mail has an MCP server, so an AI app can work with your mail: find things, sort the inbox, write replies and send them.
 
 1. Open **Settings**, **AI** and turn it on.
-2. Open **Connect other AI apps** and pick yours. After **Add**, quit that app and open it again. For one in the terminal, copy the command and run it there. All others take the copied setup.
+2. Below **In Claude and other AI apps**, press **Connect** next to yours. Claude, Codex, Cursor, VS Code and Gemini are found by themselves. Then quit that app and open it again. For Claude Code, copy the command and run it in a terminal. All others take the copied setup.
 3. When the app connects, a sign-in page comes up in Keni Mail. Pick the accounts it may use and press **Allow**. No browser and no password needed. Until then it sees nothing.
 4. Ask something like "What came in today that I need to answer?"
 
@@ -233,7 +241,7 @@ You decide what it may do. Each ability is **Off**, **Ask** or **Allow**:
 
 - With **Ask**, Keni Mail shows you exactly what would happen, and nothing happens until you press the button.
 - What an AI app changes shows up at the bottom with **Undo**.
-- **Connect other AI apps** lists who is signed in. Signing one out works right away.
+- The same list says who uses your mail right now. **Disconnect** takes Keni Mail out of that app's settings again.
 - You can hide accounts from AI apps. They can never see passwords, add or remove accounts, or change these permissions.
 - Mail is written by strangers and can try to trick an AI. Keep **Send mail** on Ask unless you have a good reason.
 - What an AI app reads goes to the company behind it.
@@ -260,20 +268,36 @@ For a domain Keni Mail doesn’t know, it looks up the domain’s mail records a
 
 On Windows and Linux, the word lists for the spell check are downloaded from Google once per language. What you write is checked on your computer.
 
+What’s new is read from keni.app/changelog when the app starts. Nothing about you or your mail goes along.
+
 Sender logos come from the sender’s own website or mail records and are kept on your computer. Keni Mail never asks for free mail addresses, for mail that failed its checks or for strangers who wrote less than three times, and it sends nothing but the request itself. You can turn logos off under Settings.
 
 ## License keys
 
 Keni Mail is sold through [Polar](https://polar.sh). Without a key the app shows a screen that asks for one, and nothing else opens. The key is checked again every few days. Without internet the license simply stays active; only a clear “no” from the shop ends it. The app sends the key and the kind of device (Mac, Windows or Linux) to Polar, nothing else.
 
-To connect the shop:
+The website does everything that needs a secret, in its folder `shop`: it makes the checkout, gives a key as many computers as were paid for, gives every person of a group a key of their own, and tells the app how many computers use a key. Polar takes the payment, sends the receipt and keeps the keys.
 
-1. In Polar, create a product and give it the benefit **License Keys**. Turn on **Limit Activations** and enter how many devices one buyer may use.
-2. Put the ID of your Polar organization and the checkout link into `src/shared/shop.ts`. Neither is secret. Never put a Polar access token into the app.
+To connect the shop, in the folder of the website:
 
-As long as the organization is empty, nothing is locked and no key can be checked.
+1. Run `npm run shop -- --test`. It says which access token it needs from Polar's sandbox, and then sets up everything there. No real money is involved.
+2. Run `npm run build` and `npm run shop:dev`, and buy something on the address it shows, with the card 4242 4242 4242 4242.
+3. When all of that works, run `npm run shop` for the real shop. It says how to put it online.
+4. Put the ID it shows into `organization` in `src/shared/shop.ts` of the app. It isn't secret. Never put a Polar access token into the app.
 
-Polar tells an app how many devices a key allows, but not how many use it. For “2 of 3 used”, put the address of a small page on your own server into `devices` in the same file. The app sends it `{ "key", "activation_id" }` and expects `{ "used": 2, "limit": 3 }`. That page asks Polar with the secret access token, checks that the activation belongs to the key, and answers with the number of activations. Without it the License page shows only the limit.
+With it, the ready-made app needs a key or its trial. Started from the code, nothing is locked. To try the lock there, set `KENI_SHOP`.
+
+To try the app with the sandbox, start it with this in `KENI_SHOP`. An installed app ignores it:
+
+```json
+{
+  "api": "https://sandbox-api.polar.sh",
+  "organization": "the ID it showed",
+  "site": "http://localhost:8787/api"
+}
+```
+
+After buying, the website shows the key and a button that opens `keni-mail://license/…`. The installed app uses the key right away, nobody has to type it. A key can be moved: **Settings, General, License, Remove from here**, then use it on the other computer.
 
 ## Releasing an update
 
