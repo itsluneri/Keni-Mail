@@ -193,6 +193,7 @@ export function Prefs({ at, leave }: { at: { tab?: Tab; inside?: string }; leave
     if (at.tab) go(at.tab, at.inside)
   }
   const now = { open, turn: (name: string) => setOpen(open === name ? undefined : name) }
+  const { update } = gate.use()
   return (
     <>
       <div className="paper-box prefs">
@@ -263,6 +264,14 @@ export function Prefs({ at, leave }: { at: { tab?: Tab; inside?: string }; leave
           Support
         </button>
         <small>Keni Mail {VERSION}</small>
+        {update && (
+          <button type="button" className="tab" onClick={() => source.update?.()}>
+            <Sign name="gift" size={16} />
+            {update.label === 'Restart'
+              ? `Restart for ${update.next}`
+              : `${update.label} ${update.next}`}
+          </button>
+        )}
         <span className="grow" />
         <button
           type="button"

@@ -10,6 +10,7 @@ import { settings } from '../../design/settings.ts'
 import { mind, setSource } from '../../design/source.ts'
 import { NOTHING } from '../shared/menu.ts'
 import { keyIn, SHOP, timeLeft } from '../shared/shop.ts'
+import { tellUpdate } from '../shared/update.ts'
 import { alone, bridge, engine } from '../web/engine.ts'
 import { first, hear, live, mailto, openThread, warm } from './live.ts'
 import {
@@ -66,6 +67,31 @@ function command(name: string) {
   if (deed) desk.does(deed)
 }
 
+/** The app says what has happened before as soon as there is a page: a link that was clicked, a notification, a new
+    version. The page isn't done then, so all of that waits until somebody is there for it. */
+function kept<Args extends unknown[]>(listen: (run: (...args: Args) => void) => unknown) {
+  let run: ((...args: Args) => void) | undefined
+  const waiting: Args[] = []
+  listen((...args) => {
+    if (run) run(...args)
+    else waiting.push(args)
+  })
+  return (then: (...args: Args) => void) => {
+    run = then
+    for (const args of waiting.splice(0)) then(...args)
+  }
+}
+const onOpenThread = kept(bridge.onOpenThread)
+const onMailto = kept(bridge.onMailto)
+const onUpdate = kept(bridge.onUpdate)
+
+/** Runs it once the page can open and say something, which is a moment after it was started. */
+async function once(run: () => void) {
+  const there = () => (['say', 'compose', 'open'] as const).every((one) => one in desk)
+  for (let n = 0; n < 200 && !there(); n++) await new Promise((done) => setTimeout(done, 50))
+  if (there()) run()
+}
+
 const fails = (error: Error) => desk.say?.({ text: error.message, icon: 'help', stay: 7000 })
 
 /** Everything that isn't needed for the first picture. */
@@ -109,12 +135,14 @@ async function begin() {
     was = known.accounts.length
     signedIn()
   })
-  bridge.onOpenThread((_account, thread) => thread && openThread(thread))
-  bridge.onMailto((link) => {
+  onOpenThread((_account, thread) => void (thread && once(() => openThread(thread))))
+  onMailto((link) => {
     const key = keyIn(link)
-    if (!key) return mailto(link)
+    if (!key) return void once(() => mailto(link))
     if (settings.get().license)
-      return desk.say({ text: 'This computer has a license already', icon: 'license' })
+      return void once(() =>
+        desk.say({ text: 'This computer has a license already', icon: 'license' }),
+      )
     gate.save({ key })
     if (!gate.get().locked) openSettings('general', 'license')
   })
@@ -122,15 +150,23 @@ async function begin() {
   bridge.onTextMenu(({ x, y, words, editable, selected }) =>
     gate.save({ text: { at: { left: x, top: y }, words, editable, selected } }),
   )
-  bridge.onUpdate(({ state, next }) => {
-    if (state !== 'ready') return
-    desk.say({
-      text: `Keni Mail ${next} is ready`,
-      icon: 'gift',
-      stay: 30_000,
-      label: 'Restart',
-      run: () => bridge.installUpdate(),
-    })
+  let told = ''
+  onUpdate((update) => {
+    const it = tellUpdate(update)
+    if (!it) return
+    // In the settings it stays. Saying it once is enough, even if the app finds it every few hours.
+    gate.save({ update: it })
+    if (told === it.text) return
+    told = it.text
+    void once(() =>
+      desk.say({
+        text: it.text,
+        icon: 'gift',
+        stay: 30_000,
+        label: it.label,
+        run: () => bridge.installUpdate(),
+      }),
+    )
   })
   /** Nobody should be surprised when it is over. Before the last day it only stands on top. */
   const reminds = () => {

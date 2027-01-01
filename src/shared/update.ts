@@ -9,6 +9,13 @@ export type Update = {
 
 export const NO_UPDATE: Update = { state: 'idle', current: '', next: '', notes: '', percent: 0 }
 
+/** What one should hear about it, and what one can do. On a Mac a new version has to be downloaded by hand. */
+export function tellUpdate({ state, next }: Pick<Update, 'state' | 'next'>) {
+  if (state === 'ready') return { text: `Keni Mail ${next} is ready`, label: 'Restart', next }
+  if (state === 'manual') return { text: `Keni Mail ${next} is out`, label: 'Download', next }
+  return undefined
+}
+
 type Notes = string | { note?: string | null }[] | null | undefined
 
 export function plainNotes(notes: Notes) {
