@@ -38,15 +38,17 @@
   background: #a1a1a8 padding-box;
 }
 
-.list-gone {
-  z-index: -1;
-}
-
 .list-sheet {
   position: relative;
   isolation: isolate;
   /* So far that the last mail can stand above the bar. */
   padding: 16px 0 72px 8px;
+}
+
+/* On its way out it lies over the one that comes. */
+.list[data-goes] {
+  z-index: 2;
+  pointer-events: none;
 }
 
 /* What is further down fades out in front of the edge. */
@@ -61,13 +63,39 @@
   background: linear-gradient(to top, #ffffff, rgb(255 255 255 / 0));
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms ease;
+  transition: opacity var(--fade);
 }
 
 @container list scroll-state(scrollable: bottom) {
   .list::after {
     opacity: 1;
   }
+}
+
+/* And it gets soft there, in two steps, so nobody sees where that begins. */
+.foot-blur {
+  position: absolute;
+  inset: auto 8px 0 0;
+  z-index: 5;
+  height: 60px;
+  pointer-events: none;
+}
+
+.foot-blur > i {
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(1.5px);
+  mask-image: linear-gradient(to bottom, transparent 10%, #000 55%);
+}
+
+.foot-blur > i:last-child {
+  backdrop-filter: blur(5px);
+  mask-image: linear-gradient(to bottom, transparent 55%, #000 100%);
+}
+
+/* While somebody flies over the boxes, nothing else answers the mouse. */
+[data-sweeping] :is(.mail-do, .tip) {
+  visibility: hidden;
 }
 
 /* Today, Yesterday … stay at the top while their mails pass below. */
@@ -97,7 +125,7 @@ section + section > .day {
   --card: #f4f4f5;
   /* What lies below the mail right now, for the rim of the dot on a logo. */
   --under: #ffffff;
-  --time: 50px;
+  --time: 66px;
   position: relative;
   isolation: isolate;
   display: grid;
@@ -111,7 +139,7 @@ section + section > .day {
   /* What isn't in view doesn't have to be drawn. */
   content-visibility: auto;
   contain-intrinsic-size: auto 44px;
-  transition: color 280ms ease;
+  transition: color var(--fade);
 }
 
 /* New ones are bold and dark, read ones step back. */
@@ -123,7 +151,7 @@ section + section > .day {
    behind them would move when a mail is read. */
 .mail :is(.mail-who > span, b) {
   -webkit-text-stroke: 0 currentColor;
-  transition: -webkit-text-stroke-width 280ms ease;
+  transition: -webkit-text-stroke-width var(--fade);
 }
 
 .mail[data-new] :is(.mail-who > span, b) {
@@ -131,14 +159,15 @@ section + section > .day {
 }
 
 /* A fine line between two mails, from the names to the time. Next to a card it isn't needed. */
-.mail + .mail::after {
+.mail + .mail::after,
+section:has(> .mail:first-child) + section > .mail:first-child::after {
   content: '';
   position: absolute;
   inset: 0 12px auto 42px;
   z-index: -2;
   height: 1px;
   background: #f0f0f2;
-  transition: opacity 160ms ease;
+  transition: opacity var(--fade);
 }
 
 .list:not([data-keys]) .mail:hover::after,
@@ -159,10 +188,10 @@ section + section > .day {
   opacity: 0;
   scale: 0.995 0.9;
   transition:
-    opacity 160ms ease,
-    scale 280ms cubic-bezier(0.25, 1, 0.5, 1),
-    border-radius 240ms var(--quick),
-    background-color 160ms ease;
+    opacity var(--fade),
+    scale var(--touch),
+    border-radius var(--touch),
+    background-color var(--fade);
 }
 
 .list:not([data-keys]) .mail:hover,
@@ -221,37 +250,13 @@ section + section > .day {
   width: 40px;
 }
 
-/* The same shape as in the app. */
-.logo {
-  display: block;
-  width: var(--size);
-  height: var(--size);
-  border-radius: 40%;
-  overflow: clip;
-}
-
-.logo[data-tone='whole'] {
-  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 14%);
-}
-
-.logo[data-tone='light'] {
-  padding: calc(var(--size) * 0.13);
-  background: #1c1c1e;
-}
-
-.logo img {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
 /* Logo, dot and box each stay where they are and only fade, all three at the same speed. So one takes the
    place of the other in both directions, and all of them can change at once without much work. */
 .mail-mark > .logo {
   position: absolute;
   top: calc(50% - 10px);
   left: 12px;
-  transition: opacity 180ms ease;
+  transition: opacity var(--fade);
 }
 
 .mail-dot {
@@ -264,7 +269,7 @@ section + section > .day {
   corner-shape: round;
   background: #1332d3;
   opacity: 0;
-  transition: opacity 180ms ease;
+  transition: opacity var(--fade);
 }
 
 .mail[data-new] .mail-dot {
@@ -280,8 +285,8 @@ section + section > .day {
   border-radius: 4px;
   box-shadow: 0 0 0 2px var(--under);
   transition:
-    opacity 180ms ease,
-    box-shadow 160ms ease;
+    opacity var(--fade),
+    box-shadow var(--fade);
 }
 
 .mail-box {
@@ -295,8 +300,8 @@ section + section > .day {
   opacity: 0;
   /* While it fades out it keeps looking the way it did. */
   transition:
-    opacity 180ms ease,
-    box-shadow 0s linear 180ms;
+    opacity var(--fade),
+    box-shadow 0s linear var(--late);
 }
 
 .mail .mail-mark:hover > :is(.logo, .mail-dot),
@@ -315,8 +320,8 @@ section + section > .day {
 
 :is(.mail:hover, .mail[aria-selected='true']) .mail-box {
   transition:
-    opacity 180ms ease,
-    box-shadow 200ms var(--quick);
+    opacity var(--fade),
+    box-shadow var(--touch);
 }
 
 /* Picked, its edge grows until it is full, and the check is written from left to right. */
@@ -332,22 +337,22 @@ section + section > .day {
   clip-path: inset(0 70% 0 0);
   opacity: 0;
   transition:
-    clip-path 0s linear 180ms,
-    opacity 0s linear 180ms;
+    clip-path 0s linear var(--late),
+    opacity 0s linear var(--late);
 }
 
 .mail:hover .mail-box::after {
   transition:
-    clip-path 200ms var(--calm),
-    opacity 80ms ease;
+    clip-path var(--move),
+    opacity var(--fade);
 }
 
 .mail[aria-selected='true'] .mail-box::after {
   clip-path: inset(0);
   opacity: 1;
   transition:
-    clip-path 200ms var(--calm),
-    opacity 80ms ease;
+    clip-path var(--move),
+    opacity var(--fade);
 }
 
 .mail-who {
@@ -378,7 +383,7 @@ section + section > .day {
   inset: 0 0 0 auto;
   width: 48px;
   background: linear-gradient(to left, #ffffff, rgb(255 255 255 / 0));
-  transition: opacity 160ms ease;
+  transition: opacity var(--fade);
 }
 
 .mail-what::after {
@@ -430,9 +435,12 @@ section + section > .day {
 
 /* Files have their room on every mail, also when there are none. So all previews end on one line, right in
    front of them. */
+.list[data-files] .mail-side {
+  min-width: 144px;
+}
+
 .mail-side {
   display: flex;
-  min-width: 144px;
   justify-content: flex-end;
   align-items: center;
   gap: 14px;
@@ -447,7 +455,7 @@ section + section > .day {
   column-gap: 14px;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  transition: opacity 140ms ease 40ms;
+  transition: opacity var(--fade);
 }
 
 .mail-file {
@@ -470,9 +478,9 @@ section + section > .day {
   opacity: 0;
   scale: 0.2;
   transition:
-    display 240ms allow-discrete,
-    opacity 160ms ease,
-    scale 240ms var(--calm);
+    display var(--move) allow-discrete,
+    opacity var(--fade),
+    scale var(--move);
 }
 
 .mail-end > time {
@@ -499,7 +507,7 @@ section + section > .day {
   right: 5px;
   display: flex;
   opacity: 0;
-  transition: opacity 80ms ease;
+  transition: none;
 }
 
 @starting-style {
@@ -524,15 +532,15 @@ section + section > .day {
   background: #d9dff7;
 }
 
-/* The time goes first and the buttons come right after it, so they never lie on each other. */
+/* What goes is gone at once and only what comes fades in, so time and buttons never lie on each other. */
 .list:not([data-keys]) .mail[data-near]:hover .mail-end {
   opacity: 0;
-  transition: opacity 80ms ease;
+  transition: none;
 }
 
 .list:not([data-keys]) .mail:hover .mail-do {
   opacity: 1;
-  transition: opacity 140ms ease 40ms;
+  transition: opacity var(--fade);
 }
 
 /* What an icon does, once the mouse rests on it. */
@@ -545,26 +553,37 @@ section + section > .day {
   border-radius: 13px;
   background: #ffffff;
   box-shadow:
-    0 0 0 1px #dcdce0,
-    0 2px 5px rgb(0 0 0 / 5%),
-    0 6px 16px rgb(0 0 0 / 9%);
+    0 0 0 1px var(--rim),
+    var(--lift);
   font-size: 12px;
   line-height: 26px;
   white-space: nowrap;
   opacity: 0;
-  translate: -50% -2px;
+  translate: -50% -4px;
   pointer-events: none;
   transition:
-    opacity 90ms ease,
-    translate 90ms ease;
+    opacity var(--fade),
+    translate var(--fade);
+}
+
+.tip[data-up] {
+  translate: -50% 4px;
+}
+
+.tip[data-beside] {
+  translate: -4px 0;
 }
 
 .tip[data-on] {
   opacity: 1;
   translate: -50% 0;
   transition:
-    opacity 120ms ease,
-    translate 200ms cubic-bezier(0.25, 1, 0.5, 1);
+    opacity var(--fade),
+    translate var(--touch);
+}
+
+.tip[data-on][data-beside] {
+  translate: 0;
 }
 
 .tip small {
@@ -587,9 +606,9 @@ section + section > .day {
   margin: 4px 0 0;
 }
 
-/* In a narrow window every mail gets two lines. */
-@container list (max-width: 760px) {
-  .mail {
+/* Where there is less room, every mail gets two lines. When that is so stands in list.tsx. */
+.list[data-slim] {
+  .mail:not(.sketch) {
     grid-template-columns: minmax(0, 1fr) auto auto;
     column-gap: 8px;
     align-content: center;
@@ -621,32 +640,26 @@ section + section > .day {
   }
 
   /* Next to the name, not between the lines. */
-  .mail-mark > .logo {
-    top: 12px;
-  }
+  .mail:not(.sketch) {
+    .mail-mark > .logo {
+      top: 12px;
+    }
 
-  .mail-dot {
-    top: 19px;
-  }
+    .mail-dot {
+      top: 19px;
+    }
 
-  .logo + .mail-dot {
-    top: 9px;
-  }
+    .logo + .mail-dot {
+      top: 9px;
+    }
 
-  .mail-box {
-    top: 14px;
+    .mail-box {
+      top: 14px;
+    }
   }
 }
 
 /* When it comes back is longer than a time. */
 .list[aria-label='Snoozed'] .mail {
   --time: 104px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .list *,
-  .list *::before,
-  .list *::after {
-    transition-duration: 1ms !important;
-  }
 }

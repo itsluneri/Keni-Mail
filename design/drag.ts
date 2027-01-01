@@ -1,20 +1,16 @@
 import { flushSync } from 'react-dom'
+import { FADE, MOVE, still, TOUCH } from './motion.ts'
 
 export type Kind = 'account' | 'box'
 
 /** What is being dragged and where it would land. Without a place it isn't over the row. */
 export type Held = { kind: Kind; name: string; at?: number; into?: boolean }
 
-/** Sets off right away and stops softly, so everything keeps up with the hand. */
-export const FOLLOW = { duration: 260, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
-
 const TAB = 30
 const GAP = 4
 
 /** Everything on the page is in here, so what floats can also go below something. */
 const page = () => document.getElementById('root')!
-
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** A tab where a word stood, so the word itself doesn't jump when it turns into one. */
 export const around = (word: DOMRect) =>
@@ -221,7 +217,7 @@ export function grab(
         { translate: `${spot.left - lands.left}px ${spot.top - lands.top}px` },
         { translate: '0 0', ...(!inside && !place && { scale: 0.4, opacity: 0 }) },
       ],
-      { ...FOLLOW, fill: 'forwards' },
+      { ...TOUCH, fill: 'forwards' },
     ).onfinish = finish
   }
 
@@ -253,7 +249,7 @@ export function putAway(tab: HTMLElement, dots: HTMLElement, change: () => void)
   const x = rest(dots).x - from.left - from.width / 2
   copy.animate(
     { translate: ['0 0', `${x}px 0`], scale: [1, 0.4], opacity: [1, 0] },
-    { ...FOLLOW, fill: 'forwards' },
+    { ...MOVE, fill: 'forwards' },
   ).onfinish = () => copy.remove()
 }
 
@@ -265,12 +261,13 @@ export function loosen(nav: HTMLElement) {
   clearTimeout(loose.get(nav))
   loose.set(
     nav,
-    setTimeout(() => delete nav.dataset.moving, 400),
+    setTimeout(() => delete nav.dataset.moving, MOVE.duration + 60),
   )
 }
 
 /** A tab or a place that is new in the row. */
 export function arrive(tab: HTMLElement) {
   if (still()) return
-  tab.animate({ opacity: [0, 1], scale: [0.9, 1] }, FOLLOW)
+  tab.animate({ scale: [0.9, 1] }, TOUCH)
+  tab.animate({ opacity: [0, 1] }, FADE)
 }

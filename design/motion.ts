@@ -1,0 +1,48 @@
+/** The ways things move, the same as in shape.css. There are no others, so everything feels like one piece. */
+
+/** Opens, folds, grows or gets another place: a soft start and a long soft stop. */
+export const MOVE = { duration: 300, easing: 'cubic-bezier(0.3, 0, 0.1, 1)' }
+
+/** Answers the mouse: sets off right away. */
+export const TOUCH = { duration: 300, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' }
+
+/** Whatever comes or goes without moving. */
+export const FADE = { duration: 150, easing: 'ease' }
+
+/** One page makes room for the next. It sets off right away and takes its time to stop. */
+export const TURN = { duration: 420, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+
+/** What stands on something that grows comes in its second half, once there is room for it. */
+export const LATE = { ...FADE, delay: 150, fill: 'backwards' } as const
+
+/** How far MOVE is after a part of its time, worked out like the browser does it. */
+function along(part: number) {
+  const at = (t: number, a: number, b: number) =>
+    3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3
+  let [low, high] = [0, 1]
+  for (let i = 0; i < 18; i++) {
+    const t = (low + high) / 2
+    if (at(t, 0.3, 0.1) < part) low = t
+    else high = t
+  }
+  return at((low + high) / 2, 0, 1)
+}
+
+const scrolls = new WeakMap<Element, number>()
+/** Scrolls in the same movement in which something opens, not after it. */
+export function scrollTo(room: Element, top: number) {
+  cancelAnimationFrame(scrolls.get(room) ?? 0)
+  if (still()) return void (room.scrollTop = top)
+  const start = performance.now()
+  let from: number | undefined
+  const step = (now: number) => {
+    from ??= room.scrollTop
+    const part = Math.min(1, Math.max(0, (now - start) / MOVE.duration))
+    room.scrollTop = from + (top - from) * along(part)
+    if (part < 1) scrolls.set(room, requestAnimationFrame(step))
+  }
+  scrolls.set(room, requestAnimationFrame(step))
+}
+
+/** Somebody doesn't want things to move, or nobody can see it. */
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden

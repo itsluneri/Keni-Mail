@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
+import { FADE, MOVE, still } from './motion.ts'
 
 type Said = { name: string; children: ReactNode }
 
@@ -17,16 +18,25 @@ export function Bar(props: {
   /** It goes by itself after a while, unless the mouse is on it. Starts again with every `again`. */
   gone?: (() => void) | undefined
   again?: unknown
+  /** How long that is, in milliseconds. */
+  stay?: number | undefined
+  /** Another one stands below it, or whatever is being written. */
+  high?: boolean
   children?: ReactNode
 }) {
-  const { name, gone, again, children } = props
+  const { name, gone, again, stay = 6000, high = false, children } = props
   const [now, setNow] = useState<Said>()
   const [old, setOld] = useState<Said>()
   const [held, setHeld] = useState(false)
   const [wide, setWide] = useState(42)
-  /** As wide as what it says, also while it folds up. */
-  const [full, setFull] = useState(42)
   const said = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const was = useRef(high)
+  useLayoutEffect(() => {
+    if (was.current === high) return
+    was.current = high
+    if (!still()) box.current?.animate({ translate: [`0 ${high ? 50 : -50}px`, '0 0'] }, MOVE)
+  }, [high])
 
   if (name !== undefined && (now?.name !== name || now.children !== children)) {
     if (now && now.name !== name) setOld(now)
@@ -34,36 +44,35 @@ export function Bar(props: {
   }
 
   useLayoutEffect(() => {
-    if (!said.current) return
-    if (name === undefined) return setWide(42)
-    setWide(said.current.offsetWidth)
-    setFull(said.current.offsetWidth)
+    if (said.current) setWide(name === undefined ? 42 : said.current.offsetWidth)
   }, [now, name])
 
   useEffect(() => {
     if (!old) return
-    const done = setTimeout(() => setOld(undefined), 100)
+    const done = setTimeout(() => setOld(undefined), FADE.duration)
     return () => clearTimeout(done)
   }, [old])
   useEffect(() => {
     if (name !== undefined) return
     setHeld(false)
-    const done = setTimeout(() => setNow(undefined), 230)
+    const done = setTimeout(() => setNow(undefined), MOVE.duration)
     return () => clearTimeout(done)
   }, [name])
   useEffect(() => {
     if (!gone || held) return
-    const done = setTimeout(gone, 6000)
+    const done = setTimeout(gone, stay)
     return () => clearTimeout(done)
   }, [!gone, held, again])
 
   if (!now) return null
   return (
     <div
+      ref={box}
       className="bar"
+      data-high={high || undefined}
       role="status"
       data-gone={name === undefined || undefined}
-      style={{ '--bar': `${wide}px`, '--full': `${full}px` } as CSSProperties}
+      style={{ '--bar': `${wide}px` } as CSSProperties}
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
     >

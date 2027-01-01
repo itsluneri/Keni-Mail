@@ -1,0 +1,381 @@
+/* What hangs on a mail, on the gray base below the paper. */
+.files {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.files > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding-left: 10px;
+}
+
+.files > header > b {
+  color: #171717;
+  font-weight: 600;
+}
+
+.files > header > small {
+  color: #83838c;
+}
+
+.files > header > .tab {
+  height: 26px;
+  margin-left: auto;
+  color: #171717;
+}
+
+.files > header > .tab::before,
+.file-card > .tab::before {
+  background: #e4e4e7;
+}
+
+/* Pictures are shown, all of them in the same size. */
+.shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 6px;
+}
+
+.shots[data-few] {
+  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
+}
+
+.shot {
+  position: relative;
+  aspect-ratio: 4 / 3;
+}
+
+.shot > button:first-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  background: #e4e4e7;
+  overflow: clip;
+  cursor: zoom-in;
+}
+
+.shot > button:first-child:focus-visible {
+  outline: 2px solid #1332d3;
+  outline-offset: 2px;
+}
+
+.shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale var(--touch);
+}
+
+.shot:hover img {
+  scale: 1.04;
+}
+
+.shot > .tab {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  background: #ffffff;
+  color: #171717;
+  opacity: 0;
+  transition: opacity var(--fade);
+}
+
+.shot:hover > .tab,
+.shot > .tab:focus-visible {
+  opacity: 1;
+}
+
+/* Everything else says what it is, how big it is, and lets itself be saved. */
+.file-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 228px), 1fr));
+  gap: 6px;
+}
+
+.file-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 54px;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #e4e4e7;
+  transition: background-color var(--fade);
+}
+
+.file-card:has(button.file-open):hover {
+  background: #f7f7f8;
+}
+
+.file-open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 9px;
+  border-radius: inherit;
+  text-align: left;
+}
+
+.file-open:focus-visible {
+  outline: 2px solid #1332d3;
+  outline-offset: 1px;
+}
+
+.file-card > .tab {
+  flex: none;
+  margin-right: 8px;
+}
+
+.file-look {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 40%;
+  background: var(--tint);
+  color: var(--hue);
+}
+
+.file-name {
+  min-width: 0;
+  line-height: 18px;
+}
+
+.file-name > b {
+  display: flex;
+  color: #171717;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.file-name > b > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-name > small {
+  color: #83838c;
+  font-size: 12px;
+}
+
+.file-card[data-bad] {
+  box-shadow: 0 0 0 1px #f1b3af;
+}
+
+.file-card[data-bad] small {
+  color: #c4281b;
+}
+
+/* One file, as big as the window allows, on the gray of the page. */
+.viewer {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: 50px minmax(0, 1fr) auto / minmax(0, 1fr);
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  overflow: hidden;
+  background: none;
+  color: #171717;
+}
+
+.viewer::backdrop {
+  background: #f4f4f5;
+  transition: opacity var(--fade);
+}
+
+/* The gray covers the page first. Two lines of words over each other would be seen. */
+.viewer > :is(header, nav) {
+  transition: opacity var(--fade) var(--late);
+}
+
+@starting-style {
+  .viewer::backdrop,
+  .viewer > :is(header, nav) {
+    opacity: 0;
+  }
+}
+
+.viewer[data-gone]::backdrop,
+.viewer[data-gone] > :is(header, nav) {
+  opacity: 0;
+  transition-delay: 0s;
+}
+
+.viewer > header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 14px 0 20px;
+}
+
+.viewer > header > .sign {
+  color: #6b6b73;
+}
+
+.viewer > header > b {
+  margin-left: 4px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer > header > small {
+  flex: none;
+  margin-left: 4px;
+  color: #83838c;
+  font-size: inherit;
+}
+
+.viewer > header > .viewer-nth {
+  margin: 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-nth .roll {
+  display: inline-block;
+}
+
+.viewer > header > .divider {
+  margin: 0 6px;
+}
+
+.viewer > header > .tab {
+  flex: none;
+}
+
+.viewer > header > .tab::before {
+  background: #e4e4e7;
+}
+
+.viewer > header > .tab[data-done] {
+  color: #1a7839;
+}
+
+.viewer > header > .tab:disabled {
+  color: #cfcfd5;
+  pointer-events: none;
+}
+
+.viewer-room {
+  position: relative;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  padding: 0 24px 24px;
+}
+
+.viewer-room:has(+ nav) {
+  padding-bottom: 6px;
+}
+
+.viewer-what {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100cqh - 24px);
+  border-radius: 16px;
+  box-shadow: var(--float);
+  cursor: zoom-in;
+}
+
+/* Once more on it shows every pixel. */
+.viewer-room[data-near] {
+  overflow: auto;
+  place-items: start center;
+  scrollbar-width: thin;
+  scrollbar-color: #c4c4ca transparent;
+}
+
+.viewer-room[data-near] > .viewer-what {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+.viewer-paper {
+  position: relative;
+  width: min(100%, 900px);
+  height: calc(100cqh - 24px);
+  background: #ffffff;
+  overflow: clip;
+  cursor: auto;
+}
+
+/* The browser draws a dark rim and a thick scrollbar around a PDF. Both stand outside the paper here. */
+.viewer-paper > iframe {
+  position: absolute;
+  top: -4px;
+  left: -6px;
+  width: calc(100% + 27px);
+  height: calc(100% + 4px);
+  border: 0;
+}
+
+.viewer > nav {
+  display: flex;
+  justify-content: safe center;
+  gap: 6px;
+  padding: 12px 20px 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.viewer > nav > button {
+  flex: none;
+  width: 58px;
+  height: 44px;
+  border-radius: 12px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  overflow: clip;
+  opacity: 0.5;
+  transition:
+    opacity var(--fade),
+    outline-color var(--fade);
+}
+
+.viewer > nav > button:is(:hover, [aria-current]) {
+  opacity: 1;
+}
+
+.viewer > nav > [aria-current] {
+  outline-color: #171717;
+}
+
+.viewer > nav img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 640px) {
+  .viewer-room {
+    padding: 0 8px 8px;
+  }
+
+  .viewer > header > small:not(.viewer-nth) {
+    display: none;
+  }
+}

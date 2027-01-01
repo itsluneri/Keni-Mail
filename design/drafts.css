@@ -1,0 +1,156 @@
+/* Drafts lie next to each other like sheets of paper on a table. */
+.sketches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  gap: 12px;
+  padding: 2px 12px 0;
+}
+
+.mail.sketch {
+  --card: #f7f7f8;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  height: 206px;
+  padding: 14px 14px 12px 18px;
+  border-radius: var(--round-menu);
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #e4e4e7;
+  color: #171717;
+  content-visibility: visible;
+}
+
+.mail.sketch::before {
+  border-radius: inherit;
+  scale: 1;
+}
+
+.mail.sketch::after {
+  content: none;
+}
+
+.mail.sketch[aria-selected='true'] {
+  --card: #eceffb;
+  box-shadow: 0 0 0 1px #b8c3f3;
+}
+
+.mail.sketch[aria-selected='true']::before {
+  border-radius: inherit;
+}
+
+.sketch > header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 20px;
+  padding-left: 26px;
+  color: #6b6b73;
+  font-size: 13px;
+}
+
+.sketch > header > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sketch time {
+  flex: none;
+  color: #9a9aa3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The pencil turns into the box when the mouse comes close, like the logo of a mail does. */
+.sketch .mail-mark {
+  inset: -10px auto -10px -14px;
+  width: 38px;
+}
+
+.sketch .mail-mark > .sign {
+  position: absolute;
+  top: calc(50% - 8px);
+  left: 14px;
+  color: #a1a1a8;
+  transition: opacity var(--fade);
+}
+
+.sketch .mail-box {
+  top: calc(50% - 8px);
+}
+
+.sketch .mail-mark:hover > .sign,
+[data-picking] .sketch .mail-mark > .sign {
+  opacity: 0;
+}
+
+.sketch > h3 {
+  margin: 12px 0 3px;
+  overflow: hidden;
+  color: #0a0a0a;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sketch > h3[data-none],
+.mail.sketch i {
+  color: #a1a1a8;
+  font-style: normal;
+}
+
+.sketch > p {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #6b6b73;
+  font-weight: 400;
+  line-height: 21px;
+  mask-image: linear-gradient(to bottom, #000 58%, transparent 96%);
+}
+
+.sketch > footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+}
+
+.sketch > footer > span:not(.grow) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  color: #83838c;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.sketch .pill {
+  margin: 0;
+  padding: 0 13px 0 10px;
+}
+
+.sketch .pill:not([data-main]) {
+  padding: 0 13px;
+  background: #ffffff;
+}
+
+.sketch .tab::before {
+  background: #e4e4e7;
+}
+
+.sketch .tab {
+  opacity: 0;
+  transition: opacity var(--fade);
+}
+
+.sketch:is(:hover, [data-on]) .tab {
+  opacity: 1;
+}

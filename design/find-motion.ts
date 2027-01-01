@@ -1,33 +1,38 @@
-/** The one movement of the search, the same as the line below the accounts: a soft start, a long soft stop. */
-export const CURVE = 'cubic-bezier(0.3, 0, 0.1, 1)'
-const TIME = 340
-const CALM = { duration: TIME, easing: CURVE }
+import { FADE, MOVE, still, TURN } from './motion.ts'
 
-/** How a list comes in: with the card, one step further, one step back, or while typing. */
+/** How something new comes in: with the card, one step further, one step back, or while typing. */
 export type Way = 'open' | 'on' | 'back' | 'type'
 
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/** The next list slides in as one. While typing it is just there. */
-export function enter(list: HTMLElement, way: Way) {
+/** One thing takes the place of another: a mailbox, a mail, a month, a picture. The new one slides in from the side
+    it is on, the further the wider it is. While typing it is just there. */
+export function enter(what: HTMLElement, way: Way, along: 'x' | 'y' = 'x') {
   if (still() || way === 'open' || way === 'type') return
-  const from = way === 'on' ? '14px 0' : '-14px 0'
-  list.animate({ translate: [from, '0 0'] }, { duration: TIME, easing: CURVE })
-  list.animate({ opacity: [0, 1] }, { duration: 160, delay: 40, fill: 'backwards' })
+  const far = along === 'x' ? Math.min(48, Math.max(12, what.offsetWidth * 0.07)) : 12
+  const by = way === 'on' ? far : -far
+  const from = along === 'x' ? `${by}px 0` : `0 ${by}px`
+  what.animate({ translate: [from, '0 0'] }, along === 'x' ? TURN : MOVE)
+  what.animate({ opacity: [0, 1] }, FADE)
 }
 
-/** The old list fades out as a picture of itself. What was picked is on its way into the bar already. */
-export function leave(list: HTMLElement, way: 'on' | 'back', picked?: Element) {
-  if (still()) return
-  const copy = list.cloneNode(true) as HTMLElement
-  copy.inert = true
-  copy.classList.add('leaving')
-  if (picked) copy.children[Array.from(list.children).indexOf(picked)]?.classList.add('gone')
-  list.after(copy)
-  copy.animate(
-    { opacity: [1, 0], translate: ['0 0', way === 'on' ? '-10px 0' : '10px 0'] },
-    { duration: 90, easing: 'ease-out', fill: 'forwards' },
-  ).onfinish = () => copy.remove()
+/** The same, and the last one is pushed out to the other side. React has taken that one off the page already, so it
+    comes back for this moment. It is gone before one could read the new one through it. */
+export function push(what: HTMLElement, way: Way, last: HTMLElement | undefined, top = 0) {
+  if (still() || way === 'open' || way === 'type') return
+  if (!last || last.isConnected) return enter(what, way)
+  last.inert = true
+  last.removeAttribute('id')
+  for (const one of last.querySelectorAll('[id]')) one.removeAttribute('id')
+  last.dataset.goes = ''
+  what.parentElement!.append(last)
+  if (top) last.scrollTop = top
+  const far = Math.min(48, Math.max(12, what.offsetWidth * 0.07))
+  const by = way === 'on' ? far : -far
+  const out = { duration: 110, easing: 'cubic-bezier(0.3, 0, 0.8, 0.6)', fill: 'forwards' as const }
+  last.animate({ translate: ['0 0', `${-by}px 0`], opacity: [1, 0] }, out).onfinish = () =>
+    last.remove()
+  const late = { delay: 90, fill: 'backwards' as const }
+  what.animate({ translate: [`${by}px 0`, '0 0'] }, { ...TURN, ...late })
+  what.animate({ opacity: [0, 1] }, { duration: 200, easing: 'ease', ...late })
 }
 
 /** Where everything in the bar stands right now, also while it still moves. */
@@ -36,7 +41,7 @@ export function look(line: HTMLElement) {
 }
 
 /** Everything in the bar glides from where it stood to where it belongs now. */
-export function settle(line: HTMLElement, before: Map<Element, DOMRect>, how = CALM) {
+export function settle(line: HTMLElement, before: Map<Element, DOMRect>, how = MOVE) {
   if (still()) return
   for (const child of line.children) {
     const was = before.get(child)
@@ -48,15 +53,12 @@ export function settle(line: HTMLElement, before: Map<Element, DOMRect>, how = C
     if (was.width < now.width)
       child
         .querySelector('.tag-back')
-        ?.animate(
-          { scale: [`${was.width / now.width} 1`, '1 1'] },
-          { duration: TIME, easing: CURVE },
-        )
+        ?.animate({ scale: [`${was.width / now.width} 1`, '1 1'] }, how)
   }
 }
 
 /** From one place on the screen to its own. */
-export function glide(what: Element, from: DOMRect, how = CALM, to = what.getBoundingClientRect()) {
+export function glide(what: Element, from: DOMRect, how = MOVE, to = what.getBoundingClientRect()) {
   if (still()) return
   const x = from.left - to.left
   const y = from.top + from.height / 2 - to.top - to.height / 2
@@ -73,8 +75,5 @@ export function vanish(tag: HTMLElement) {
   copy.removeAttribute('aria-current')
   copy.style.cssText = `position: absolute; left: ${tag.offsetLeft}px; top: ${tag.offsetTop}px; z-index: -1; pointer-events: none`
   tag.parentElement!.append(copy)
-  copy.animate(
-    { opacity: [1, 0], scale: [1, 0.92] },
-    { duration: 140, easing: 'ease-out', fill: 'forwards' },
-  ).onfinish = () => copy.remove()
+  copy.animate({ opacity: [1, 0] }, { ...FADE, fill: 'forwards' }).onfinish = () => copy.remove()
 }

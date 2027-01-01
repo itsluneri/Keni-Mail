@@ -1,6 +1,7 @@
 import './shape.css'
 import './new.css'
 import {
+  lazy,
   memo,
   useCallback,
   useEffect,
@@ -8,73 +9,122 @@ import {
   useMemo,
   useRef,
   useState,
+  Suspense,
   type MouseEvent,
   type PointerEvent,
   type Ref,
 } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { around, arrive, FOLLOW, grab, loosen, putAway, type Held, type Kind } from './drag.ts'
+import { Add } from './add.tsx'
+import { Ask } from './ask.tsx'
+import { Cards, tell, tells } from './cards.tsx'
+import { Dialog, Drawer, useLinger } from './controls.tsx'
+import { desk, openSettings, ui } from './desk.ts'
+import { around, arrive, grab, loosen, putAway, type Held, type Kind } from './drag.ts'
 import { glide, look, settle, vanish } from './find-motion.ts'
 import { Find } from './find.tsx'
+import { fly, words as standing, type Words } from './fly.ts'
+import { Finder } from './finder.tsx'
+import { Gate, gate } from './gate.tsx'
+import { freshMenu, useFresh } from './fresh.tsx'
+import { deedOf, isTyping, nameOfKey, type Deed } from './keymap.ts'
 import { cardAt, slide, slideCard, type Edges } from './line.ts'
 import type { Way } from './list-motion.ts'
 import { List } from './list.tsx'
-import { ACCOUNTS, fits, isIn, LATEST, MAILS, waiting, type Query } from './mails.ts'
-import { Menu, type At } from './menu.tsx'
-import { accountMenu, addMenu, BOXES, boxMenu, moreMenu } from './menus.ts'
+import { change as changeMails, post, type Mail, type Query } from './mails.ts'
+import { Menu, type At, type Content } from './menu.tsx'
+import {
+  accountMenu,
+  addMenu,
+  BOXES,
+  boxMenu,
+  boxOf,
+  folderMenu,
+  moreMenu,
+  ROW,
+  viewMenu,
+} from './menus.ts'
+import { MOVE, TOUCH } from './motion.ts'
+import { SyncPane } from './phone.tsx'
+import { Prefs } from './prefs.tsx'
+import { sorted } from './rules.ts'
+import { ownerOf, places, settings } from './settings.ts'
+import { Side } from './side.tsx'
 import { Sign, type SignName } from './signs.tsx'
+import { isHere, NEEDS, type Sort } from './sorting.ts'
+import { source, type Where } from './source.ts'
+import { Tip } from './tip.tsx'
+import { Trial } from './trial.tsx'
+
+// Most people see it once, so nobody else has to load it.
+const Welcome = lazy(async () => ({ default: (await import('./welcome.tsx')).Welcome }))
 
 // The search has nothing to do with the rows, so dragging in them doesn't draw it anew.
 const Search = memo(Find)
 
-type Open = { kind: 'more' | 'add' | Kind; name: string; at: At; away?: boolean }
+type Open = {
+  kind: 'more' | 'add' | 'news' | 'folder' | 'view' | Kind
+  name: string
+  at: At
+  away?: boolean
+}
 
 const without = (names: string[], name: string) => names.filter((one) => one !== name)
+const FEW = [NEEDS, 'Inbox', 'Important', 'Drafts']
 
-/** The order somebody has dragged something into, remembered in this browser. */
-const remembered = (key: string, fits: (names: string[]) => boolean, otherwise: string[]) => {
+/** The order somebody has dragged the mailboxes into, remembered in this browser. */
+function remembered() {
   try {
-    const names: unknown = JSON.parse(localStorage.getItem(key) ?? '')
-    if (Array.isArray(names) && names.length && new Set(names).size === names.length && fits(names))
+    const names: unknown = JSON.parse(localStorage.getItem('keni mailboxes') ?? '')
+    if (Array.isArray(names) && names.length && new Set(names).size === names.length)
       return names as string[]
   } catch {
     // Nothing remembered yet.
   }
-  return otherwise
+  return ROW
 }
 
+/** A window that only shows this one mail. */
+let own: string | undefined
+
 function Page() {
+  const now = settings.use()
+  const { panel, finder, asks } = ui.use()
+  const { folders, owners, layout } = now
+  const side = layout === 'side'
+  const accounts = useMemo(() => ['All', ...places(owners)], [owners])
+  // Right before the mailboxes change sides, one last look at where they are.
+  const sides = useRef<{ side: boolean; words?: Words }>({ side })
+  if (sides.current.side !== side)
+    sides.current = { side, ...(!ui.get().welcome && { words: standing() }) }
+  useLayoutEffect(() => {
+    if (sides.current.words) fly(sides.current.words, side)
+    delete sides.current.words
+  }, [side])
   const [account, setAccount] = useState('All')
   const [box, setBox] = useState('Inbox')
   const [synced, setSynced] = useState('')
-  const [accounts, setAccounts] = useState(() =>
-    remembered(
-      'keni accounts',
-      (names) =>
-        names[0] === 'All' &&
-        names.length === ACCOUNTS.length &&
-        ACCOUNTS.every((one) => names.includes(one)),
-      ACCOUNTS,
-    ),
-  )
-  const [boxes, setBoxes] = useState(() =>
-    remembered(
-      'keni mailboxes',
-      (names) => names.every((one) => BOXES.includes(one)),
-      BOXES.slice(0, 6),
-    ),
-  )
-  useEffect(() => {
-    localStorage.setItem('keni accounts', JSON.stringify(accounts))
-    localStorage.setItem('keni mailboxes', JSON.stringify(boxes))
-  }, [accounts, boxes])
+  const [syncs, setSyncs] = useState(0)
+  const [chosen, setBoxes] = useState(remembered)
+  useEffect(() => localStorage.setItem('keni mailboxes', JSON.stringify(chosen)), [chosen])
+  const isReal = (name: string) =>
+    BOXES.includes(name) || folders.some((folder) => folder.name === name)
+  const boxes = chosen.filter(isReal)
+  // Somebody has taken the account out, or the folder one is in.
+  if (!accounts.includes(account)) setAccount('All')
+  if (!isReal(box)) setBox('Inbox')
+
   const [quiet, setQuiet] = useState<string[]>(['News'])
-  const [mails, setMails] = useState(MAILS)
+  const { all: mails } = post.use()
   const [query, setQuery] = useState<Query>()
+  const [sort, setSort] = useState<Sort>('newest')
   const [way, setWay] = useState<Way>('on')
   const [left, setLeft] = useState(0)
+  const [home, setHome] = useState(0)
+  const [ask, setAsk] = useState<{ who: string }>()
   const [held, setHeld] = useState<Held>()
   const [menu, setMenu] = useState<Open>()
+  const fresh = useFresh()
   const accountRow = useRef<HTMLElement>(null)
   const boxRow = useRef<HTMLElement>(null)
   const dots = useRef<HTMLButtonElement>(null)
@@ -95,13 +145,16 @@ function Page() {
   }
   const accountTabs = shown('account')
   const boxTabs = shown('box')
+  const setAccounts = (names: string[]) =>
+    settings.save({
+      owners: names.flatMap((name) => owners.filter(({ address }) => address === name)),
+    })
 
   /** Before something in the rows changes, so everything can glide to its new place. */
   const change = (from?: DOMRect) => {
-    const all = [accountRow, boxRow].flatMap(({ current }) => [
-      ...look(current!),
-      ...look(current!.parentElement!),
-    ])
+    const all = [accountRow, boxRow].flatMap(({ current }) =>
+      current ? [...look(current), ...look(current.parentElement!)] : [],
+    )
     stood.current = new Map(all)
     start.current = from
   }
@@ -109,12 +162,13 @@ function Page() {
   useLayoutEffect(() => {
     const before = stood.current
     if (!before.size) return
-    const how = held && FOLLOW
+    const how = held && TOUCH
     for (const { current: nav } of [accountRow, boxRow]) {
-      loosen(nav!)
-      settle(nav!, before, how)
-      settle(nav!.parentElement!, before, how)
-      for (const tab of nav!.querySelectorAll<HTMLElement>('.tab')) {
+      if (!nav) continue
+      loosen(nav)
+      settle(nav, before, how)
+      settle(nav.parentElement!, before, how)
+      for (const tab of nav.querySelectorAll<HTMLElement>('.tab')) {
         if (before.has(tab)) continue
         if (!start.current) {
           arrive(tab)
@@ -132,51 +186,72 @@ function Page() {
     setWay('type')
     setQuery(next)
   }, [])
-  const found = useRef<{ query: Query; account: string; ids: Set<string> }>(undefined)
-  const rows = useMemo(() => {
-    let mine = mails.filter((mail) => account === 'All' || mail.account === account)
-    if (query) {
-      const gone = (place: string) => place === 'trash' || place === 'spam'
-      mine = mine.filter((mail) => !gone(mail.place))
-      // What was found stays, also when reading it means that it isn't unread any more.
-      if (found.current?.query !== query || found.current.account !== account) {
-        const ids = new Set(mine.filter((mail) => fits(mail, query)).map((mail) => mail.id))
-        found.current = { query, account, ids }
-      }
-      mine = mine.filter((mail) => found.current!.ids.has(mail.id))
-    } else mine = mine.filter((mail) => isIn(mail, box))
-    return mine.toSorted((a, b) => b.at - a.at)
-  }, [mails, account, box, query])
-  const words = useMemo(() => query?.text.split(/\s+/).filter(Boolean), [query])
-  const readAll = (which: (mail: (typeof mails)[number]) => boolean) => () =>
-    setMails(mails.map((mail) => (mail.unread && which(mail) ? { ...mail, unread: false } : mail)))
+  const at = useMemo((): Where => ({ account, box, query, sort }), [account, box, query, sort])
+  useLayoutEffect(() => source.look?.(at), [at])
+  const got = useMemo(() => source.rows(at, mails), [at, mails, now])
+  // Real mails take a moment. Until they are here, the ones from before stay.
+  const shownNow = useRef<Where & { rows: Mail[] }>({ ...at, rows: [] })
+  if (
+    got &&
+    (shownNow.current.rows !== got ||
+      shownNow.current.box !== box ||
+      shownNow.current.account !== account)
+  )
+    shownNow.current = { ...at, rows: got }
+  const seen = shownNow.current
+  const { rows } = seen
+  const words = useMemo(() => seen.query?.text.split(/\s+/).filter(Boolean), [seen.query])
+  const readAll =
+    (which: (mail: Mail) => boolean, where?: [account: string, box: string]) => () => {
+      if (where) source.readAll?.(...where)
+      changeMails(
+        post
+          .get()
+          .all.map((mail) => (mail.unread && which(mail) ? { ...mail, unread: false } : mail)),
+      )
+    }
+  const isMine = (mail: Mail) =>
+    account === 'All' || mail.account === account || (!ownerOf(account) && rows.includes(mail))
+  /** The number next to a mailbox. “Important” leaves out those where nobody waits for you. */
+  const count = (name: string) =>
+    now.numbers === 'off' || (now.numbers === 'few' && BOXES.includes(name) && !FEW.includes(name))
+      ? 0
+      : source.count(account, name, mails)
 
   const tabOf = (name: string) =>
-    boxRow.current!.querySelector<HTMLElement>(`[data-name="${CSS.escape(name)}"]`)!
+    boxRow.current?.querySelector<HTMLElement>(`[data-name="${CSS.escape(name)}"]`)
 
   const go = (name: string, word?: DOMRect) => {
     if (query) {
       setQuery(undefined)
       setLeft(left + 1)
     }
-    if (name === box) return
-    setWay(boxTabs.indexOf(name) < boxTabs.indexOf(box) && !word ? 'back' : 'on')
+    if (name === box) return setHome(home + 1)
+    const all = side ? [...boxes, ...BOXES] : boxTabs
+    setWay(all.indexOf(name) < all.indexOf(box) && !word ? 'back' : 'on')
     // One that comes out of the menu brings its own card along.
-    card.current = inRow.includes(name) ? cardAt(tabOf(box)) : undefined
-    if (!boxes.includes(box)) vanish(tabOf(box))
+    const tab = tabOf(box)
+    card.current = tab && inRow.includes(name) ? cardAt(tab) : undefined
+    if (tab && !boxes.includes(box)) vanish(tab)
     change(word && around(word))
     setBox(name)
   }
+  const goAccount = (name: string) => {
+    if (name === account) return setHome(home + 1)
+    setWay(accountTabs.indexOf(name) < accountTabs.indexOf(account) ? 'back' : 'on')
+    setAccount(name)
+  }
 
   const hide = (name: string) => {
-    if (box === name) card.current = cardAt(tabOf(box))
+    const tab = tabOf(name)
+    if (box === name && tab) card.current = cardAt(tab)
     change()
     setBoxes(without(boxes, name))
     if (box === name) setBox(without(boxes, name)[0]!)
   }
 
   const move = (kind: Kind, name: string, by: -1 | 1) => {
-    const names = kind === 'account' ? accounts : boxes
+    const names = kind === 'account' ? owners.map(({ address }) => address) : boxes
     const next = without(names, name).toSpliced(names.indexOf(name) + by, 0, name)
     change()
     if (kind === 'account') setAccounts(next)
@@ -185,8 +260,8 @@ function Page() {
 
   const pickUp =
     (kind: Kind, out?: boolean) => (name: string, e: PointerEvent, from: HTMLElement) => {
-      // “All” is always the first one.
-      if (name === 'All') return
+      // “All” is always the first one, and an address stays with the account its mail lands in.
+      if (kind === 'account' && !ownerOf(name)) return
       const others = without(kind === 'account' ? accounts : boxes, name)
       const home = (kind === 'account' ? accounts : inRow).indexOf(name)
       grab(e.nativeEvent, {
@@ -217,44 +292,65 @@ function Page() {
       })
     }
 
-  const below = (kind: 'more' | 'add') => (e: MouseEvent<HTMLElement>) => {
-    const { left, width, bottom } = e.currentTarget.getBoundingClientRect()
-    const at = { left: left + width / 2, top: bottom + 6, button: true }
-    setMenu(menu?.kind === kind ? { ...menu, away: true } : { kind, name: '', at })
+  const under = (button: Element): At => {
+    const { left, width, top, bottom } = button.getBoundingClientRect()
+    // On the side it stands right above the buttons, on the same line as all mailboxes.
+    const list = side && button.closest('.side')
+    return list
+      ? { left: list.getBoundingClientRect().left, top: top - 6, up: true }
+      : { left: left + width / 2, top: Math.min(bottom + 6, innerHeight - 40 || top), button: true }
   }
+  const below = (kind: 'more' | 'add' | 'folder' | 'view') => (e: MouseEvent<HTMLElement>) =>
+    setMenu(
+      menu?.kind === kind && !menu.away
+        ? { ...menu, away: true }
+        : { kind, name: '', at: under(e.currentTarget) },
+    )
   const here = (kind: Kind) => (name: string, e: MouseEvent<HTMLElement>) => {
     e.preventDefault()
     setMenu({ kind, name, at: { left: e.clientX, top: e.clientY } })
   }
-  const contentOf = ({ kind, name }: Open) => {
+  const instead = (kind: Open['kind']) => () =>
+    setMenu((open) => open && { kind, name: '', at: { ...open.at } })
+  const contentOf = ({ kind, name }: Open): Content => {
     if (kind === 'add') return addMenu
+    if (kind === 'news') return freshMenu(instead('more'))
+    if (kind === 'view') return viewMenu({ sort, sortBy: setSort })
+    if (kind === 'folder')
+      return folderMenu((folder) => {
+        setWay('on')
+        change()
+        setBox(folder)
+      })
     if (kind === 'more')
       return moreMenu({
+        side,
         boxes: BOXES.filter((one) => !boxes.includes(one)),
+        folders: folders.filter((one) => !boxes.includes(one.name)),
         box,
         go,
-        count: (name) =>
-          waiting(
-            mails.filter((mail) => account === 'All' || mail.account === account),
-            name,
-          ),
+        count,
         pickUp: pickUp('box', true),
+        fresh,
+        news: instead('news'),
       })
-    const names = kind === 'account' ? accounts : boxes
+    const names = kind === 'account' ? owners.map(({ address }) => address) : boxes
     const nth = names.indexOf(name)
     const moves = {
-      left: nth > (kind === 'account' ? 1 : 0) && (() => move(kind, name, -1)),
-      right: nth >= 0 && name !== 'All' && nth < names.length - 1 && (() => move(kind, name, 1)),
+      down: side && kind === 'box',
+      left: nth > 0 && (() => move(kind as Kind, name, -1)),
+      right:
+        nth >= 0 && name !== 'All' && nth < names.length - 1 && (() => move(kind as Kind, name, 1)),
     }
     if (kind === 'account')
       return accountMenu({
         name,
-        read: readAll((mail) => name === 'All' || mail.account === name),
+        read: readAll((mail) => name === 'All' || mail.account === name, [name, 'Inbox']),
         ...moves,
       })
     return boxMenu({
       name,
-      read: readAll((mail) => isIn(mail, name) && (account === 'All' || mail.account === account)),
+      read: readAll((mail) => isHere(mail, name) && isMine(mail), [account, name]),
       ...moves,
       loud: !quiet.includes(name),
       toggle: () => setQuiet(quiet.includes(name) ? without(quiet, name) : [...quiet, name]),
@@ -262,32 +358,108 @@ function Page() {
       hide:
         nth >= 0 &&
         boxes.length > 1 &&
-        (() => putAway(tabOf(name), dots.current!, () => hide(name))),
+        (() => {
+          const tab = tabOf(name)
+          if (tab && dots.current) putAway(tab, dots.current, () => hide(name))
+          else hide(name)
+        }),
+      folder: folders.some((one) => one.name === name),
     })
   }
 
   useLayoutEffect(() => {
-    const now = accountRow.current!.querySelector<HTMLElement>('[aria-current]')!
-    slide(last.current, now)
-    last.current = now
+    const it = accountRow.current!.querySelector<HTMLElement>('[aria-current]')!
+    slide(last.current, it)
+    last.current = it
   }, [account])
   useLayoutEffect(() => {
-    if (card.current) slideCard(boxRow.current!, tabOf(box), card.current)
+    const tab = tabOf(box)
+    if (card.current && tab) slideCard(boxRow.current!, tab, card.current)
     card.current = undefined
   }, [box])
 
-  // Only a demo, no mail is fetched here: it runs when the page opens and when the account changes.
+  // Only a demo, no mail is fetched here: it runs when the page opens, when the account changes, and when
+  // somebody asks for it.
   useEffect(() => {
-    const done = setTimeout(() => {
-      setSynced(account)
-      setMails((all) =>
-        all.some(({ id }) => id === LATEST.id) ? all : [{ ...LATEST, at: Date.now() }, ...all],
-      )
-    }, 2400)
+    const { latest } = source
+    if (own || !latest) return
+    const done = setTimeout(
+      () => {
+        setSynced(account)
+        if (desk.all().some(({ id }) => id === latest.id)) return
+        const mail = sorted({ ...latest, at: Date.now() })
+        changeMails([mail, ...post.get().all])
+        // One that comes in right before one's eyes needs no card.
+        if (tells(mail) && (desk.reading() || !isHere(mail, box))) tell(mail)
+      },
+      syncs ? 1400 : 2400,
+    )
     return () => clearTimeout(done)
-  }, [account])
+  }, [account, syncs])
+
+  // What the others may ask for.
+  const reads = readAll((mail) => rows.includes(mail), query ? undefined : [account, box])
+  useLayoutEffect(() => {
+    Object.assign(desk, {
+      go,
+      account: goAccount,
+      boxes: () => boxes,
+      find: (who: string) => setAsk({ who }),
+      sync: () => {
+        if (source.sync) return source.sync(account)
+        setSynced('')
+        setSyncs(syncs + 1)
+      },
+      test: () =>
+        source.test ? source.test() : tell({ ...source.latest!, id: 'test', at: Date.now() }),
+    })
+  })
+
+  // The keys that work everywhere. Everything about a mail stands in list.tsx.
+  const press = (e: KeyboardEvent) => {
+    const { locked, signIns } = gate.get()
+    if (panel || finder || ui.get().welcome || locked || signIns.length) return
+    const deed = deedOf(e)
+    const [, ctrl, digit] = /^(Ctrl )?(\d)$/.exec(nameOfKey(e)) ?? []
+    const run = (does: () => void) => {
+      e.preventDefault()
+      setMenu(undefined)
+      does()
+    }
+    if (deed === 'finder') return run(() => ui.save({ finder: true }))
+    if (deed === 'ask' && now.ai) return run(() => ui.save({ asks: !asks }))
+    if (deed === 'settings') return run(() => openSettings())
+    if (ctrl) return accounts[Number(digit)] && run(() => goAccount(accounts[Number(digit)]!))
+    if (isTyping(e) || document.querySelector('.menu:not([inert]), .viewer')) return
+    if (deed === 'keys') run(() => openSettings('keys'))
+    else if (digit && boxes[Number(digit) - 1]) run(() => go(boxes[Number(digit) - 1]!))
+    else if (deed === 'seen' && !desk.reading()) {
+      e.stopImmediatePropagation()
+      run(reads)
+      desk.say({ text: `Everything in ${query ? 'here' : box} is read`, icon: 'seen' })
+    }
+  }
+  const pressed = useRef(press)
+  useLayoutEffect(() => {
+    pressed.current = press
+  })
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => pressed.current(e)
+    addEventListener('keydown', down, true)
+    return () => removeEventListener('keydown', down, true)
+  }, [])
+
+  useLayoutEffect(() => {
+    const { dataset } = document.getElementById('root')!
+    if (side) dataset.side = ''
+    else delete dataset.side
+    if (own) dataset.own = ''
+    if (now.top || own) delete dataset.bare
+    else dataset.bare = ''
+  }, [side, now.top])
 
   const closed = useCallback(() => setMenu(undefined), [])
+  const syncing = source.syncing ? source.syncing(account) : synced !== account
 
   const [warm, setWarm] = useState(true)
   useEffect(() => {
@@ -305,17 +477,14 @@ function Page() {
 
   return (
     <>
-      <div className="row accounts">
+      <div className="row accounts" data-off={!now.top || undefined}>
         <Tabs
           ref={accountRow}
           label="Accounts"
           names={accountTabs}
           on={account}
           held={held?.name}
-          pick={(name) => {
-            setWay(accountTabs.indexOf(name) < accountTabs.indexOf(account) ? 'back' : 'on')
-            setAccount(name)
-          }}
+          pick={goAccount}
           menu={here('account')}
           pickUp={pickUp('account')}
         />
@@ -327,35 +496,80 @@ function Page() {
           onClick={below('add')}
         />
         <div className="end">
-          <IconButton icon="min" label="Minimize" />
-          <IconButton icon="max" label="Maximize" />
-          <IconButton icon="close" label="Close" />
+          <Trial />
+          <IconButton icon="min" label="Minimize" onClick={() => source.window?.('min')} />
+          <IconButton icon="max" label="Maximize" onClick={() => source.window?.('max')} />
+          <IconButton icon="close" label="Close" onClick={() => source.window?.('close')} />
         </div>
       </div>
+      <Drawer open={side} className="side-drawer">
+        <Side
+          mine={boxes.map(boxOf)}
+          others={BOXES.filter((one) => !boxes.includes(one)).map(boxOf)}
+          folders={folders
+            .filter((one) => !boxes.includes(one.name))
+            .map(({ name }) => boxOf(name))}
+          box={query ? '' : box}
+          count={count}
+          go={go}
+          menu={here('box')}
+          move={(name, to) => setBoxes(without(boxes, name).toSpliced(to, 0, name))}
+          more={below('more')}
+          open={(menu?.kind === 'more' || menu?.kind === 'news') && !menu.away}
+          folder={below('folder')}
+          fresh={fresh}
+        />
+      </Drawer>
       <main className="card">
         <div className="row boxes">
-          <Tabs
-            ref={boxRow}
-            label="Mailboxes"
-            names={boxTabs}
-            on={box}
-            held={held?.name}
-            pick={go}
-            menu={here('box')}
-            pickUp={pickUp('box')}
-          />
-          <span className="divider" />
-          <IconButton
-            ref={dots}
-            icon="dots"
-            label="More"
-            open={(menu?.kind === 'more' && !menu.away) || !!held?.into}
-            onClick={below('more')}
-          />
+          {side ? (
+            <h1 className="box-name">{query ? 'Search' : box}</h1>
+          ) : (
+            <>
+              <Tabs
+                ref={boxRow}
+                label="Mailboxes"
+                names={boxTabs}
+                on={box}
+                held={held?.name}
+                pick={go}
+                menu={here('box')}
+                pickUp={pickUp('box')}
+              />
+              <span className="divider" />
+              <IconButton
+                ref={dots}
+                icon="dots"
+                label="More"
+                open={
+                  (!!menu && ['more', 'news', 'folder'].includes(menu.kind) && !menu.away) ||
+                  !!held?.into
+                }
+                onClick={below('more')}
+              />
+            </>
+          )}
           <div className="end">
-            <Syncing on={synced !== account} />
-            <Search search={search} over={left} />
-            <button type="button" className="pill">
+            <Syncing on={syncing} />
+            <Search search={search} over={left} ask={ask} />
+            <IconButton
+              icon="sliders"
+              label="View"
+              tip
+              open={menu?.kind === 'view' && !menu.away}
+              onClick={below('view')}
+            />
+            <span className="slot" data-on={now.ai || undefined} inert={!now.ai}>
+              <IconButton
+                icon="ask"
+                label="Ask AI"
+                tip
+                deed="ask"
+                on={asks}
+                onClick={() => ui.save({ asks: !asks })}
+              />
+            </span>
+            <button type="button" className="pill" onClick={() => desk.write('new')}>
               <Sign name="write" size={16} />
               Write
             </button>
@@ -364,13 +578,21 @@ function Page() {
         <List
           mails={mails}
           rows={rows}
-          box={box}
-          view={`${account} ${query ? 'search' : box}`}
+          box={seen.box}
+          account={seen.account}
+          sort={seen.sort}
+          syncing={syncing || !got}
+          view={`${seen.account} ${seen.query ? 'search' : seen.box}`}
           way={way}
           {...(words && { words })}
-          change={setMails}
+          {...(own && { own })}
+          home={home}
+          find={(who) => setAsk({ who })}
         />
       </main>
+      <Ask />
+      <Cards />
+      <Tip />
       {warm && (
         <Menu
           faint
@@ -384,7 +606,15 @@ function Page() {
         <Menu
           key={`${menu.kind} ${menu.name} ${menu.at.left}`}
           label={
-            { more: 'More', add: 'Add account', account: menu.name, box: menu.name }[menu.kind]
+            {
+              more: 'More',
+              add: 'Add account',
+              news: 'What’s new',
+              view: 'View',
+              folder: 'New folder',
+              account: menu.name,
+              box: menu.name,
+            }[menu.kind]
           }
           at={menu.at}
           away={!!menu.away}
@@ -392,6 +622,55 @@ function Page() {
           onClose={closed}
         />
       )}
+      <Dialogs />
+    </>
+  )
+}
+
+/** What lies over the page: one dialog at a time, or the field to do anything. They share the veil behind them. */
+function Dialogs() {
+  const { panel, finder, welcome } = ui.use()
+  const shown = useLinger(panel)
+  const greets = useLinger(welcome || undefined, MOVE.duration + 200)
+  // Whoever came from the settings gets back there.
+  const leave = () =>
+    ui.save({
+      panel:
+        panel?.name === 'sync'
+          ? { name: 'settings', tab: 'phone' }
+          : panel?.name === 'add' && panel.back
+            ? { name: 'settings', tab: 'accounts' }
+            : undefined,
+    })
+  return (
+    <>
+      <div
+        className="veil"
+        data-there={!!panel || finder || undefined}
+        onPointerDown={() => (finder ? ui.save({ finder: false }) : leave())}
+      />
+      {shown?.name === 'settings' && (
+        <Dialog key="settings" label="Settings" wide={760} tall={580} gone={!panel} close={leave}>
+          <Prefs at={shown} leave={leave} />
+        </Dialog>
+      )}
+      {shown?.name === 'add' && (
+        <Dialog key="add" label="Add account" wide={500} gone={!panel} close={leave}>
+          <Add at={shown} leave={leave} />
+        </Dialog>
+      )}
+      {shown?.name === 'sync' && (
+        <Dialog key="sync" label="Sync with your phone" wide={340} gone={!panel} close={leave}>
+          <SyncPane leave={leave} />
+        </Dialog>
+      )}
+      <Finder />
+      {greets && (
+        <Suspense fallback={null}>
+          <Welcome />
+        </Suspense>
+      )}
+      <Gate />
     </>
   )
 }
@@ -482,8 +761,12 @@ function IconButton(props: {
   ref?: Ref<HTMLButtonElement>
   icon: SignName
   label: string
-  /** Whether its menu is open. */
+  /** Says what it is when the mouse rests on it, with the key for it. */
+  tip?: boolean
+  deed?: Deed
+  /** Whether its menu is open, or what it turns on is there. */
   open?: boolean
+  on?: boolean
   onClick?: (e: MouseEvent<HTMLElement>) => void
 }) {
   return (
@@ -493,7 +776,10 @@ function IconButton(props: {
       className="tab only-icon"
       aria-label={props.label}
       aria-expanded={props.open}
+      aria-pressed={props.on}
       data-icon={props.icon}
+      data-tip={props.tip ? props.label : undefined}
+      data-deed={props.deed}
       onClick={props.onClick}
     >
       <Sign name={props.icon} />
@@ -503,5 +789,10 @@ function IconButton(props: {
 
 // Kept, so a change to this file doesn’t start a second page.
 const kept = (import.meta.hot?.data ?? {}) as { root?: Root }
-kept.root ??= createRoot(document.getElementById('root')!)
-kept.root.render(<Page />)
+/** Shows the page. `only` is the one mail this window is for. */
+export function start(only?: string) {
+  own = only
+  kept.root ??= createRoot(document.getElementById('root')!)
+  kept.root.render(<Page />)
+}
+if (kept.root) kept.root.render(<Page />)

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { hintOf, type Deed } from './keymap.ts'
 
-type Tip = { text: string; key: string; left: number; top: number }
+type Tip = { text: string; key: string; left: number; top: number; up: boolean; beside: boolean }
 
 /** A small label below whatever has a `data-tip`, once the mouse rests on it. */
 export function Tip() {
@@ -30,8 +31,23 @@ export function Tip() {
         () => {
           if (!what.isConnected) return
           const box = what.getBoundingClientRect()
-          const { tip: text = '', key = '' } = what.dataset
-          setTip({ text, key, left: box.left + box.width / 2, top: box.bottom + 7 })
+          // A key somebody can change is looked up only now, so it is always the right one.
+          const { tip: text = '', deed } = what.dataset
+          const key = deed ? hintOf(deed as Deed) : (what.dataset.key ?? '')
+          // Next to the lower edge of the window, and where one writes, it stands above.
+          const below = box.bottom + 7
+          const up = below + 32 > innerHeight || !!what.closest('.write-base')
+          const top = up ? box.top - 33 : below
+          // On the side there is only room next to it.
+          const beside = !!what.closest('.side')
+          setTip({
+            text,
+            key,
+            left: beside ? box.right + 8 : box.left + box.width / 2,
+            top: beside ? box.top + box.height / 2 - 13 : top,
+            up,
+            beside,
+          })
           setOn(true)
         },
         Date.now() - since < 300 ? 60 : 500,
@@ -54,14 +70,20 @@ export function Tip() {
 
   // It stays inside the window, also next to the edge.
   const box = useRef<HTMLDivElement>(null)
-  const half = tip ? (box.current?.offsetWidth ?? 90) / 2 + 8 : 0
+  useLayoutEffect(() => {
+    if (!tip || tip.beside) return
+    const half = box.current!.offsetWidth / 2 + 8
+    box.current!.style.left = `${Math.max(half, Math.min(tip.left, innerWidth - half))}px`
+  }, [tip])
   return (
     <div
       ref={box}
       className="tip"
       aria-hidden
       data-on={on || undefined}
-      style={tip && { left: Math.min(tip.left, innerWidth - half), top: tip.top }}
+      data-up={tip?.up || undefined}
+      data-beside={tip?.beside || undefined}
+      style={tip && { left: tip.left, top: tip.top }}
     >
       {tip?.text}
       {tip?.key && <small>{tip.key}</small>}

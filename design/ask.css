@@ -1,0 +1,557 @@
+/* The AI has a card of its own, next to the one with the mails. That one makes room for it. */
+.asks-drawer {
+  --wide: 368px;
+  grid-area: 2 / 3;
+}
+
+.drawer > .asks {
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--wide) - 8px);
+  border-radius: var(--round-card);
+  background: #ffffff;
+  overflow: clip;
+}
+
+.asks > header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 48px;
+  padding: 2px 9px 0 20px;
+}
+
+.asks h2 {
+  flex: 1;
+  margin: 0;
+  color: #0a0a0a;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.asks-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 4px 20px 16px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: #d4d4d8 transparent;
+}
+
+/* What stands here before one asks. */
+.asks-home {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.asks-home h3 {
+  margin: 0;
+  color: #0a0a0a;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.014em;
+}
+
+.asks-home > p,
+.asks-home > header p {
+  margin: 0;
+  color: #83838c;
+}
+
+.asks-home > p {
+  margin-top: 2px;
+}
+
+.asks-home > .tab {
+  margin: 4px 0 0 -12px;
+}
+
+.asks-home > header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.asks-home > header > :first-child {
+  flex: none;
+  margin-top: 2px;
+}
+
+.asks-home > header h3 {
+  font-size: 16px;
+  line-height: 22px;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.asks-home > header p {
+  font-size: 13px;
+}
+
+.asks-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 40%;
+  background: #ededf0;
+  color: #52525b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The open mail in a few lines, on gray like everything the AI says about a mail. */
+.asks-short {
+  margin: 16px -8px 0;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: #f7f7f8;
+}
+
+.asks-short h4 {
+  margin: 0 0 4px;
+  color: #171717;
+  font: inherit;
+  font-weight: 600;
+}
+
+.asks-short ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:is(.asks-short, .answer) ul > li {
+  position: relative;
+  padding-left: 14px;
+}
+
+:is(.asks-short, .answer) ul > li::before {
+  content: '';
+  position: absolute;
+  top: 0.55em;
+  left: 1px;
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
+  corner-shape: round;
+  background: #b9b9c0;
+}
+
+.asks-short li,
+.asks-todo {
+  color: #3f3f46;
+  font-weight: 400;
+  line-height: 21px;
+  user-select: text;
+}
+
+.asks-short ul + h4 {
+  margin-top: 14px;
+}
+
+.asks-todo {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 9px;
+  width: 100%;
+  padding: 3px 0;
+  text-align: left;
+  outline: 0;
+}
+
+.asks-todo > i {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1.5px #b9b9c0;
+  color: #ffffff;
+  transition: box-shadow var(--touch);
+}
+
+.asks-todo:is(:hover, :focus-visible) > i {
+  box-shadow: inset 0 0 0 1.5px #6b6b73;
+}
+
+.asks-todo .sign {
+  opacity: 0;
+  scale: 0.5;
+  transition:
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.asks-todo > span {
+  transition: color var(--fade);
+}
+
+.asks-todo[aria-checked='true'] > i {
+  box-shadow: inset 0 0 0 8px #1332d3;
+}
+
+.asks-todo[aria-checked='true'] .sign {
+  opacity: 1;
+  scale: 1;
+}
+
+.asks-todo[aria-checked='true'] > span {
+  color: #a1a1a8;
+  text-decoration: line-through;
+}
+
+/* Mails it is about: who, when, and what one has to know. */
+.asks-mails {
+  display: grid;
+  gap: 1px;
+  margin: 10px -12px 0;
+}
+
+.asks-mails > button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 7px 12px;
+  border-radius: 20px;
+  color: #171717;
+  text-align: left;
+  outline: 0;
+}
+
+/* Our hover card. */
+.asks-mails > button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #f4f4f5;
+  opacity: 0;
+  scale: 0.98 0.92;
+  transition:
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.asks-mails > button:is(:hover, :focus-visible)::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.asks-mails > button > .logo {
+  flex: none;
+}
+
+.asks-mails > button > span:last-child {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 10px;
+  min-width: 0;
+}
+
+.asks-mails :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asks-mails b {
+  font-weight: 500;
+}
+
+.asks-mails time {
+  color: #a1a1a8;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.asks-mails small {
+  grid-column: 1 / -1;
+  color: #83838c;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.asks-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 16px -4px 0;
+}
+
+.asks-ideas > .pill {
+  height: 30px;
+  margin: 0;
+  padding: 0 13px 0 10px;
+  font-size: 13px;
+}
+
+.asks-ideas .sign {
+  color: #6b6b73;
+}
+
+/* What you asked is on the right, what comes back is just text. */
+.asks-mine {
+  align-self: flex-end;
+  max-width: 86%;
+  margin-top: 6px;
+  padding: 8px 15px;
+  border-radius: 19px;
+  background: #f0f0f2;
+  color: #171717;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.answer > .prose {
+  padding: 0;
+  font-size: 14px;
+  line-height: 22px;
+  user-select: text;
+}
+
+.answer > .prose ul {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.answer > .prose p + p {
+  margin-top: 10px;
+}
+
+.answer > .prose li + li {
+  margin-top: 4px;
+}
+
+.answer > .prose :is(b, strong) {
+  font-weight: 600;
+}
+
+/* One word after the other. A line starts with its dot. */
+.word,
+.answer li[style]::before {
+  animation: word var(--move) backwards;
+}
+
+.answer li[style]::before {
+  animation-delay: inherit;
+}
+
+@keyframes word {
+  from {
+    opacity: 0;
+  }
+}
+
+.answer > .deeds {
+  margin-top: 10px;
+}
+
+.answer > .deeds > .pill {
+  height: 30px;
+  padding: 0 13px 0 10px;
+}
+
+.answer > .deeds > .tab:first-child {
+  margin-left: -7px;
+}
+
+.asks-thinks {
+  width: max-content;
+  margin: 0;
+  background: linear-gradient(90deg, #83838c 38%, #dcdce0 50%, #83838c 62%) 100% 0 / 260% 100% text;
+  color: transparent;
+  animation: sheen var(--think) linear infinite;
+}
+
+/* Where one asks: gray like every field. */
+.asks-field {
+  flex: none;
+  margin: 0 8px 8px;
+  padding: 12px 8px 8px 16px;
+  border-radius: 21px;
+  background: #f4f4f5;
+}
+
+.asks-field > textarea {
+  display: block;
+  width: 100%;
+  max-height: 140px;
+  padding: 0 8px 0 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #171717;
+  font: inherit;
+  letter-spacing: inherit;
+  resize: none;
+  field-sizing: content;
+  scrollbar-width: none;
+}
+
+.asks-field > textarea::placeholder {
+  color: #a1a1a8;
+  opacity: 1;
+}
+
+.asks-field > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0 -9px;
+}
+
+.asks-field .pill {
+  height: 28px;
+  margin: 0;
+  box-shadow: none;
+  color: #6b6b73;
+}
+
+/* The mail it is about. A click, and it is about all of them. */
+.asks-about {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100% - 8px);
+  height: 26px;
+  margin: 0 0 9px -6px;
+  padding: 0 9px 0 8px;
+  border-radius: 13px;
+  background: #e6e6ea;
+  color: #171717;
+  font-size: 13px;
+  outline: 0;
+  transition:
+    background-color var(--fade),
+    color var(--fade);
+}
+
+.asks-about:is(:hover, :focus-visible) {
+  background: #dcdce1;
+}
+
+.asks-about[data-off] {
+  background: transparent;
+  color: #a1a1a8;
+}
+
+.asks-about[data-off]:is(:hover, :focus-visible) {
+  background: #e6e6ea;
+  color: #6b6b73;
+}
+
+.asks-about > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asks-about > .sign {
+  opacity: 0.65;
+}
+
+.asks-go {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  background: #171717;
+  color: #ffffff;
+  transition:
+    background-color var(--fade),
+    opacity var(--fade);
+}
+
+.asks-go:hover {
+  background: #3a3a40;
+}
+
+.asks-go:disabled {
+  opacity: 0.2;
+}
+
+.asks-go > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.asks-go > i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0;
+  scale: 0.4;
+}
+
+.asks-go[data-busy] > i {
+  opacity: 1;
+  scale: 1;
+}
+
+.asks-go[data-busy] > .sign {
+  opacity: 0;
+  scale: 0.4;
+}
+
+/* In a smaller window there is no room next to the mails, so it comes in over them. */
+@media (max-width: 860px) {
+  .asks-drawer.drawer {
+    --wide: min(376px, 100vw - 8px);
+    position: fixed;
+    top: 58px;
+    right: 8px;
+    bottom: 8px;
+    z-index: 12;
+    width: var(--wide);
+    overflow: visible;
+    translate: calc(100% + 24px) 0;
+  }
+
+  .asks-drawer.drawer[data-open] {
+    translate: 0;
+  }
+
+  @starting-style {
+    .asks-drawer.drawer[data-open]:not([data-born]) {
+      width: var(--wide);
+      translate: calc(100% + 24px) 0;
+    }
+  }
+
+  .drawer > .asks {
+    box-shadow:
+      0 0 0 1px var(--rim),
+      var(--float);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .asks-thinks,
+  .word,
+  .answer li[style]::before {
+    animation: none;
+  }
+}

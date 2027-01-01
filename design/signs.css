@@ -21,7 +21,7 @@
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: d 320ms var(--calm);
+  transition: d var(--move);
 }
 
 .env {
@@ -60,8 +60,8 @@
   scale: 0;
   opacity: 0;
   transition:
-    scale 320ms var(--calm),
-    opacity 120ms ease;
+    scale var(--move),
+    opacity var(--fade);
 }
 
 [data-sign='unstar'] .star-in {
@@ -72,7 +72,7 @@
 /* Once it is all gold, no dark edge may look out from below. */
 [data-sign='unstar'] .star-out {
   opacity: 0;
-  transition: opacity 0s linear 320ms;
+  transition: opacity var(--fade) var(--late);
 }
 
 /* The line through the bell is drawn, and makes room for itself on the way. */
@@ -89,8 +89,8 @@
   stroke-dashoffset: 1.05;
   opacity: 0;
   transition:
-    stroke-dashoffset 320ms var(--calm),
-    opacity 80ms ease 240ms;
+    stroke-dashoffset var(--move),
+    opacity var(--fade) var(--late);
 }
 
 [data-sign='quiet'] :is(.bell-gap, .bell-line) {
@@ -99,21 +99,8 @@
   transition-delay: 0s;
 }
 
-/* Plus and dots become a cross while their menu is open. */
-.plus-turn {
-  transform-origin: 12px 12px;
-  transition: rotate 320ms var(--calm);
-}
-
-[aria-expanded='true'] .plus-turn {
-  rotate: 45deg;
-}
-
 .sign .dots path {
   stroke-width: 4;
-  transition:
-    d 320ms var(--calm),
-    stroke-width 320ms var(--calm);
 }
 
 .dot-a {
@@ -122,26 +109,4 @@
 
 .dot-c {
   d: path('M19 12L19 12');
-}
-
-[aria-expanded='true'] .sign .dots {
-  .dot-a {
-    d: path('M7 7L17 17');
-    stroke-width: 2;
-  }
-
-  .dot-b {
-    stroke-width: 0;
-  }
-
-  .dot-c {
-    d: path('M17 7L7 17');
-    stroke-width: 2;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sign * {
-    transition-duration: 1ms !important;
-  }
 }

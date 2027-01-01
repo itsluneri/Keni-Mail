@@ -1,0 +1,95 @@
+/* The changelog in a menu: every update with its day, the newest first. */
+.fresh {
+  max-height: min(60vh, 460px);
+  margin: 0 -6px -6px;
+  padding: 6px 20px 18px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: #d4d4d8 transparent;
+  user-select: text;
+}
+
+/* The words come in where the gray lines were. */
+.fresh > article {
+  transition: opacity var(--fade);
+}
+
+@starting-style {
+  .fresh > article {
+    opacity: 0;
+  }
+}
+
+.fresh > article + article {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid #f0f0f2;
+}
+
+.fresh time {
+  color: #83838c;
+  font-size: 13px;
+}
+
+.fresh h3 {
+  margin: 2px 0 4px;
+  color: #0a0a0a;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.fresh p {
+  margin: 0;
+  color: #52525b;
+  font-weight: 400;
+  line-height: 21px;
+  text-wrap: pretty;
+}
+
+.fresh ul {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0 0;
+  padding-left: 17px;
+  color: #3f3f46;
+  font-weight: 400;
+}
+
+.fresh li::marker {
+  color: #c4c4ca;
+}
+
+.menu .fresh .pill {
+  width: auto;
+  height: 30px;
+  margin: 12px 0 0;
+  padding: 0 13px;
+}
+
+.fresh-waits {
+  display: grid;
+  gap: 10px;
+}
+
+.fresh-waits > i {
+  width: 88%;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #f0f0f2 40%, #fafafa 50%, #f0f0f2 60%) 100% 0 / 250% 100%;
+  animation: sheen var(--think) linear infinite;
+}
+
+.fresh-waits > i:first-child {
+  width: 34%;
+}
+
+.fresh-waits > i:last-child {
+  width: 62%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fresh-waits > i {
+    animation: none;
+  }
+}

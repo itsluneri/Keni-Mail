@@ -12,8 +12,7 @@
 }
 
 /* Measured in the user's picture: lines of 28px, gray icons, corners like a circle of 14px. It opens
-   with everything in it, nothing comes later, and slides down a little. Nothing in it is ever scaled, the
-   words would get blurry. */
+   with everything in it, nothing comes later, and grows the last bit out of its button. */
 .menu {
   --list1: 0px;
   --list2: 0px;
@@ -21,19 +20,31 @@
   --c2: var(--list2);
   --cut: calc(var(--c1) + var(--c2));
   position: fixed;
-  z-index: 20;
+  z-index: 45;
   width: 232px;
   outline: 0;
   opacity: 0;
-  transform: translateY(-4px);
+  transform: translateY(-6px) scale(0.94);
+  transform-origin: 0 0;
   translate: 0 calc(-1 * var(--low));
   pointer-events: none;
   transition:
-    opacity 100ms ease,
-    transform 180ms var(--quick),
-    translate 260ms var(--calm),
-    --c1 260ms var(--calm),
-    --c2 260ms var(--calm);
+    opacity var(--fade),
+    transform var(--fade),
+    translate var(--move),
+    --c1 var(--move),
+    --c2 var(--move);
+}
+
+.menu[data-button] {
+  transform-origin: 50% 0;
+}
+
+/* Above its button its lower edge stays where it is, also while a list in it opens. */
+.menu[data-up] {
+  transform: translateY(6px) scale(0.94);
+  transform-origin: 50% calc(100% - var(--cut));
+  translate: 0 var(--cut);
 }
 
 .menu[data-there] {
@@ -41,11 +52,29 @@
   transform: none;
   pointer-events: auto;
   transition:
-    opacity 100ms ease,
-    transform 180ms var(--quick),
-    translate 260ms var(--calm),
-    --c1 260ms var(--calm),
-    --c2 260ms var(--calm);
+    opacity var(--fade),
+    transform var(--pop),
+    translate var(--move),
+    --c1 var(--move),
+    --c2 var(--move);
+}
+
+/* It comes instead of another menu. So its card is there at once, and turns into this one (morph.ts). */
+.menu[data-swap][data-there] {
+  transition:
+    translate var(--move),
+    --c1 var(--move),
+    --c2 var(--move);
+}
+
+.menu[data-morphs] :is(.menu-edge, .menu-face) {
+  height: 100%;
+}
+
+.menu[data-morphs] .menu-in {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 
 .menu[data-faint] {
@@ -56,9 +85,7 @@
   position: absolute;
   inset: 0 0 var(--cut);
   border-radius: 18px;
-  box-shadow:
-    0 1px 3px rgb(0 0 0 / 5%),
-    0 12px 32px rgb(0 0 0 / 12%);
+  box-shadow: var(--float);
   pointer-events: none;
 }
 
@@ -67,7 +94,7 @@
   --b: var(--cut);
   --q: 18px;
   position: relative;
-  background: #d9d9dd;
+  background: var(--rim);
 }
 
 .menu-face {
@@ -114,12 +141,25 @@
 }
 
 .menu h2 {
+  display: flex;
+  align-items: center;
   margin: 0;
   padding: 5px 9px 4px;
   color: #85858e;
   font: inherit;
   font-size: 12px;
   line-height: 16px;
+}
+
+/* The way back stands where the icons of the lines do. */
+.menu button.menu-back {
+  flex: none;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px 5px -4px -5px;
+  padding: 0;
+  border-radius: 12px;
 }
 
 .menu small {
@@ -152,16 +192,27 @@
   white-space: nowrap;
 }
 
-.menu button > .logo {
-  flex: none;
-}
-
 .menu button > .menu-end {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
   margin-left: auto;
+}
+
+/* The check comes and goes while the menu stays open. */
+.menu-check {
+  display: flex;
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.menu-check[data-on] {
+  opacity: 1;
+  scale: 1;
 }
 
 /* Our hover card. */
@@ -175,8 +226,8 @@
   opacity: 0;
   scale: 0.9;
   transition:
-    opacity 160ms ease,
-    scale 280ms cubic-bezier(0.25, 1, 0.5, 1);
+    opacity var(--fade),
+    scale var(--touch);
 }
 
 .menu-base button::before {
@@ -203,7 +254,7 @@
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: rotate 260ms var(--calm);
+  transition: rotate var(--move);
 }
 
 [aria-expanded='true'] .menu-turn {
@@ -219,10 +270,125 @@
   padding-left: 34px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .menu,
-  .menu *,
-  .menu *::before {
-    transition-duration: 1ms !important;
-  }
+.menu button > .menu-color {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px;
+  border-radius: 4px;
+  corner-shape: round;
+  background: var(--dot);
+}
+
+.menu-fresh {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  corner-shape: round;
+  background: #1332d3;
+}
+
+/* A month in a menu. */
+.days {
+  padding: 2px 3px 3px;
+}
+
+.days header {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding-left: 7px;
+}
+
+.days header > b {
+  flex: 1;
+  font-weight: 600;
+}
+
+.menu .days :is(header, .days-grid) > button {
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+}
+
+.menu .menu-ask > button:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.menu .days button:disabled {
+  color: #cfcfd5;
+  pointer-events: none;
+}
+
+/* Room for six weeks, so the menu keeps its size from one month to the next. */
+.days-grid {
+  display: grid;
+  grid-template: 24px repeat(6, 28px) / repeat(7, 30px);
+  row-gap: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu .days-grid > small {
+  color: #a1a1a8;
+  font-size: 11px;
+  line-height: 24px;
+  text-align: center;
+}
+
+.menu .days-grid > [data-today] {
+  color: #1332d3;
+  font-weight: 600;
+}
+
+.menu .days-grid > [aria-pressed='true'] {
+  color: #ffffff;
+}
+
+.menu .days-grid > [aria-pressed='true']::before {
+  background: #171717;
+  opacity: 1;
+  scale: 1;
+}
+
+.menu-ask {
+  display: flex;
+  gap: 6px;
+  padding: 3px;
+}
+
+.menu-ask > input {
+  min-width: 0;
+}
+
+.days footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+:is(.days footer, .menu-ask) > input {
+  flex: 1;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 15px;
+  outline: 0;
+  background: #f4f4f5;
+  color: #171717;
+  font: inherit;
+}
+
+.menu :is(.days footer, .menu-ask) > button {
+  justify-content: center;
+  width: 62px;
+  height: 30px;
+  border-radius: 15px;
+  background: #171717;
+  color: #ffffff;
+}
+
+.menu :is(.days footer, .menu-ask) > button::before {
+  background: #3a3a40;
 }

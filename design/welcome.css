@@ -1,0 +1,1207 @@
+/* The first start, in the look of keni.app. Its colors and measures are the ones of the website. */
+.welcome {
+  --blue: #1332d3;
+  --thin: #e4e9f2;
+  --ring: rgb(38 98 235 / 45%);
+  /* On a big window everything stands between two lines in the middle, like on the website. */
+  --edge-in: max(40px, (100vw - 1240px) / 2);
+  --bar-tall: 48px;
+  --foot-tall: 72px;
+  --words: #646b7a;
+  --glide: cubic-bezier(0.3, 0.3, 0, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-rows: var(--bar-tall) minmax(0, 1fr) auto;
+  background: #ffffff;
+  color: #171717;
+  outline: 0;
+  overflow: clip;
+}
+
+/* The website has normal round corners. */
+.welcome :is(.go, .back, .rule i, .foot u, .chosen) {
+  corner-shape: round;
+}
+
+/* ---- behind everything */
+
+.ground {
+  position: absolute;
+  inset: 0;
+}
+
+.ground > div {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--move);
+}
+
+.ground > [data-on] {
+  opacity: 1;
+}
+
+/* Behind the sky everything changes at once. */
+.welcome[data-floods] .ground > div {
+  transition: none;
+}
+
+/* The sky that comes out of a button or a dot, and goes back into one. */
+.flood {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  /* Too faint to see, but drawn already. So it is ready when somebody presses the button. */
+  opacity: 0.004;
+  pointer-events: none;
+  will-change: clip-path;
+}
+
+[data-floods] > .flood {
+  opacity: 1;
+}
+
+/* While it moves nobody sees the grain, and it costs a lot. */
+.flood::after {
+  display: none;
+}
+
+[data-at]:not([data-at='quiet'], [data-floods]) > .flood {
+  visibility: hidden;
+}
+
+.flood > img {
+  width: 64px;
+  height: 64px;
+  opacity: 0;
+  filter: brightness(0) invert(1);
+}
+
+/* The gray of the app with its white card, like behind it in a moment. */
+.quiet {
+  position: absolute;
+  inset: 0;
+  background: #f4f4f5;
+}
+
+.quiet::before {
+  content: '';
+  position: absolute;
+  inset: var(--bar-tall) 8px 8px;
+  border-radius: var(--round-card);
+  background: #ffffff;
+}
+
+.quiet > div {
+  position: absolute;
+  inset: calc(var(--bar-tall) + 8px) 28px 8px;
+  overflow: clip;
+}
+
+/* While it goes quiet, the middle clears for the words. */
+.quiet::after {
+  content: '';
+  position: absolute;
+  inset: var(--bar-tall) 8px 8px;
+  border-radius: var(--round-card);
+  background: radial-gradient(
+    600px 330px at 50% calc(50% - 14px),
+    #ffffff 52%,
+    rgb(255 255 255 / 0%)
+  );
+  animation: clears 900ms ease 1000ms backwards;
+}
+
+@keyframes clears {
+  from {
+    opacity: 0;
+  }
+}
+
+/* How it ends is how it stands here: pale. It only begins loud. */
+.quiet p {
+  display: grid;
+  grid-template-columns: 20px 166px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  margin: 0;
+  color: #e6e7ec;
+  font-weight: 400;
+  animation: hush 700ms ease calc(600ms + var(--nth) * 55ms) backwards;
+}
+
+.quiet p + p {
+  box-shadow: 0 -1px #f3f3f5;
+}
+
+.quiet b {
+  color: #dadbe2;
+  font-weight: 500;
+  animation: hush-words 700ms ease calc(600ms + var(--nth) * 55ms) backwards;
+}
+
+.quiet p > span:not(.logo) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quiet p > span > b {
+  margin-right: 6px;
+}
+
+.quiet p > .logo {
+  opacity: 0.16;
+  filter: grayscale(1);
+  animation: hush-logo 700ms ease calc(600ms + var(--nth) * 55ms) backwards;
+}
+
+.quiet p > i {
+  justify-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  corner-shape: round;
+  background: var(--blue);
+  opacity: 0;
+  animation: hush-dot 700ms ease calc(600ms + var(--nth) * 55ms) backwards;
+}
+
+@keyframes hush {
+  from {
+    color: #6b6b73;
+  }
+}
+
+@keyframes hush-words {
+  from {
+    color: #0a0a0a;
+  }
+}
+
+@keyframes hush-logo {
+  from {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@keyframes hush-dot {
+  from {
+    opacity: 1;
+  }
+}
+
+/* Small and lossless on purpose: stretched it stays smooth. */
+.clouds {
+  background: #0f28b8 url('./sky.webp') center / 114% 114%;
+}
+
+/* Fine, even film grain, so the light doesn't look like plastic. */
+.clouds::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.7 .7 .7 0 -.55 .7 .7 .7 0 -.55 .7 .7 .7 0 -.55 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  opacity: 0.4;
+}
+
+/* The two upright lines. On the light they turn from blue to white, to stay visible but quiet. */
+.uprights {
+  position: absolute;
+  inset: 0 var(--edge-in);
+  border-inline: 1px solid var(--thin);
+}
+
+/* The lines only begin with the second page. */
+[data-at='quiet'] > :is(.uprights, .rule),
+[data-at='quiet'] > .top > img {
+  opacity: 0;
+}
+
+[data-at='sky'] > .uprights {
+  border-color: rgb(255 255 255 / 30%);
+}
+
+/* With the buttons of the window on top, they begin below those. */
+.welcome:has(.top-window) > .uprights {
+  top: var(--bar-tall);
+}
+
+/* One across, from edge to edge, with its rings. */
+.rule {
+  position: relative;
+  z-index: 1;
+  height: 1px;
+  margin-inline: var(--edge-in);
+}
+
+.rule::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(-1 * var(--edge-in));
+  background: var(--thin);
+}
+
+.rule > i {
+  position: absolute;
+  top: -3px;
+  width: 7px;
+  height: 7px;
+  margin-left: -4px;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+.rule > i:first-child {
+  margin-left: -3px;
+}
+
+.welcome > .rule {
+  position: absolute;
+  top: var(--bar-tall);
+  right: 0;
+  left: 0;
+}
+
+[data-at='sky'] .rule::before {
+  background: rgb(255 255 255 / 30%);
+}
+
+/* ---- the row on top */
+
+.top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 0 16px 0 calc(var(--edge-in) + 24px);
+}
+
+[data-at='sky'] > .top > img {
+  filter: brightness(0) invert(1);
+}
+
+.top-window {
+  display: flex;
+  gap: 4px;
+}
+
+[data-at='sky'] .top-window .tab {
+  --ground: transparent;
+}
+
+[data-at='sky'] .top-window .tab {
+  color: #ffffff;
+}
+
+/* ---- words and buttons */
+
+.page-in {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-inline: var(--edge-in);
+}
+
+/* The second page, too faint to see but drawn already. So nothing has to wait for it later. */
+.page-in.ahead {
+  position: absolute;
+  inset: var(--bar-tall) 0 var(--foot-tall);
+  opacity: 0.004;
+  pointer-events: none;
+}
+
+.welcome h1 {
+  margin: 0;
+  color: #000000;
+  font-size: clamp(34px, 1.2vw + 22px, 44px);
+  font-weight: 450;
+  line-height: 1.15;
+  letter-spacing: -0.008em;
+}
+
+.welcome h1 > span {
+  color: #7d8494;
+}
+
+.welcome .go {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--blue);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color var(--fade),
+    color var(--fade);
+}
+
+.welcome .go:hover {
+  background: #0f29b4;
+}
+
+.welcome :is(.go, .back, button.cell):focus-visible {
+  outline: 2px solid #3a6df6;
+  outline-offset: 2px;
+}
+
+.welcome .go[data-quiet] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--thin);
+  color: #171717;
+  font-weight: 500;
+}
+
+.welcome .go[data-quiet]:hover {
+  background: #f4f6fb;
+}
+
+.welcome .back {
+  height: 36px;
+  color: var(--words);
+  font-size: 14px;
+  font-weight: 500;
+  transition: color var(--fade);
+}
+
+.welcome .back:hover {
+  color: #000000;
+}
+
+[data-at='sky'] .go {
+  background: #ffffff;
+  color: #000000;
+}
+
+[data-at='sky'] .go:hover {
+  background: #dfe7ff;
+}
+
+[data-at='sky'] .back {
+  color: rgb(255 255 255 / 78%);
+}
+
+[data-at='sky'] .back:hover {
+  color: #ffffff;
+}
+
+.foot {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  grid-template-rows: 1px var(--foot-tall);
+}
+
+.foot > .rule {
+  grid-column: 1 / -1;
+}
+
+.foot > .back {
+  justify-self: start;
+  margin-left: calc(var(--edge-in) + 32px);
+}
+
+.foot > .go {
+  margin-right: calc(var(--edge-in) + 32px);
+}
+
+/* A blue dot goes along the line. How far it is, is how far one is. */
+.foot > u {
+  position: absolute;
+  z-index: 2;
+  top: -4px;
+  left: var(--edge-in);
+  width: calc(100% - 2 * var(--edge-in));
+  height: 9px;
+  translate: calc(var(--at) * 100%) 0;
+  transition: translate 420ms var(--glide);
+  text-decoration: none;
+  pointer-events: none;
+}
+
+.foot > u::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--blue);
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+[data-at='sky'] .foot > u::before {
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgb(255 255 255 / 26%);
+}
+
+/* ---- the first one */
+
+.hello {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding-bottom: 20px;
+  text-align: center;
+}
+
+/* The words come once it is quiet. */
+.welcome:not(.locked, [data-seen]) .hello > * {
+  animation: arrives 700ms var(--glide) 1350ms backwards;
+}
+
+.welcome:not(.locked, [data-seen]) .hello > .go {
+  animation-delay: 1500ms;
+}
+
+@keyframes arrives {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+
+.hello > img {
+  width: 84px;
+  height: 84px;
+  margin-bottom: 24px;
+}
+
+.hello > .go {
+  margin-top: 26px;
+}
+
+/* ---- a headline over cells with a drawing in each */
+
+.intro {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
+  padding: clamp(20px, 5vh, 52px) 32px clamp(18px, 4vh, 40px);
+}
+
+.intro > p,
+.account > div:first-child > p {
+  margin: 0;
+  color: var(--words);
+  font-size: clamp(15px, 0.25vw + 12.5px, 17px);
+  font-weight: 400;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.intro > p {
+  max-width: 20em;
+}
+
+.page-in > .rule {
+  margin-inline: 0;
+}
+
+.cells {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-height: 0;
+}
+
+.cells[data-two] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 32px clamp(16px, 3.4vh, 30px);
+  text-align: left;
+}
+
+.cell + .cell {
+  border-left: 1px solid var(--thin);
+}
+
+.cell > h2 {
+  margin: 0;
+  color: #000000;
+  font-size: clamp(17px, 0.3vw + 14px, 20px);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.cell > p {
+  margin: 3px 0 0;
+  max-width: 24em;
+  color: var(--words);
+  font-size: clamp(15px, 0.25vw + 12.5px, 17px);
+  font-weight: 400;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* All headlines stand on one line, however much there is to say below them. */
+.cells:not([data-two]) > .cell > p {
+  min-height: 2lh;
+}
+
+button.cell {
+  transition: background-color var(--fade);
+}
+
+button.cell:hover {
+  background: #fafbfe;
+}
+
+/* Which of the two it is, in the corner. */
+.chosen {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1.5px #c9cede;
+  transition: box-shadow var(--fade);
+}
+
+[aria-pressed='true'] > .chosen {
+  box-shadow: inset 0 0 0 5.5px var(--blue);
+}
+
+.cell > .switch {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 1;
+}
+
+/* ---- the drawings, grey with one blue thing in each */
+
+.drawn {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  margin-bottom: 8px;
+}
+
+.floor {
+  position: absolute;
+  inset: 0;
+  background: #eef1f7;
+  mask:
+    radial-gradient(closest-side, #000 35%, transparent),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='69.28' height='40' fill='none' stroke='%23000'%3E%3Cpath d='M0 20 34.64 0 69.28 20 34.64 40Z'/%3E%3C/svg%3E")
+      center / 69.28px 40px;
+  mask-composite: intersect;
+}
+
+.drawing {
+  /* Not “line”, the icons have that one. */
+  --ink: #a9abb3;
+  --detail: #d2d3d9;
+  --text: #83858f;
+  --top: #ffffff;
+  --left: #f4f4f6;
+  --right: #e9e9ed;
+  --deep: #dddee3;
+  --accent: #3a6df6;
+  --accent-top: #ffffff;
+  --accent-left: #eef3ff;
+  --accent-right: #dfe8ff;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 100%;
+  height: 100%;
+  max-width: clamp(330px, 46vh, 520px);
+  max-height: clamp(330px, 46vh, 520px);
+  overflow: visible;
+  fill: none;
+}
+
+/* What isn't chosen has nothing blue in it. */
+:is(button.cell[aria-pressed='false'], .cell[data-off]) .drawing {
+  --accent: #a9abb3;
+  --accent-left: #f4f4f6;
+  --accent-right: #e9e9ed;
+}
+
+.drawing * {
+  vector-effect: non-scaling-stroke;
+  transition:
+    fill 200ms,
+    stroke 200ms;
+}
+
+.s-line {
+  stroke: var(--ink);
+}
+
+.s-detail {
+  stroke: var(--detail);
+}
+
+.s-accent {
+  stroke: var(--accent);
+}
+
+.f-top {
+  fill: var(--top);
+}
+
+.f-left {
+  fill: var(--left);
+}
+
+.f-right {
+  fill: var(--right);
+}
+
+.f-deep {
+  fill: var(--deep);
+}
+
+.f-text {
+  fill: var(--text);
+}
+
+.f-accent {
+  fill: var(--accent);
+}
+
+.f-accent-top {
+  fill: var(--accent-top);
+}
+
+.f-accent-left {
+  fill: var(--accent-left);
+}
+
+.f-accent-right {
+  fill: var(--accent-right);
+}
+
+.drawing text {
+  font-weight: 500;
+}
+
+/* A part slides into place when the page comes, and moves a little while somebody points at it. */
+.moving {
+  animation: slides-in 720ms var(--glide) 160ms backwards;
+}
+
+@keyframes slides-in {
+  from {
+    translate: var(--from);
+  }
+}
+
+.drawing .lift {
+  transition: translate 420ms var(--glide);
+}
+
+.cell:hover .lift {
+  translate: var(--by);
+  transition-delay: calc(var(--wait) * 45ms);
+}
+
+.cell:hover .light {
+  fill: var(--accent);
+  stroke: var(--accent);
+  transition-delay: calc(var(--wait) * 90ms + 200ms);
+}
+
+/* ---- the account */
+
+/* Both sides begin on the same line and stay there, however much comes below. */
+.account {
+  --account-top: clamp(20px, 9vh, 110px);
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 0;
+}
+
+.account > div:first-child {
+  padding: var(--account-top) 32px 24px;
+}
+
+.account > div:first-child > p {
+  max-width: 23em;
+  margin-top: 14px;
+}
+
+.account-form {
+  min-height: 0;
+  padding: calc(var(--account-top) - 8px) 12px 16px;
+  border-left: 1px solid var(--thin);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.account-form > .glides {
+  width: min(100%, 484px);
+  margin-inline: auto;
+}
+
+.account-form .add-form {
+  padding-block: 0 10px;
+}
+
+.account-form .pill[data-main] {
+  background: var(--blue);
+  border-radius: 8px;
+  corner-shape: round;
+  box-shadow: none;
+}
+
+/* ---- the last one: the words on the left, and on the right the app as one has set it up */
+
+.ready {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 9fr) minmax(0, 10fr);
+  align-items: center;
+  gap: 56px;
+  min-height: 0;
+  padding-left: 32px;
+}
+
+.welcome .ready h1 {
+  color: #ffffff;
+  font-size: clamp(38px, 2.4vw + 18px, 60px);
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+}
+
+.welcome .ready h1 > span {
+  color: rgb(255 255 255 / 66%);
+}
+
+.ready > div > p {
+  max-width: 23em;
+  margin: 20px 0 0;
+  color: rgb(255 255 255 / 86%);
+  font-size: clamp(15px, 0.25vw + 12.5px, 17px);
+  font-weight: 400;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.ready ul {
+  display: grid;
+  gap: 10px;
+  margin: 20px 0 0;
+  padding: 0;
+  color: #ffffff;
+  font-size: 15px;
+  list-style: none;
+}
+
+.ready li {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  align-items: center;
+}
+
+.ready .caps kbd {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 16%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 26%);
+  color: #ffffff;
+  font-size: 13px;
+}
+
+/* It runs out of the window on the right, so it looks as big as it is. */
+.mini {
+  --row: clamp(38px, 5vh, 48px);
+  box-sizing: border-box;
+  display: grid;
+  grid-template: 42px minmax(0, 1fr) / minmax(0, 1fr);
+  width: calc(100% + var(--edge-in) + 90px);
+  height: min(100% - 44px, 600px);
+  padding: 0 8px 8px;
+  border-radius: 18px;
+  background: #f4f4f5;
+  box-shadow:
+    0 0 0 1px rgb(0 0 40 / 12%),
+    0 30px 80px rgb(4 12 90 / 38%);
+  color: #6b6b73;
+  font-size: 13px;
+  font-weight: 400;
+  transform-origin: 0 0;
+  /* Drawn once, then only made bigger. */
+  will-change: transform, translate, scale;
+  overflow: clip;
+  animation: mini-comes 800ms var(--glide) backwards;
+}
+
+.mini[data-side] {
+  grid-template-columns: 124px minmax(0, 1fr);
+}
+
+@keyframes mini-comes {
+  from {
+    opacity: 0;
+    translate: 70px 0;
+  }
+}
+
+.mini b {
+  color: #171717;
+  font-weight: 500;
+}
+
+.mini > header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 14px;
+}
+
+.mini > div {
+  padding: 0 18px;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 5%);
+  overflow: clip;
+}
+
+.mini nav {
+  display: flex;
+  gap: 2px;
+  height: 46px;
+  align-items: center;
+}
+
+.mini nav > b {
+  padding: 5px 11px;
+  border-radius: 12px;
+  color: #6b6b73;
+}
+
+.mini nav > [data-on] {
+  background: #e8e8ec;
+  color: #171717;
+}
+
+.mini > nav {
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+  padding: 2px 8px 0 0;
+}
+
+.mini h3 {
+  margin: 0;
+  color: #0a0a0a;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 46px;
+}
+
+.mini p {
+  display: grid;
+  grid-template-columns: 20px 118px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  height: var(--row);
+  margin: 0;
+  box-shadow: 0 -1px #f1f1f4;
+}
+
+.mini p > b,
+.mini p > span:not(.logo) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini p > span > b {
+  margin-right: 5px;
+}
+
+.mini p > i {
+  justify-self: center;
+}
+
+.mini [data-new] > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  corner-shape: round;
+  background: var(--blue);
+}
+
+/* ---- out of the sky the second page draws itself */
+
+[data-draws] > .uprights {
+  animation: draws-down 800ms var(--glide) 160ms backwards;
+}
+
+[data-draws] .rule::before {
+  animation: draws-across 900ms var(--glide) 220ms backwards;
+}
+
+[data-draws] .rule > i {
+  animation: pops 420ms var(--glide) 620ms backwards;
+}
+
+[data-draws] .page-in :is(h1, .intro > p, .cell > h2, .cell > p),
+[data-draws] .foot > button {
+  animation: arrives 620ms var(--glide) 330ms backwards;
+}
+
+[data-draws] .page-in .cell > :is(h2, p) {
+  animation-delay: 480ms;
+}
+
+[data-draws] .page-in .cell + .cell > :is(h2, p) {
+  animation-delay: 560ms;
+}
+
+[data-draws] .moving {
+  animation-delay: 420ms;
+}
+
+@keyframes draws-down {
+  from {
+    clip-path: inset(0 0 100%);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes draws-across {
+  from {
+    scale: 0 1;
+  }
+}
+
+@keyframes pops {
+  from {
+    scale: 0;
+  }
+}
+
+/* The names of the steps, each below its place on the line. */
+.foot > .foot-step {
+  position: absolute;
+  top: calc(var(--foot-tall) / 2 + 1px);
+  left: calc(var(--edge-in) + (100% - 2 * var(--edge-in)) * var(--nth));
+  padding: 6px 10px;
+  color: #9aa1b0;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  translate: -50% -50%;
+  transition: color var(--fade);
+}
+
+.foot > .foot-step[data-past] {
+  color: var(--words);
+}
+
+.foot > .foot-step:is(:hover, [aria-current]) {
+  color: #000000;
+}
+
+[data-at='sky'] .foot > .foot-step {
+  color: rgb(255 255 255 / 62%);
+}
+
+[data-at='sky'] .foot > .foot-step:hover {
+  color: #ffffff;
+}
+
+.foot-step:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid #3a6df6;
+}
+
+/* ---- small windows */
+
+@media (max-width: 860px) {
+  .welcome {
+    --edge-in: 24px;
+  }
+
+  .welcome h1 {
+    font-size: 28px;
+    line-height: 33px;
+  }
+
+  .cell,
+  .intro,
+  .ready,
+  .account > div:first-child {
+    padding-inline: 20px;
+  }
+
+  .cell > h2 {
+    font-size: 15px;
+  }
+
+  .cell > p {
+    font-size: 13.5px;
+    line-height: 19px;
+  }
+
+  .foot > .back {
+    margin-left: calc(var(--edge-in) + 20px);
+  }
+
+  .foot > .go {
+    margin-right: calc(var(--edge-in) + 20px);
+  }
+}
+
+@media (max-width: 940px) {
+  .ready {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+    gap: 32px;
+  }
+}
+
+@media (max-width: 760px) {
+  .foot > .foot-step {
+    display: none;
+  }
+
+  .ready {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mini {
+    display: none;
+  }
+}
+
+@media (max-width: 720px), (max-height: 520px) {
+  .intro > p {
+    display: none;
+  }
+
+  .welcome {
+    --foot-tall: 60px;
+  }
+}
+
+@media (max-height: 520px) {
+  .cell > p {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .account {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    overflow: hidden auto;
+  }
+
+  .account-form {
+    border: 0;
+    padding: 0;
+  }
+
+  .cells,
+  .cells[data-two] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cell + .cell {
+    border-top: 1px solid var(--thin);
+    border-left: 0;
+  }
+
+  .rule > i:not(:first-child, :last-child) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quiet *,
+  .quiet::after,
+  .welcome:not(.locked) .hello > *,
+  .mini,
+  .moving {
+    animation: none;
+  }
+
+  .foot > u {
+    transition: none;
+  }
+}
+
+/* The license stands in the same place. It is quiet behind it from the first moment. */
+.welcome.locked .quiet p,
+.welcome.locked .quiet p *,
+.welcome.locked .quiet::after {
+  animation: none;
+}
+
+.locked .hello > p {
+  max-width: 380px;
+  margin: 12px 0 0;
+  color: #3f4658;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.locked .locked-go {
+  margin-top: 24px;
+}
+
+.locked .hello > .locked-or {
+  margin-top: 34px;
+  font-size: 13px;
+}
+
+.locked-form {
+  display: flex;
+  gap: 8px;
+  width: min(340px, 100%);
+  margin-top: 8px;
+}
+
+.locked-form > .pill {
+  height: 34px;
+  margin: 0;
+  padding: 0 14px;
+}
+
+.locked-form > .input {
+  flex: 1;
+}
