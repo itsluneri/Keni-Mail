@@ -15,6 +15,33 @@ export const TURN = { duration: 420, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
 /** What stands on something that grows comes in its second half, once there is room for it. */
 export const LATE = { ...FADE, delay: 150, fill: 'backwards' } as const
 
+/** What is in something that opens comes up into its place, one line after the other from top to bottom. */
+const RISE = {
+  from: 16,
+  duration: 500,
+  easing: 'cubic-bezier(0.18, 0.53, 0.074, 0.983)',
+  fade: 120,
+  stagger: 50,
+}
+
+/** One that opens again while it still folds goes on from where its lines are right now. */
+export function rise(box: Element, was?: Element | null) {
+  if (still()) return
+  const before = was?.isConnected
+    ? Array.from(was.children, (line) => {
+        const { opacity, translate } = getComputedStyle(line)
+        return { opacity: Number(opacity), translate }
+      })
+    : []
+  Array.from(box.children).forEach((line, i) => {
+    const { opacity, translate } = before[i] ?? { opacity: 0, translate: `0 ${RISE.from}px` }
+    const delay = before.length ? 0 : i * RISE.stagger
+    const { duration, easing, fade } = RISE
+    line.animate({ translate: [translate, '0 0'] }, { duration, easing, delay, fill: 'backwards' })
+    line.animate({ opacity: [opacity, 1] }, { ...FADE, duration: fade, delay, fill: 'backwards' })
+  })
+}
+
 /** How far MOVE is after a part of its time, worked out like the browser does it. */
 function along(part: number) {
   const at = (t: number, a: number, b: number) =>

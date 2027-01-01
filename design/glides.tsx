@@ -177,6 +177,8 @@ function play(box: HTMLElement, before: Stood, how: { swaps: boolean; floats: Fl
     const { open, seen } = same ? state(same) : { open: 0, seen: 0 }
     same?.remove()
     fold(part, open, 1, [`0 ${drift + first - at.top}px`, '0 0'])
+    // Its lines fade in on their own.
+    if (part.dataset.rises !== undefined && seen === 0) continue
     part.animate({ opacity: [seen, 1] }, goes.has(above) && !same ? { ...LATE, id: MINE } : move)
   }
   above = null
