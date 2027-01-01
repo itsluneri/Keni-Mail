@@ -8,6 +8,7 @@ import type {
 } from '../shared/types.ts'
 import { FREE, type Shop } from '../shared/shop.ts'
 import type { CloudPlace } from './addresses.ts'
+import type { Bases } from './apps.ts'
 import { createEngine } from './engine.ts'
 
 type Port = {
@@ -52,6 +53,7 @@ const ready = createEngine({
     app: process.env.KENI_APP ?? '',
     desktop: process.env.KENI_AI_DESKTOP ?? '',
     downloads: process.env.KENI_DOWNLOADS ?? '',
+    ...(process.env.KENI_AI_BASES ? { bases: JSON.parse(process.env.KENI_AI_BASES) as Bases } : {}),
   },
   // From the code nothing is locked. An app somebody has installed has neither of these, so it always uses the
   // real shop.

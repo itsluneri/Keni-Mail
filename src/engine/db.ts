@@ -79,7 +79,8 @@ CREATE TABLE IF NOT EXISTS messages (
   unsubscribe TEXT NOT NULL DEFAULT '', loaded INTEGER NOT NULL DEFAULT 0, structure TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS messages_server ON messages (srv_folder_id, srv_uid);
-CREATE INDEX IF NOT EXISTS messages_from ON messages(account_id, from_addr);
+DROP INDEX IF EXISTS messages_from;
+CREATE INDEX IF NOT EXISTS messages_who ON messages (account_id, from_addr, date);
 DROP INDEX IF EXISTS messages_folder;
 CREATE INDEX IF NOT EXISTS messages_list ON messages
   (folder_id, thread_id, date DESC, id DESC, seen, starred, files, category);
@@ -225,6 +226,7 @@ const COLUMNS = [
   ['accounts', 'aliases', `TEXT NOT NULL DEFAULT '[]'`],
   ['accounts', 'away', `TEXT NOT NULL DEFAULT ''`],
   ['todo', 'done_at', 'INTEGER NOT NULL DEFAULT 0'],
+  ['labels', 'icon', `TEXT NOT NULL DEFAULT ''`],
 ] as const
 
 const LABELS: [string, string, Color][] = [
@@ -366,7 +368,7 @@ export type Dirty = {
 
 const DEFAULTS: Settings = {
   theme: 'light',
-  images: 'ask',
+  images: 'always',
   notify: 'important',
   notifyFor: [],
   spam: 'move',
@@ -385,6 +387,7 @@ const DEFAULTS: Settings = {
   banners: 'system',
   cards: true,
   sound: true,
+  soundFor: { how: 'all', who: [] },
   boxes: [],
   hidden: [],
   senders: 'name',
@@ -412,6 +415,8 @@ const DEFAULTS: Settings = {
   aiAhead: true,
   aiAheadCloud: false,
   aiSide: true,
+  aiServers: [],
+  look: {},
 }
 
 type Row = Record<string, string | number | null>
@@ -1864,7 +1869,7 @@ export class Store {
       scope.args = [...scope.args, this.#around(accountId, only)]
     }
     const category = view.kind === 'category' ? view.category : ''
-    const rows = this.#all<Record<string, string | number>>(
+    const rows = this.#all<Record<string, string | number | null>>(
       `WITH t AS (
         SELECT m.thread_id, MAX(m.date) AS date, m.id, m.category,
           SUM(m.seen) = COUNT(*) AS seen, SUM(m.starred) AS starred, SUM(m.files) AS files
@@ -1882,6 +1887,11 @@ export class Store {
          WHERE x.thread_id = p.thread_id AND f.role IS NULL LIMIT 1), 0) AS folder,
         m.from_name, m.from_addr, m.to_json, m.subject, m.snippet, m.mine, m.head, m.verdict,
         m.unsubscribe <> '' AS list,
+        (SELECT f.role FROM folders f WHERE f.id = m.folder_id) AS role,
+        CASE WHEN p.files > 0 THEN (SELECT json_group_array(name) FROM (
+          SELECT a.name FROM messages x JOIN attachments a ON a.message_id = x.id AND a.inline = 0
+          WHERE x.thread_id = p.thread_id AND x.files > 0 ORDER BY x.date DESC, a.id LIMIT 20))
+          ELSE '[]' END AS names,
         c.sent AS known, c.received,
         COALESCE((SELECT x.label FROM messages x WHERE x.thread_id = p.thread_id AND x.label > 0
          ORDER BY x.date DESC LIMIT 1), 0) AS label,
@@ -1923,6 +1933,9 @@ export class Store {
           unread: !row.seen,
           starred: !!row.starred,
           attachments: Number(row.files) > 0,
+          files: JSON.parse(String(row.names)) as string[],
+          to: to[0]?.address ?? '',
+          role: (row.role ?? null) as Role | null,
           count: Number(row.count),
           category: row.category as Category,
           folder: Number(row.folder),
@@ -2026,16 +2039,17 @@ export class Store {
   unread(accountId: number, category = '', only = '') {
     const inbox = this.role(accountId, 'inbox')
     if (!inbox) return 0
-    if (only) return this.counts(accountId, only).unread['inbox'] ?? 0
     return (
       this.#get<{ n: number }>(
         `SELECT COUNT(DISTINCT thread_id) AS n FROM messages
          WHERE folder_id = ? AND seen = 0 AND (? = '' OR category = ?)
-           AND thread_id NOT IN (SELECT thread_id FROM snoozes WHERE until > ?)`,
+           AND thread_id NOT IN (SELECT thread_id FROM snoozes WHERE until > ?)
+           ${only ? 'AND thread_id IN (SELECT value FROM json_each(?))' : ''}`,
         inbox.id,
         category,
         category,
         Date.now(),
+        ...(only ? [this.#around(accountId, only)] : []),
       )?.n ?? 0
     )
   }
@@ -2753,17 +2767,20 @@ export class Store {
       kind: String(row.kind),
       name: String(row.name),
       color: row.color as Color,
+      icon: String(row.icon),
       about: String(row.about),
       on: !!row.used,
     }))
   }
 
-  saveLabel({ id = 0, name, color, about, on }: Omit<Label, 'id' | 'kind'> & { id?: number }) {
+  saveLabel(label: Omit<Label, 'id' | 'kind'> & { id?: number }) {
+    const { id = 0, name, color, icon = '', about, on } = label
     if (id) {
       this.#run(
-        'UPDATE labels SET name = ?, color = ?, about = ?, used = ? WHERE id = ?',
+        'UPDATE labels SET name = ?, color = ?, icon = ?, about = ?, used = ? WHERE id = ?',
         name,
         color,
+        icon,
         about,
         +on,
         id,
@@ -2771,8 +2788,13 @@ export class Store {
       return id
     }
     return Number(
-      this.#run('INSERT INTO labels (name, color, about) VALUES (?, ?, ?)', name, color, about)
-        .lastInsertRowid,
+      this.#run(
+        'INSERT INTO labels (name, color, icon, about) VALUES (?, ?, ?, ?)',
+        name,
+        color,
+        icon,
+        about,
+      ).lastInsertRowid,
     )
   }
 

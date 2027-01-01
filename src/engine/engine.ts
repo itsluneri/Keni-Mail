@@ -28,7 +28,7 @@ import { textToHtml } from '../shared/escape.ts'
 import { answerFile, readInvite, type Answer } from '../shared/invite.ts'
 import { doesSomething, fitsRule, hasCondition } from '../shared/rules.ts'
 import { hasLeft } from '../shared/leave.ts'
-import { tells } from '../shared/notify.ts'
+import { hears, tells } from '../shared/notify.ts'
 import { parcelOf } from '../shared/sense.ts'
 import { SHOP, type Shop } from '../shared/shop.ts'
 import { Resend, ResendSync } from './resend.ts'
@@ -39,6 +39,7 @@ import { ownAddresses, Store, type AccountRow } from './db.ts'
 import { createGuard } from './guard.ts'
 import { findLogo } from './logos.ts'
 import type { createMate } from './mate.ts'
+import type { Servers } from './servers.ts'
 import { ENDPOINTS, GRAPH_SEND, refresh, signIn, type OAuthSecret } from './oauth.ts'
 import { discover, lookAt } from './providers.ts'
 import { createAddresses, type CloudPlace } from './addresses.ts'
@@ -56,7 +57,11 @@ import { isOneClick, isPlainLeave, postOneClick, readMailto, waysOut } from './l
 
 const run = promisify(execFile)
 
-type Brain = { ai: ReturnType<typeof createAi>; mate: ReturnType<typeof createMate> }
+type Brain = {
+  ai: ReturnType<typeof createAi>
+  mate: ReturnType<typeof createMate>
+  servers: Servers
+}
 
 type Secret = { kind: 'password'; password: string } | OAuthSecret
 
@@ -131,10 +136,27 @@ function named(raw: Buffer, id: string) {
 }
 
 const MAX_INLINE = 8_000_000
+const NEWS = 'https://keni.app/changelog'
+
+let told: { at: number; text: string } | undefined
+/** Asks for nothing but the page, and at most once an hour. */
+async function changelog() {
+  if (told && Date.now() - told.at < 3_600_000) return told.text
+  const answer = await fetch(NEWS, {
+    signal: AbortSignal.timeout(15_000),
+    credentials: 'omit',
+  }).catch(() => null)
+  if (!answer?.ok) throw new Error('The changelog can’t be reached right now.')
+  const text = (await answer.text()).slice(0, 2_000_000)
+  told = { at: Date.now(), text }
+  return text
+}
 /** Longer than the longest wait between two tries to send. */
 const NAP = 2 * 3_600_000
 const DAY = 86_400_000
 const SEALED = 'sealed:'
+/** Keys and sign-ins of MCP servers. */
+const MCP = 'mcp-'
 const DOOR = new Set(['ai', 'aiMay', 'aiHidden'])
 const MIND = new Set(['ai', 'aiFrom', 'aiModel', 'aiCloud', 'aiAhead', 'aiAheadCloud', 'aiHidden'])
 const ALWAYS = new Set<EngineMethod>([
@@ -238,15 +260,18 @@ export async function createEngine(deps: EngineDeps) {
   function arrived(accountId: number, list: Arrival[]) {
     for (const { id } of list) void answerAway(id)
     const settings = store.settings()
-    const { sound, banners } = settings
+    const { banners } = settings
     const own = banners === 'own'
     for (const one of list) store.wake(one.threadId)
     for (const { id } of list)
       if (store.isLoaded(id)) track(id)
       else fresh.add(id)
     const told = list.filter((one) => !one.seen && !one.quiet && tells(settings, one.category))
-    const [first] = told
-    if (!first) return
+    if (!told.length) return
+    // Several at once make one sound, and only if there is one among them that somebody wants to hear.
+    const account = store.account(accountId)
+    const mine = account ? ownAddresses(account) : []
+    const loud = told.find((one) => hears(settings, store.facts(one.id)?.from.address ?? '', mine))
     if (told.length > 3)
       return deps.emit({
         type: 'notify',
@@ -256,7 +281,7 @@ export async function createEngine(deps: EngineDeps) {
         body: [...new Set(told.map((one) => one.from))].slice(0, 4).join(', '),
         snippet: '',
         logo: '',
-        quiet: !sound,
+        quiet: !loud,
         own,
       })
     for (const one of told) {
@@ -269,7 +294,7 @@ export async function createEngine(deps: EngineDeps) {
         body: one.subject || 'No subject',
         snippet: row.snippet,
         logo: row.logo,
-        quiet: !sound || one !== first,
+        quiet: one !== loud,
         own,
       })
     }
@@ -1370,13 +1395,14 @@ export async function createEngine(deps: EngineDeps) {
       return result
     },
     labels: () => store.labels(),
-    saveLabel({ id, name, color, about, on }) {
+    saveLabel({ id, name, color, icon, about, on }) {
       const clean = name.trim().slice(0, 30)
       if (!clean) throw new Error('Give the label a name.')
       const before = store.labels().find((one) => one.id === id)
       const next = {
         name: clean,
         color: isColor(color) ? color : ('' as const),
+        icon: (icon ?? before?.icon ?? '').replace(/[^a-z-]/g, '').slice(0, 24),
         about: about.trim().slice(0, 400),
         on,
       }
@@ -1749,6 +1775,12 @@ export async function createEngine(deps: EngineDeps) {
       const now = shown(store.setSettings(patch))
       if (googleClientSecret !== undefined) seal(googleClientSecret)
       const keys = Object.keys(patch)
+      if (patch.aiServers) {
+        const there = patch.aiServers.map((one) => `${MCP}${one.id}`)
+        const gone = store.notes(MCP).filter(({ key }) => !there.includes(MCP + key))
+        for (const { key } of gone) store.setSecret(MCP + key, '')
+        void brain?.servers.forget(gone.map(({ key }) => Number(key)))
+      }
       const doors = keys.some((key) => DOOR.has(key))
       const mind = keys.some((key) => MIND.has(key))
       if (doors || mind) applyAi(doors, mind)
@@ -1764,6 +1796,8 @@ export async function createEngine(deps: EngineDeps) {
     sync: (accountId) => each(accountId).forEach((id) => void need(id).sync()),
     ai: async () => (await think()).ai.info(),
     connectDesktop: async (on) => (await think()).ai.connectDesktop(on),
+    aiApps: async () => (await think()).ai.apps(),
+    connectApp: async (id, on) => (await think()).ai.connect(id, on),
     asks: () => brain?.ai.asks() ?? [],
     answerAsk: (id, yes) => brain?.ai.answer(id, yes),
     signIns: () => brain?.ai.signIns() ?? [],
@@ -1795,10 +1829,23 @@ export async function createEngine(deps: EngineDeps) {
       return (await think()).mate.suggest(accountId, threadId)
     },
     rewrite: async (text, how) => (await think()).mate.rewrite(text, how),
+    async brief(threadId, what) {
+      const accountId = store.threadAccount(threadId)
+      if (accountId === undefined) throw new Error('This mail is gone.')
+      return (await think()).mate.brief(accountId, threadId, what)
+    },
+    checkServer: async (id) => (await think()).servers.check(id),
+    signInServer: async (id) => (await think()).servers.signIn(id),
+    keyServer: async (id, key) => (await think()).servers.key(id, key),
+    changelog,
   }
 
   async function load(): Promise<Brain> {
-    const [door, mind] = await Promise.all([import('./ai.ts'), import('./mate.ts')])
+    const [door, mind, more] = await Promise.all([
+      import('./ai.ts'),
+      import('./mate.ts'),
+      import('./servers.ts'),
+    ])
     if (closed) throw new Error('Keni Mail is closing.')
     const ai = door.createAi({
       dir: deps.dir,
@@ -1812,7 +1859,19 @@ export async function createEngine(deps: EngineDeps) {
       whole,
     })
     ai.editing(writing)
+    const servers = more.createServers({
+      list: () => store.settings().aiServers,
+      async read(id) {
+        const text = store.note(`${MCP}${id}`)
+        return text && deps.decrypt(text)
+      },
+      async write(id, text) {
+        store.setSecret(`${MCP}${id}`, text && (await deps.encrypt(text)))
+      },
+      openExternal: deps.openExternal,
+    })
     const mate = mind.createMate({
+      servers,
       kit: ai.kit,
       base: deps.ollama?.base,
       rest: deps.ollama?.rest,
@@ -1828,7 +1887,7 @@ export async function createEngine(deps: EngineDeps) {
       emit: deps.emit,
       changed,
     })
-    return (brain = { ai, mate })
+    return (brain = { ai, mate, servers })
   }
   const think = () => (brains ??= load())
 

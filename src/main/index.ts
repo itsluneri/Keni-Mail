@@ -132,9 +132,19 @@ function startEngine() {
       KENI_CACHE: join(app.getPath('userData'), 'Prepared'),
       KENI_APP: app.isPackaged ? process.execPath.split('/Contents/MacOS/')[0] : '',
       KENI_AI_DESKTOP: join(
-        app.getPath(app.isPackaged ? 'appData' : 'userData'),
+        app.getPath(DEMO ? 'userData' : 'appData'),
         'Claude',
         'claude_desktop_config.json',
+      ),
+      // The demo stays away from the settings of real apps.
+      KENI_AI_BASES: JSON.stringify(
+        DEMO
+          ? { home: app.getPath('userData'), roaming: app.getPath('userData'), local: '' }
+          : {
+              home: app.getPath('home'),
+              roaming: app.getPath('appData'),
+              local: process.env.LOCALAPPDATA ?? '',
+            },
       ),
       KENI_DOWNLOADS: app.getPath('downloads'),
     },

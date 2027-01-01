@@ -1,17 +1,19 @@
-import { chmod, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { createServer, type Server, type Socket } from 'node:net'
 import { dirname, join } from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
 import { CLIENT_INFO_META_KEY, McpServer, type ServerContext } from '@modelcontextprotocol/server'
 import { StdioServerTransport, serveStdio } from '@modelcontextprotocol/server/stdio'
 import type { AiInfo, EngineApi, EngineEvent } from '../shared/types.ts'
+import { createApps, joinJson, patiently, type Bases, type Run } from './apps.ts'
 import type { Store } from './db.ts'
 import { createDoor, type Guest } from './door.ts'
 import { createGate, plain, Refused, type Caller } from './gate.ts'
 import { GUIDE, addTools, type Kit } from './tools.ts'
 
-export type AiPlace = { app: string; desktop: string; downloads: string }
+export type AiPlace = { app: string; desktop: string; downloads: string; bases?: Bases }
+
+export { joinJson as joinDesktop }
 
 const SOME = 'An AI app'
 const UNDOS = 50
@@ -24,20 +26,6 @@ const KNOWN: [RegExp, string][] = [
   [/^codex(-mcp-client)?$/i, 'Codex'],
   [/^(chatgpt|openai(-mcp)?)$/i, 'ChatGPT'],
 ]
-
-/** Windows refuses to change a file while another app reads it. That is over in a moment. */
-async function patiently<T>(run: () => Promise<T>): Promise<T> {
-  for (let n = 0; ; n++) {
-    try {
-      return await run()
-    } catch (error) {
-      const { code = '' } = error as NodeJS.ErrnoException
-      if (process.platform !== 'win32' || n > 60 || !/^(EBUSY|EPERM|EACCES)$/.test(code))
-        throw error
-      await sleep(50)
-    }
-  }
-}
 
 const spelled = (name: string) =>
   /^[a-z\d]+(?:[-_][a-z\d]+)+$/.test(name)
@@ -124,36 +112,6 @@ try {
 [Environment]::Exit(0)
 `
 
-export type Run = { command: string; args: string[] }
-
-export async function joinDesktop(path: string, { command, args }: Run, on: boolean) {
-  const at = await realpath(path).catch(() => path)
-  const text = await readFile(at, 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return ''
-    throw error
-  })
-  let config: Record<string, unknown>
-  try {
-    config = text.trim() ? (JSON.parse(text) as Record<string, unknown>) : {}
-  } catch {
-    throw new Error(
-      'The settings file of that app has a mistake in it, so Keni Mail left it alone.',
-    )
-  }
-  const servers = config.mcpServers ?? {}
-  if (!isObject(config) || !isObject(servers))
-    throw new Error('The settings file of that app looks unusual, so Keni Mail left it alone.')
-  const { 'keni-mail': _old, ...rest } = servers
-  config.mcpServers = on ? { ...rest, 'keni-mail': { command, args } } : rest
-  const mode = (await stat(at).catch(() => null))?.mode ?? 0o600
-  const fresh = `${at}.keni-mail`
-  await writeFile(fresh, `${JSON.stringify(config, null, 2)}\n`, { mode: mode & 0o777 })
-  await patiently(() => rename(fresh, at))
-}
-
-const isObject = (it: unknown): it is Record<string, unknown> =>
-  typeof it === 'object' && it !== null && !Array.isArray(it)
-
 export function createAi({
   dir,
   place,
@@ -183,6 +141,7 @@ export function createAi({
         args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', launcher],
       }
     : { command: launcher, args: [] }
+  const apps = place.bases && createApps(place.bases, run)
   const gate = createGate({
     settings: () => store.settings(),
     emit,
@@ -382,7 +341,27 @@ export function createAi({
         problem,
       }
     },
-    connectDesktop: (on: boolean) => joinDesktop(place.desktop, run, on),
+    connectDesktop: (on: boolean) => joinJson(place.desktop, run, on),
+    /** Every AI app that can use Keni Mail, and which of them do right now. */
+    async apps() {
+      await turn
+      const live = guests().map(({ name }) => name.toLowerCase())
+      const all = (await apps?.list()) ?? []
+      return all.map((one) => ({
+        ...one,
+        // Claude Code is another one than Claude.
+        live: live.some(
+          (name) =>
+            name === one.name.toLowerCase() ||
+            (one.id !== 'claude' && name.startsWith(one.name.toLowerCase())),
+        ),
+      }))
+    },
+    async connect(id: string, on: boolean) {
+      if (!apps) throw new Error('This app isn’t on this computer.')
+      await apps.connect(id, on)
+      emit({ type: 'apps' })
+    },
     async close() {
       await turn
       await shut(false)
