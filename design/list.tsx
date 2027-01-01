@@ -1243,7 +1243,7 @@ export function List(props: {
             />
           ),
       )}
-      <Bar name={replies || undefined}>
+      <Bar name={replies || undefined} dock>
         {reply && (
           <Answers
             thread={thread}
