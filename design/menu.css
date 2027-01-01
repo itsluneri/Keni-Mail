@@ -47,13 +47,24 @@
   translate: 0 var(--cut);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .menu:not([data-swap], [data-faint]) {
+    --menu-enter: 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Only while measuring. On close the menu still fades all the way out. */
+  .menu[data-placing]:not([data-faint]) {
+    opacity: 0.95;
+  }
+}
+
 .menu[data-there] {
   opacity: 1;
   transform: none;
   pointer-events: auto;
   transition:
-    opacity var(--fade),
-    transform var(--pop),
+    opacity var(--menu-enter, var(--fade)),
+    transform var(--menu-enter, var(--pop)),
     translate var(--move),
     --c1 var(--move),
     --c2 var(--move);

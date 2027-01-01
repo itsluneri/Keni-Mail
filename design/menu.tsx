@@ -291,6 +291,7 @@ export function Menu(props: {
       data-up={at.up || undefined}
       data-button={at.button || undefined}
       data-swap={swaps || undefined}
+      data-placing={!place || undefined}
       data-there={(place && !folded) || undefined}
       style={
         {
