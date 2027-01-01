@@ -17,12 +17,11 @@ import type { Address, InviteCard, Message, Thread } from '../src/shared/types.t
 import { prepare } from '../src/web/html.ts'
 import { Roll } from './bar.tsx'
 import { Files } from './files.tsx'
-import { enter } from './find-motion.ts'
+import { cover } from './find-motion.ts'
 import { Frame } from './frame.tsx'
 import { Glides } from './glides.tsx'
 import { hintOf, type Deed } from './keymap.ts'
 import { iconOf } from './label.tsx'
-import type { Way } from './list-motion.ts'
 import type { Said, What } from './list.tsx'
 import { hasLogo, Logo } from './logo.tsx'
 import type { Mail } from './mails.ts'
@@ -92,8 +91,6 @@ export function Letter(props: {
   thread: Thread
   /** Other mails of the same sender. */
   others: Mail[]
-  /** From which side it comes in. */
-  way: Way
   /** Which one of how many, counted from 0. Not in the list any more, it is -1. */
   nth: number
   all: number
@@ -105,10 +102,13 @@ export function Letter(props: {
   short: Short | undefined
   /** Somebody wants to see more from the same sender below it. */
   related: boolean
+  /** It was closed, and fades off the list. Over a list at its edge it leaves that part free. */
+  goes?: 'all' | 'beside' | undefined
   does: Reader
 }) {
-  const { mail, thread, nth, all, menu, does } = props
+  const { mail, thread, nth, all, menu, goes, does } = props
   const { role } = thread
+  const own = useRef<HTMLElement>(null)
   const page = useRef<HTMLDivElement>(null)
   const [past, setPast] = useState(false)
   const [far, setFar] = useState('')
@@ -148,8 +148,17 @@ export function Letter(props: {
     page.current!.focus({ preventScroll: true })
   }, [mail.id])
 
+  // It fades in over the list and off it again. Opened once more on its way out, it comes back from there.
+  useLayoutEffect(() => cover(own.current!, page.current!, !goes), [!goes])
+
   return (
-    <article className="letter" aria-label={thread.subject}>
+    <article
+      ref={own}
+      className="letter"
+      aria-label={thread.subject}
+      data-goes={goes}
+      inert={!!goes}
+    >
       <div ref={page} className="letter-page" tabIndex={-1}>
         <div className="letter-sheet">
           <div className="letter-bar">
@@ -236,7 +245,6 @@ export function Letter(props: {
               key={one.nth}
               {...one.props}
               off={isOff(one.props.thread)}
-              first={one.nth === 0}
               page={page}
               pass={(on) => open.current === one.nth && setPast(on)}
               point={(address) => open.current === one.nth && setFar(address)}
@@ -262,14 +270,12 @@ function Talk(
     /** Told when the subject has left the page, so it can stand between the buttons. */
     pass: (past: boolean) => void
     point: (address: string) => void
-    /** The list was here before, not another mail. */
-    first: boolean
     /** How far it was scrolled, once another mail takes its place. */
     top: number | undefined
     left: () => void
   },
 ) {
-  const { mail, thread, way, menu, off, page, top, does } = props
+  const { mail, thread, menu, off, page, top, does } = props
   const { messages } = thread
   const own = useRef<HTMLDivElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
@@ -283,11 +289,6 @@ function Talk(
   })
   // What was written since is open too.
   const isOpen = ({ id }: Message) => (start.has(id) || !known.has(id)) !== turned.includes(id)
-
-  // The paper below it is there from the first moment, so what was here before never shines through.
-  useLayoutEffect(() => {
-    if (props.first) enter(own.current!, way)
-  }, [])
 
   // It keeps its place on the screen and ends where the page does, so there is nothing more to scroll.
   useLayoutEffect(() => {

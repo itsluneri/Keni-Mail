@@ -62,6 +62,10 @@ function along(part: number) {
   return at((low + high) / 2, 0, 1)
 }
 
+/** Words that make room for others in the same place, and those that come after them. One never reads both at once. */
+export const LEAVE = { duration: 90, easing: 'ease-out' }
+export const NEXT = { duration: 180, easing: 'ease-out', delay: 80, fill: 'backwards' } as const
+
 const scrolls = new WeakMap<Element, number>()
 /** Scrolls in the same movement in which something opens, not after it. */
 export function scrollTo(room: Element, top: number) {

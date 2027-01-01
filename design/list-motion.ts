@@ -1,5 +1,5 @@
-import { enter, glide } from './find-motion.ts'
-import { FADE, LATE, MOVE, still } from './motion.ts'
+import { glide } from './find-motion.ts'
+import { FADE, LATE, LEAVE, MOVE, NEXT, still, TURN } from './motion.ts'
 
 const parts = (sheet: HTMLElement) =>
   sheet.querySelectorAll<HTMLElement>('.mail:not([inert]), .day:not([inert])')
@@ -76,7 +76,10 @@ export function goesTo(list: HTMLElement, from: Place, to: Place, wide: number) 
   const at = last.length ? Number.parseFloat(getComputedStyle(list).translate) || 0 : undefined
   for (const run of last) run.cancel()
   const outside = -wide - 32
-  if (to === 'full') enter(list, 'back')
+  // Its words are gone before those of the mail come, and the other way round.
+  if (from === 'full' && to === 'away')
+    list.animate({ visibility: ['visible', 'visible'], opacity: [1, 0] }, LEAVE)
+  else if (from === 'away' && to === 'full') list.animate([{ opacity: 0, offset: 0 }], NEXT)
   else if (from === 'away' && isSlim(to)) {
     list.animate({ translate: [`${at ?? outside}px 0`, '0 0'] }, { ...DRAW, id: DRAWER })
   } else if (isSlim(from) && to === 'away') {
@@ -94,7 +97,83 @@ export function goesTo(list: HTMLElement, from: Place, to: Place, wide: number) 
       ],
       { ...MOVE, id: DRAWER },
     )
-  } else if (from === 'full' && isSlim(to))
-    // Narrow it is another layout. That fades in on white, instead of jumping there.
-    list.firstElementChild!.animate({ opacity: [0, 1] }, FADE)
+  }
+}
+
+/** Where something in the list stands. Of a mail that is its name, as far as one can see it. */
+type Spots = Map<HTMLElement, number>
+
+/** What is in the list, right before it gets narrow or wide. */
+export type Shape = { spots: Spots; rest: HTMLElement; copies: Map<HTMLElement, HTMLElement> }
+
+const WORDS = '.mail-what, .mail-side, .mail-end, .mail-do, .strip > .tab'
+
+function spotsOf(list: HTMLElement) {
+  const view = list.getBoundingClientRect()
+  const spots: Spots = new Map()
+  const seen = new Map<HTMLElement, DOMRect>()
+  for (const part of list.querySelectorAll<HTMLElement>('.mail:not([inert]), .day, .strip')) {
+    const box = part.getBoundingClientRect()
+    const near = box.bottom > view.top - 60 && box.top < view.bottom + 60
+    const who = near && part.querySelector('.mail-who')
+    spots.set(part, (who ? who.getBoundingClientRect() : box).top)
+    if (near) seen.set(part, box)
+  }
+  return { view, spots, seen }
+}
+
+/** Remembers the list, and takes a picture of its words: they have another place in the other layout. */
+export function shapeOf(list: HTMLElement): Shape | undefined {
+  if (still()) return
+  const { view, spots, seen } = spotsOf(list)
+  const rest = list.cloneNode(false) as HTMLElement
+  const sheet = list.firstElementChild!.cloneNode(false) as HTMLElement
+  const copies: Shape['copies'] = new Map()
+  for (const [part, box] of seen) {
+    if (part.matches('.day')) continue
+    const copy = part.cloneNode(true) as HTMLElement
+    copy.style.cssText = `position: absolute; left: ${box.left - view.left}px; top: ${box.top - view.top}px; width: ${box.width}px; height: ${box.height}px; margin: 0`
+    // They may still be on their way in.
+    const words = part.querySelector(WORDS)
+    if (words) copy.style.opacity = getComputedStyle(words).opacity
+    copies.set(part, copy)
+    sheet.append(copy)
+  }
+  for (const one of [rest, ...sheet.querySelectorAll('[id]')]) one.removeAttribute('id')
+  for (const name of ['role', 'aria-activedescendant', 'tabindex']) rest.removeAttribute(name)
+  rest.dataset.rest = ''
+  rest.inert = true
+  rest.ariaHidden = 'true'
+  rest.append(sheet)
+  return { spots, rest, copies }
+}
+
+/** The list gets narrow or wide. Logos, names and days glide to their new line. The other words never cross them:
+    they fade where they are, and only then they are in their new place. The open mail stays where it is. */
+export function reshape(list: HTMLElement, { spots: before, rest, copies }: Shape) {
+  for (const old of list.parentElement!.querySelectorAll('.list[data-rest]')) old.remove()
+  for (const part of before.keys())
+    for (const run of part.getAnimations()) if (run.id === 'glide') run.cancel()
+
+  const open = list.querySelector<HTMLElement>('.mail[data-on]')
+  const stood = open && before.get(open)
+  if (open && typeof stood === 'number' && copies.has(open))
+    list.scrollTop += open.querySelector('.mail-who')!.getBoundingClientRect().top - stood
+
+  const { spots, seen } = spotsOf(list)
+  for (const [part, now] of spots) {
+    const was = before.get(part)
+    const copy = copies.get(part)
+    if (!copy && !seen.has(part)) continue
+    if (was === undefined) {
+      part.animate([{ opacity: 0, offset: 0 }], LATE)
+      continue
+    }
+    const y = was - now
+    part.animate({ translate: [`0 ${y}px`, '0 0'] }, { ...TURN, id: 'glide' })
+    copy?.animate({ translate: ['0 0', `0 ${-y}px`] }, TURN)
+    for (const one of part.querySelectorAll(WORDS)) one.animate([{ opacity: 0, offset: 0 }], NEXT)
+  }
+  list.after(rest)
+  rest.animate({ opacity: [1, 0] }, { ...LEAVE, fill: 'forwards' }).onfinish = () => rest.remove()
 }
