@@ -123,9 +123,8 @@
   z-index: 9;
 }
 
-/* The writing box starts as the bar and ends as it again. On the way only the words of the bar are there, on
+/* The writing box closes into the bar. On the way only the words of the bar are there, on
    top of the box: two edges and two shadows on each other would be seen. */
-.write[data-grows] ~ .bar[data-gone]:not([data-high]),
 .write[inert] ~ .bar:not([data-high]) {
   bottom: var(--low);
   opacity: 1;
@@ -133,13 +132,11 @@
   transition: none;
 }
 
-.write[data-grows] ~ .bar[data-gone]:not([data-high]) .bar-shade,
 .write[inert] ~ .bar:not([data-high]) .bar-shade,
 .write[inert] ~ .bar:not([data-high]) .bar-in[data-old] {
   visibility: hidden;
 }
 
-.write[data-grows] ~ .bar[data-gone]:not([data-high]) :is(.bar-edge, .bar-face),
 .write[inert] ~ .bar:not([data-high]) :is(.bar-edge, .bar-face) {
   --bar: 680px;
   background: none;

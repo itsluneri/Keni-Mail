@@ -41,6 +41,7 @@ export const desk = {} as {
   /** Every mail there is. */
   all: () => Mail[]
   write: (how: 'new' | 'support') => void
+  toggleWrite: () => void
   /** Opens a mail that somebody has begun somewhere else, or a draft. */
   compose: (patch: Partial<Draft>) => void
   /** The mail that is open. */

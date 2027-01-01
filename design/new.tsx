@@ -569,7 +569,7 @@ function Page() {
                 onClick={() => ui.save({ asks: !asks })}
               />
             </span>
-            <button type="button" className="pill" onClick={() => desk.write('new')}>
+            <button type="button" className="pill" onClick={() => desk.toggleWrite()}>
               <Sign name="write" size={16} />
               Write
             </button>

@@ -1043,6 +1043,7 @@ export function List(props: {
       say: setSaid,
       all: () => post.get().all,
       write: (how: 'new' | 'support') => (how === 'new' ? write('new') : support()),
+      toggleWrite: () => (writing ? rest() : write('new')),
       reading: () => mail,
       mails: here,
       open,
