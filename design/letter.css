@@ -228,6 +228,7 @@
 }
 
 .letter-sheet {
+  position: relative;
   width: min(760px, 100% - 40px);
   margin: 0 auto;
   /* So far that the last mail can stand above the bar, or above what is being written. */
@@ -246,6 +247,15 @@
   margin: 0 -6px;
   padding: 2px 0 10px;
   background: linear-gradient(#ffffff 38px, rgb(255 255 255 / 0));
+}
+
+/* The last mail fades on top of the next one. It is white behind it, so the two never mix into something paler. */
+.letter-gone {
+  position: absolute;
+  z-index: 2;
+  width: 100%;
+  overflow-y: clip;
+  background: #ffffff;
 }
 
 .letter-bar > .tab:disabled {

@@ -80,6 +80,12 @@ export function when(at: number, comma = ', ') {
 export const whenSaid = (at: number) =>
   when(at, ' at ').replace(/^(Today|Tomorrow|Yesterday)/, (day) => day.toLowerCase())
 
+/** A mail that makes room for the next one, and how far it was scrolled. */
+type Gone = { nth: number; top: number; props: Parameters<typeof Letter>[0] }
+
+/** It is in Spam or Trash. */
+const isOff = ({ role }: Thread) => role === 'trash' || role === 'junk'
+
 /** One open mail with everything that was written before it. It lies over the list, which waits below. */
 export function Letter(props: {
   mail: Mail
@@ -106,7 +112,35 @@ export function Letter(props: {
   const page = useRef<HTMLDivElement>(null)
   const [past, setPast] = useState(false)
   const [far, setFar] = useState('')
-  const off = role === 'trash' || role === 'junk'
+  const off = isOff(thread)
+
+  // The last mail stays on top and fades, so the page is never empty in between. Whoever goes through them
+  // quickly has a few on their way out.
+  const latest = useRef(props)
+  const [turn, setTurn] = useState<{ nth: number; id: string; gone: Gone[] }>({
+    nth: 0,
+    id: mail.id,
+    gone: [],
+  })
+  if (turn.id !== mail.id) {
+    const last = { nth: turn.nth, top: page.current!.scrollTop, props: latest.current }
+    setTurn({
+      nth: turn.nth + 1,
+      id: mail.id,
+      gone: still() ? [] : [...turn.gone, last].slice(-4),
+    })
+  }
+  useLayoutEffect(() => {
+    latest.current = props
+  })
+  const left = (nth: number) =>
+    setTurn((now) => ({ ...now, gone: now.gone.filter((one) => one.nth !== nth) }))
+  // Only the open one may say what stands between the buttons, also while the last one leaves.
+  const open = useRef(0)
+  useLayoutEffect(() => {
+    open.current = turn.nth
+    setFar('')
+  }, [turn.nth])
 
   useLayoutEffect(() => {
     page.current!.scrollTop = 0
@@ -197,7 +231,19 @@ export function Letter(props: {
             />
             <Tool icon="trash" label="Trash" deed="trash" onClick={() => does.act('trash')} />
           </div>
-          <Talk key={mail.id} {...props} off={off} page={page} pass={setPast} point={setFar} />
+          {[...turn.gone, { nth: turn.nth, top: undefined, props }].map((one) => (
+            <Talk
+              key={one.nth}
+              {...one.props}
+              off={isOff(one.props.thread)}
+              first={one.nth === 0}
+              page={page}
+              pass={(on) => open.current === one.nth && setPast(on)}
+              point={(address) => open.current === one.nth && setFar(address)}
+              top={one.top}
+              left={() => left(one.nth)}
+            />
+          ))}
         </div>
       </div>
       <span className="far" data-on={!!far || undefined} aria-hidden>
@@ -216,9 +262,14 @@ function Talk(
     /** Told when the subject has left the page, so it can stand between the buttons. */
     pass: (past: boolean) => void
     point: (address: string) => void
+    /** The list was here before, not another mail. */
+    first: boolean
+    /** How far it was scrolled, once another mail takes its place. */
+    top: number | undefined
+    left: () => void
   },
 ) {
-  const { mail, thread, way, menu, off, page, does } = props
+  const { mail, thread, way, menu, off, page, top, does } = props
   const { messages } = thread
   const own = useRef<HTMLDivElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
@@ -234,7 +285,18 @@ function Talk(
   const isOpen = ({ id }: Message) => (start.has(id) || !known.has(id)) !== turned.includes(id)
 
   // The paper below it is there from the first moment, so what was here before never shines through.
-  useLayoutEffect(() => enter(own.current!, way), [])
+  useLayoutEffect(() => {
+    if (props.first) enter(own.current!, way)
+  }, [])
+
+  // It keeps its place on the screen and ends where the page does, so there is nothing more to scroll.
+  useLayoutEffect(() => {
+    if (top === undefined) return
+    const it = own.current!
+    it.style.translate = `0 ${-top}px`
+    it.style.height = `${page.current!.clientHeight - it.offsetTop + top}px`
+    it.animate({ opacity: [1, 0] }, { ...FADE, fill: 'forwards' }).onfinish = props.left
+  }, [top])
 
   useEffect(() => {
     const seen = new IntersectionObserver(([one]) => props.pass(!one!.isIntersecting), {
@@ -264,6 +326,8 @@ function Talk(
   return (
     <Glides
       box={own}
+      className={top === undefined ? '' : 'letter-gone'}
+      inert={top !== undefined}
       of={[
         messages.length,
         whole,
