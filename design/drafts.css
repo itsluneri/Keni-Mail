@@ -148,7 +148,7 @@
 
 .sketch .tab {
   opacity: 0;
-  transition: opacity var(--fade);
+  transition: opacity var(--fade), var(--press);
 }
 
 .sketch:is(:hover, [data-on]) .tab {

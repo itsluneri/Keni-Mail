@@ -66,7 +66,7 @@
   color: #6b6b73;
   white-space: nowrap;
   outline: 0;
-  transition: color var(--fade);
+  transition: color var(--fade), var(--press);
 }
 
 .choice > button:is(:hover, [aria-checked='true']) {
@@ -88,7 +88,8 @@
   outline: 0;
   transition:
     background-color 220ms ease,
-    scale var(--spring);
+    scale var(--spring),
+    var(--press);
 }
 
 /* While it is pressed it gets a little bigger, and its knob reaches for the other side. Let go, both swing back. */
@@ -352,7 +353,8 @@ textarea.input {
     0 1px 2px rgb(0 0 0 / 7%);
   transition:
     opacity var(--fade),
-    translate var(--touch);
+    translate var(--touch),
+    var(--press);
 }
 
 .dialog .pill[data-main] {

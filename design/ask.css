@@ -479,7 +479,8 @@
   color: #ffffff;
   transition:
     background-color var(--fade),
-    opacity var(--fade);
+    opacity var(--fade),
+    var(--press);
 }
 
 .asks-go:hover {

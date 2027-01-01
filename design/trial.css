@@ -21,7 +21,8 @@
   white-space: nowrap;
   transition:
     background-color var(--fade),
-    scale var(--touch);
+    scale var(--touch),
+    var(--press);
 }
 
 .trial-buy:hover {

@@ -86,7 +86,7 @@
   background: #ffffff;
   color: #171717;
   opacity: 0;
-  transition: opacity var(--fade);
+  transition: opacity var(--fade), var(--press);
 }
 
 .shot:hover > .tab,
@@ -352,7 +352,8 @@
   opacity: 0.5;
   transition:
     opacity var(--fade),
-    outline-color var(--fade);
+    outline-color var(--fade),
+    var(--press);
 }
 
 .viewer > nav > button:is(:hover, [aria-current]) {
