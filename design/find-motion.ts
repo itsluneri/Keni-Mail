@@ -1,4 +1,4 @@
-import { FADE, MOVE, still, TOUCH, TURN } from './motion.ts'
+import { FADE, LEAVE, MOVE, NEXT, still, TOUCH, TURN } from './motion.ts'
 
 /** How something new comes in: with the card, one step further, one step back, or while typing. */
 export type Way = 'open' | 'on' | 'back' | 'type'
@@ -12,6 +12,29 @@ export function enter(what: HTMLElement, way: Way, along: 'x' | 'y' = 'x') {
   const from = along === 'x' ? `${by}px 0` : `0 ${by}px`
   what.animate({ translate: [from, '0 0'] }, along === 'x' ? TURN : MOVE)
   what.animate({ opacity: [0, 1] }, FADE)
+}
+
+const COVER = 'cover'
+/** A mail comes over the list, or leaves it. Its paper only fades, so nothing looks out next to it, and what is on
+    the paper moves. Each way has its own soft stop. */
+export function cover(paper: HTMLElement, page: HTMLElement, on: boolean) {
+  const runs = [paper, page].flatMap((one) => one.getAnimations().filter(({ id }) => id === COVER))
+  // It may still be on its way, and then it goes on from there.
+  const fresh = on && !runs.length
+  const seen = fresh ? 0 : Number(getComputedStyle(paper).opacity)
+  const x = fresh ? 32 : Number.parseFloat(getComputedStyle(page).translate) || 0
+  for (const run of runs) run.cancel()
+  if (still()) return
+  const how = {
+    id: COVER,
+    delay: fresh ? NEXT.delay : 0,
+    fill: on ? 'backwards' : 'forwards',
+  } as const
+  page.animate(
+    { translate: [`${x}px 0`, on ? '0 0' : '24px 0'] },
+    { ...TURN, duration: on ? TURN.duration : 280, ...how },
+  )
+  paper.animate({ opacity: [seen, on ? 1 : 0] }, { ...(on ? NEXT : LEAVE), ...how })
 }
 
 /** The same, and the last one is pushed out to the other side. React has taken that one off the page already, so it
@@ -60,7 +83,10 @@ export function settle(line: HTMLElement, before: Map<Element, DOMRect>, how = M
 /** Reveal the selection in the search field, anchored at its final center. */
 export function popTag(target: Element | null) {
   if (!target || still()) return
-  target.animate({ scale: [0.82, 1] }, { duration: 265, easing: 'cubic-bezier(0.2, 0.88, 0.29, 1.42)' })
+  target.animate(
+    { scale: [0.82, 1] },
+    { duration: 265, easing: 'cubic-bezier(0.2, 0.88, 0.29, 1.42)' },
+  )
   target.animate({ opacity: [0, 1] }, { duration: 105, easing: 'ease-out' })
 }
 

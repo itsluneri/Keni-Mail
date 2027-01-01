@@ -86,8 +86,32 @@
   display: none;
 }
 
-:root[data-os='darwin']:not([data-full]) .row.accounts {
-  padding-left: 84px;
+/* The buttons stay in native points. Allow for the largest inset (18pt),
+   the three buttons (60pt) and a 14pt gap before the first hit target. */
+:root[data-os='darwin']:not([data-full]) {
+  --buttons-end: calc(92px / var(--zoom, 1));
+  --buttons-height: calc(32px / var(--zoom, 1));
+
+  & .row.accounts,
+  & .viewer > header {
+    min-height: var(--buttons-height);
+  }
+
+  & .row.accounts {
+    padding-left: calc(var(--buttons-end) - var(--inset));
+  }
+
+  & .viewer > header {
+    padding-left: var(--buttons-end);
+  }
+
+  & .welcome {
+    --bar-tall: max(48px, var(--buttons-height));
+  }
+
+  & .welcome > .top {
+    padding-left: max(var(--buttons-end), var(--edge-in) + 24px);
+  }
 }
 
 .strip[data-red] {
@@ -96,7 +120,7 @@
 
 /* A mail in its own window has no accounts, but one still moves and closes that window. */
 :root[data-os] #root[data-own] {
-  grid-template-rows: 40px minmax(0, 1fr);
+  grid-template-rows: minmax(auto, 40px) minmax(0, 1fr);
   padding: 0 var(--inset, 8px) var(--inset, 8px);
 }
 
@@ -112,10 +136,6 @@
 :root[data-os]:has(.welcome) .row.accounts,
 :root[data-os] :is(.dialog, .menu, .finder, .viewer, .asking, .cards) {
   -webkit-app-region: no-drag;
-}
-
-:root[data-os='darwin']:not([data-full]) .welcome > .top > img {
-  margin-left: 50px;
 }
 
 /* An AI app asks for the mail. That lies above everything, also above the settings. */

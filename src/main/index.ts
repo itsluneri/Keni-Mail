@@ -331,9 +331,11 @@ function guard() {
 
 const VIEWER = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/'
 
-// Center the native 14pt buttons in the zoomed 52px account row (minimum 28pt).
+// Center the 14pt buttons in the 50px row down to 32pt. Keep them in the
+// corner when zooming in, and concentric with the 16pt corner at the minimum.
 function trafficLightPosition(zoom: number) {
-  return { x: 19, y: Math.round(Math.max(14, 26 * zoom) - 7) }
+  const inset = Math.round(Math.min(25, Math.max(16, 25 * zoom)) - 7)
+  return { x: inset, y: inset }
 }
 
 /** A window with the app in it. `hash` tells the page which mail it is only for. */
