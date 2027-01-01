@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { tellAbout, tells } from '../src/shared/notify.ts'
-import { plainNotes } from '../src/shared/update.ts'
+import { plainNotes, tellUpdate } from '../src/shared/update.ts'
 import { nameLists } from '../src/web/listNames.ts'
 import { eras } from '../src/shared/eras.ts'
 import { claim } from '../src/shared/domain.ts'
@@ -330,6 +330,18 @@ test('what is new in an update is shown as plain lines', () => {
   assert.equal(plainNotes([{ note: 'One' }, { note: null }]), 'One')
   assert.equal(plainNotes(null), '')
   assert.equal(plainNotes('a\nb\nc\nd\ne\nf\ng').split('\n').length, 6)
+})
+
+test('a new version is told about on every system, and nothing else is', () => {
+  assert.equal(tellUpdate({ state: 'ready', next: '0.2.0' })?.label, 'Restart')
+  // A Mac can't install it by itself, so somebody has to be told that it is there.
+  assert.deepEqual(tellUpdate({ state: 'manual', next: '0.2.0' }), {
+    text: 'Keni Mail 0.2.0 is out',
+    label: 'Download',
+    next: '0.2.0',
+  })
+  for (const state of ['idle', 'checking', 'latest', 'loading', 'failed', 'off'] as const)
+    assert.equal(tellUpdate({ state, next: '' }), undefined)
 })
 
 test('providers are found by address, and closed ones are explained', () => {

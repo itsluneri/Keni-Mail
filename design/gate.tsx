@@ -24,9 +24,19 @@ export const gate = store<{
   trial: number
   /** A license key that came along from the website and hasn’t been used yet. */
   key: string
+  /** There is a new version, and this is what one can do about it. */
+  update: { next: string; label: string } | undefined
   /** The menu for the text the mouse is on. */
   text: { at: At; words: string[]; editable: boolean; selected: boolean } | undefined
-}>({ asks: [], signIns: [], locked: '', trial: 0, key: '', text: undefined })
+}>({
+  asks: [],
+  signIns: [],
+  locked: '',
+  trial: 0,
+  key: '',
+  update: undefined,
+  text: undefined,
+})
 
 /** A click that was meant for something else should not say yes to anything. */
 function useCalm(ms: number) {
