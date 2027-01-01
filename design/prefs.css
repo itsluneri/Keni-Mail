@@ -132,9 +132,51 @@
   color: #171717;
 }
 
-.chips > .input {
+.who-new {
   flex: 1 1 220px;
+  position: relative;
+  min-width: 0;
+}
+
+.who-new > .input {
+  display: block;
   height: 30px;
+}
+
+/* Lies on the field like a placeholder. At its upper and lower edge the words that roll by fade out. */
+.who-hint {
+  position: absolute;
+  inset: 0 12px;
+  overflow: clip;
+  color: #a1a1a8;
+  line-height: 30px;
+  white-space: pre;
+  pointer-events: none;
+  mask: linear-gradient(transparent, #000 8px calc(100% - 8px), transparent);
+}
+
+.who-hint > span {
+  display: inline-block;
+}
+
+.who-hint > :nth-child(-n + 2) {
+  margin-right: 0.28em;
+  transition: translate var(--roll);
+}
+
+/* The one that isn't meant waits outside and takes no room: Hear above, Not below. */
+.who-hint:not([data-not]) > :nth-child(2),
+.who-hint[data-not] > :nth-child(1) {
+  position: absolute;
+  left: 0;
+}
+
+.who-hint:not([data-not]) > :nth-child(2) {
+  translate: 0 80%;
+}
+
+.who-hint[data-not] > :nth-child(1) {
+  translate: 0 -80%;
 }
 
 /* The sign of another app, on a card like the logos of the mailboxes. */

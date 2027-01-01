@@ -6,6 +6,13 @@ export const MOVE = { duration: 300, easing: 'cubic-bezier(0.3, 0, 0.1, 1)' }
 /** Answers the mouse: sets off right away. */
 export const TOUCH = { duration: 300, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' }
 
+/** One word rolls over to another: a soft start, a little too far and gently back. */
+export const ROLL = {
+  duration: 620,
+  easing:
+    'linear(0, 0.03, 0.106, 0.21, 0.33, 0.453, 0.572, 0.681, 0.777, 0.858, 0.924, 0.975, 1.014, 1.04, 1.057, 1.066, 1.068, 1.066, 1.061, 1.054, 1.046, 1.037, 1.029, 1.022, 1.015, 1.01, 1.005, 1.002, 0.999, 0.997, 1)',
+}
+
 /** Whatever comes or goes without moving. */
 export const FADE = { duration: 150, easing: 'ease' }
 
