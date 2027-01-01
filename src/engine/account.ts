@@ -116,6 +116,8 @@ export function explain(error: unknown, host = '') {
   if (/TIMEOUT|TIMEDOUT/i.test(it.code ?? '')) return `${host} didn’t answer in time.`
   if (/CERT|SELF_SIGNED|ALTNAME/i.test(it.code ?? ''))
     return `${host} has a certificate that can’t be trusted.`
+  if (/SSL routines|WRONG_VERSION_NUMBER|STARTTLS|ETLS/i.test(`${it.code} ${it.message}`))
+    return `${host} can’t be reached with SSL on this port. Check the port.`
   return it.responseText || it.message || 'Something went wrong.'
 }
 

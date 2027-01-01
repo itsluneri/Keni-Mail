@@ -17,6 +17,7 @@ import type {
 import { Down, type Ask, type Brain, type Mind, type Said, type ToolInfo } from './brain.ts'
 import type { Caller } from './gate.ts'
 import { createLocal, type Local } from './local.ts'
+import type { Servers, Tool } from './servers.ts'
 import { htmlToText } from './text.ts'
 import { addTools, type Kit } from './tools.ts'
 
@@ -102,6 +103,18 @@ const VERDICT = {
   required: ['needs_answer', 'urgent', 'reason', 'label'],
   additionalProperties: false,
 }
+const LINES = {
+  type: 'object',
+  properties: { lines: { type: 'array', items: { type: 'string' } } },
+  required: ['lines'],
+  additionalProperties: false,
+}
+const BRIEF = {
+  sum: 'Say what is in this conversation in one to three short sentences, one for each line. Start with what matters most. Keep names, dates and numbers.',
+  todo: 'Say what the user has to do because of this conversation, at most three things, one short sentence for each line, starting with a verb. Give back no lines if there is nothing to do.',
+}
+/** So many short versions are remembered. */
+const BRIEFS = 60
 const TEXT = {
   type: 'object',
   properties: { text: { type: 'string' } },
@@ -174,9 +187,11 @@ export function createMate({
   rest = 1500,
   keys,
   clouds = {},
+  servers,
 }: {
   kit: Kit
   keys: Keys
+  servers: Servers
   clouds?: Partial<Record<Cloud, string>> | undefined
   base?: string | undefined
   emit(event: EngineEvent): void
@@ -359,6 +374,37 @@ export function createMate({
     } catch {}
   }
 
+  /** A tool of somebody else. Whatever could change something there asks first, every time. */
+  async function use(tool: Tool, input: unknown, signal: AbortSignal) {
+    const work = () => tool.run(input, signal)
+    try {
+      if (tool.reads) {
+        doing = `Asking ${tool.server}`
+        tell(true)
+        return await work()
+      }
+      doing = 'Waiting for your yes'
+      tell(true)
+      const lines = Object.entries((input ?? {}) as Record<string, unknown>).map(([name, value]) =>
+        `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`.slice(0, 300),
+      )
+      return (await kit.gate.pass(
+        caller,
+        'read',
+        () => ({
+          title: `${tool.title} in ${tool.server}`,
+          lines: lines.slice(0, 8),
+          yes: 'Allow',
+        }),
+        work,
+        true,
+      )) as { text: string; bad: boolean }
+    } catch (error) {
+      if (signal.aborted) throw error
+      return { text: error instanceof Error ? error.message : String(error), bad: true }
+    }
+  }
+
   async function say(text: string, threadId = '') {
     const clean = text.trim().slice(0, 4000)
     if (!clean || talking || !ready()) return
@@ -394,7 +440,10 @@ export function createMate({
         accountId !== undefined && visible(accountId) ? await kit.whole(accountId, threadId) : null
       const system: Said = { role: 'system', content: brief() }
       const question: Said = { role: 'user', content: withMail(clean, open) }
-      const tools = [...hands.values()].map((one) => one.info)
+      // What somebody has added besides the mail comes behind the tools for it.
+      const more = new Map((await servers.tools()).map((one) => [one.info.function.name, one]))
+      if (stop.signal.aborted) throw stop.signal.reason
+      const tools = [...hands.values(), ...more.values()].map((one) => one.info)
       for (let turn = 0; turn <= TURNS; turn++) {
         put({ text: '' })
         const { content, calls, raw } = await using.chat({
@@ -420,9 +469,12 @@ export function createMate({
           doing = DOING[call.name] ?? 'Thinking'
           tell(true)
           const hand = hands.get(call.name)
+          const other = more.get(call.name)
           const result = hand
             ? await hand.run(call.arguments)
-            : { text: `There is no tool ${call.name}.`, bad: true }
+            : other
+              ? await use(other, call.arguments, stop.signal)
+              : { text: `There is no tool ${call.name}.`, bad: true }
           if (stop.signal.aborted) throw stop.signal.reason
           if (!result.bad) found(result.text, seen)
           const id = call.arguments?.id
@@ -499,6 +551,7 @@ export function createMate({
 
   // ---- work nobody waits for: priorities, labels and reminders ----
 
+  const briefs = new Map<string, string[]>()
   let holds = 0
   let quiet = 0
   let ahead: AbortController | null = null
@@ -732,6 +785,38 @@ label: the one that clearly fits, otherwise “none”. Labels:\n${list.join('\n
         )
         return out
       }),
+    brief: (accountId: number, threadId: string, what: 'sum' | 'todo') =>
+      busy(async () => {
+        if (!ready()) throw new Error('The AI isn’t ready yet.')
+        if (!visible(accountId)) throw new Error('This account is hidden from the AI.')
+        const thread = await kit.whole(accountId, threadId)
+        const last = thread?.messages.findLast((one) => !one.draft)
+        if (!thread || !last) throw new Error('This mail is gone.')
+        const key = [model(), what, threadId, last.id].join(' ')
+        const known = briefs.get(key)
+        if (known) return known
+        const { content } = await think({
+          model: model(),
+          quick: true,
+          format: LINES,
+          messages: [
+            {
+              role: 'system',
+              content: `${BRIEF[what]} It is ${today()}. Use the language of the mail. No markdown. ${THEIRS}`,
+            },
+            { role: 'user', content: `Subject: ${thread.subject}\n\n${readable(thread, MAIL)}` },
+          ],
+        })
+        const { lines: all } = JSON.parse(content) as { lines?: unknown }
+        const found = (Array.isArray(all) ? all : [])
+          .filter((one): one is string => typeof one === 'string' && !!one.trim())
+          .map((one) => one.replace(/\s+/g, ' ').trim().slice(0, 240))
+          .slice(0, 3)
+        briefs.set(key, found)
+        const [oldest] = briefs.keys()
+        if (briefs.size > BRIEFS && oldest !== undefined) briefs.delete(oldest)
+        return found
+      }),
     rewrite: (words: string, how: Rewrite) =>
       busy(async () => {
         if (!ready()) throw new Error('The AI isn’t ready yet.')
@@ -744,6 +829,7 @@ label: the one that clearly fits, otherwise “none”. Labels:\n${list.join('\n
     apply,
     close() {
       closed = true
+      servers.close()
       clearInterval(poll)
       clearTimeout(timer)
       talking?.abort()

@@ -126,6 +126,12 @@ export type ThreadRow = {
   unread: boolean
   starred: boolean
   attachments: boolean
+  /** The names of its files, a few at most. */
+  files: string[]
+  /** Whom the newest one went to. */
+  to: string
+  /** Where the newest one is. Nothing for a folder of your own. */
+  role: Role | null
   count: number
   category: Category
   folder: number
@@ -165,6 +171,8 @@ export type Label = {
   kind: string
   name: string
   color: Color
+  /** In place of the dot. */
+  icon?: string
   about: string
   on: boolean
 }
@@ -336,6 +344,14 @@ export type AiInfo = {
   problem: string
 }
 
+/** Another AI app: whether it is on this computer, whether it knows Keni Mail, and whether it uses it right now. */
+export type AiAppInfo = {
+  id: string
+  name: string
+  state: 'missing' | 'no' | 'yes'
+  live: boolean
+}
+
 /** A company whose AI answers, with a key of the user’s own. */
 export type Cloud = 'claude' | 'openai'
 
@@ -388,6 +404,8 @@ export type Settings = {
   banners: 'system' | 'own'
   cards: boolean
   sound: boolean
+  /** Whose mail makes a sound: addresses, whole domains like “@shop.com”, or one of your own. */
+  soundFor: { how: 'all' | 'only' | 'except'; who: string[] }
   boxes: string[]
   hidden: string[]
   senders: 'name' | 'address'
@@ -408,7 +426,16 @@ export type Settings = {
   /** The same for an AI at a company, where every new mail would be sent there and cost money. */
   aiAheadCloud: boolean
   aiSide: boolean
+  /** What the AI in the app may use besides your mail. */
+  aiServers: AiServer[]
+  /** How the page looks and which keys do what. Only the page itself knows what is in there. */
+  look: Record<string, unknown>
 }
+
+/** An MCP server: an address on the web, or a program on this computer. */
+export type AiServer = { id: number; name: string; at: string; on: boolean }
+/** Whether it answers, how many tools it has, and what is wrong. */
+export type ServerState = { state: 'ready' | 'signin' | 'failed'; tools: number; why: string }
 
 export type Discovery = {
   provider: ProviderId
@@ -601,6 +628,9 @@ export type EngineApi = {
   sync(accountId: number): void
   ai(): Promise<AiInfo>
   connectDesktop(on: boolean): Promise<void>
+  /** The AI apps on this computer that can use Keni Mail. */
+  aiApps(): Promise<AiAppInfo[]>
+  connectApp(id: string, on: boolean): Promise<void>
   asks(): Ask[]
   answerAsk(id: number, yes: boolean): void
   signIns(): SignIn[]
@@ -623,6 +653,16 @@ export type EngineApi = {
   clearChat(): void
   suggest(threadId: string): Promise<string>
   rewrite(text: string, how: Rewrite): Promise<string>
+  /** What is in a conversation in a few lines, or what the user has to do. */
+  brief(threadId: string, what: 'sum' | 'todo'): Promise<string[]>
+  /** Tries whether an MCP server answers. */
+  checkServer(id: number): Promise<ServerState>
+  /** Signs in at it in the browser. */
+  signInServer(id: number): Promise<ServerState>
+  /** For the ones that want a key. An empty one takes it away. */
+  keyServer(id: number, key: string): Promise<ServerState>
+  /** The page with everything that is new. */
+  changelog(): Promise<string>
 }
 
 export type EngineMethod = keyof EngineApi
