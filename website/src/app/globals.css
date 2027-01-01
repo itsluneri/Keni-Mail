@@ -1,0 +1,1053 @@
+@import "tailwindcss";
+
+/* The upload script has no classes in it */
+@source not "../../scripts";
+
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #171717;
+  --brand: #1332d3;
+  --dark: #232326;
+  --dark-line: #46474e;
+  --sheet-line: #e4e9f2;
+  --tint: #eaf1ff;
+  --floor: #eef1f7;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-brand: var(--brand);
+  --color-dark: var(--dark);
+  --color-sheet-line: var(--sheet-line);
+  --color-tint: var(--tint);
+  --ease-glide: cubic-bezier(0.3, 0.3, 0, 1);
+  --font-sans: var(--font-inter);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-inter), Arial, Helvetica, sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+/* Room for the bar when a link jumps to a section */
+html {
+  scroll-padding-top: 3rem;
+  /* Slim and quiet where the system shows one all the time, like Windows */
+  scrollbar-width: thin;
+  scrollbar-color: #b4bccc transparent;
+}
+
+html.dark-scrollbar {
+  scrollbar-color: #5c5e69 var(--dark);
+}
+
+/* The bar that follows the page, in colours that suit whatever is behind it */
+.site-bar {
+  --bar: var(--foreground);
+  --bar-soft: rgb(23 23 23 / 0.7);
+  --bar-accent: var(--brand);
+  --bar-menu: var(--dark);
+}
+
+.site-bar[data-color="dark"],
+.site-bar[data-color="blue"] {
+  --bar: #ffffff;
+  --bar-soft: rgb(255 255 255 / 0.74);
+  --bar-accent: #86a8ff;
+}
+
+.site-bar[data-color="blue"] {
+  --bar-accent: #ffffff;
+}
+
+/* A little lighter where the page behind it is dark too */
+.site-bar[data-color="dark"] {
+  --bar-menu: #2c2c30;
+}
+
+.bar-mark {
+  transition: filter 200ms;
+}
+
+.site-bar[data-color="dark"] .bar-mark,
+.site-bar[data-color="blue"] .bar-mark {
+  filter: brightness(0) invert(1);
+}
+
+.bar-dot {
+  position: absolute;
+  top: calc(100% - 3px);
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgb(38 98 235 / 0.45);
+}
+
+/* From the bottom of the hero up to the middle of the video, which is 16:9 between the lines */
+.hero-light {
+  bottom: var(--hero-dark);
+}
+
+/* Its round corners are the dark page painted on top. Cutting them out of the gradient instead
+   blends each of its layers with the page separately, which leaves a bright edge. */
+.hero-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 0 0 2rem 2rem;
+  box-shadow: 0 0 0 2rem var(--dark);
+}
+
+.hero-dark {
+  height: var(--hero-dark);
+}
+
+:root {
+  --hero-dark: calc(6rem + (min(100vw, 83.75rem) - 2.5rem) * 0.28);
+}
+
+@media (min-width: 40rem) {
+  :root {
+    --hero-dark: calc(6rem + (min(100vw, 86.25rem) - 5rem) * 0.28);
+  }
+}
+
+/* On short, wide screens the video starts smaller so more of it fits, then grows with the
+   scroll until it meets the guide lines. Browsers without scroll timelines show it full size. */
+@media (min-width: 64rem) and (max-height: 70rem) and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .hero-video {
+      transform-origin: top;
+      animation: hero-video-grow linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 20rem;
+    }
+  }
+}
+
+@keyframes hero-video-grow {
+  from {
+    transform: scale(0.8);
+    border-radius: 1rem;
+  }
+}
+
+/* The buttons on the video: an even disc in which everything behind it dissolves */
+.video-glass {
+  background: rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(28px) saturate(1.8) brightness(0.8);
+}
+
+@media (hover: hover) {
+  .video-glass:hover {
+    background: rgb(255 255 255 / 0.24);
+  }
+}
+
+/* Line drawings: grey, and blue while someone points at them */
+.drawing {
+  --line: #a9abb3;
+  --detail: #d2d3d9;
+  --text: #83858f;
+  --top: #ffffff;
+  --left: #f4f4f6;
+  --right: #e9e9ed;
+  --deep: #dddee3;
+  --accent: #3a6df6;
+  --accent-top: #ffffff;
+  --accent-left: #eef3ff;
+  --accent-right: #dfe8ff;
+}
+
+/* Lines keep the same thickness at every size */
+/* In front of the floor */
+.drawing {
+  position: relative;
+}
+
+.drawing * {
+  vector-effect: non-scaling-stroke;
+  transition:
+    fill 200ms,
+    stroke 200ms;
+}
+
+.on-dark {
+  --floor: #313136;
+}
+
+.on-dark .drawing {
+  --line: #7d7f8a;
+  --detail: #4b4c54;
+  --text: #a3a5af;
+  --top: #303035;
+  --left: #2a2a2e;
+  --right: #1f1f22;
+  --deep: #18181a;
+  --accent: #86a8ff;
+  --accent-top: #33427a;
+  --accent-left: #2b386a;
+  --accent-right: #212b52;
+}
+
+@media (hover: hover) {
+  .cell:hover .drawing {
+    --line: #3a6df6;
+    --detail: #b5cafd;
+    --text: #3a6df6;
+    --left: #f1f5ff;
+    --right: #e0e9ff;
+    --deep: #cddcff;
+  }
+
+  .on-dark .cell:hover .drawing {
+    --line: #86a8ff;
+    --detail: #4a5a94;
+    --text: #a9c1ff;
+    --left: #272b3a;
+    --right: #1f222d;
+    --deep: #171a24;
+  }
+}
+
+/* Parts of each drawing move while someone points at it */
+.drawing .lift {
+  transition: translate 420ms var(--ease-glide);
+}
+
+/* The server's lights go on one after another */
+@media (hover: hover) {
+  .cell:hover .light {
+    fill: var(--accent);
+    stroke: var(--accent);
+    transition-delay: calc(var(--wait) * 90ms + 200ms);
+  }
+}
+
+/* The card reader's screen */
+.drawing :is(.paid, .unpaid) {
+  transition: opacity 180ms;
+}
+
+.drawing .paid {
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  .cell:hover :is(.paid, .unpaid) {
+    transition-delay: 260ms;
+  }
+
+  .cell:hover .paid {
+    opacity: 1;
+  }
+
+  .cell:hover .unpaid {
+    opacity: 0;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .cell:hover .lift {
+    translate: var(--by);
+    transition-delay: calc(var(--wait) * 45ms);
+  }
+}
+
+/* Parts of a drawing slide into place while it scrolls into view. Where that is not supported,
+   or not wanted, everything is simply in place. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .drawing {
+      view-timeline: --drawing;
+    }
+
+    .moving {
+      animation: drawing-move ease-out both;
+      animation-timeline: --drawing;
+      animation-range: entry 25% cover 48%;
+    }
+  }
+}
+
+@keyframes drawing-move {
+  from {
+    translate: var(--from);
+  }
+}
+
+/* Fold-outs open and close smoothly. Browsers that can't animate them yet simply switch. */
+.fold-out {
+  interpolate-size: allow-keywords;
+}
+
+.fold-out::details-content {
+  height: 0;
+  overflow: clip;
+  transition:
+    height 250ms var(--ease-out),
+    content-visibility 250ms allow-discrete;
+}
+
+.fold-out[open]::details-content {
+  height: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold-out::details-content {
+    transition: none;
+  }
+}
+
+/* A wheel seen from the front. Its size follows from rows of 54px that are 20 degrees apart. Outside
+   the two guide lines in the middle the addresses are pale, and gone at the edges. */
+.wheel {
+  --radius: 153px;
+  perspective: 720px;
+  overflow: hidden;
+  mask-image: linear-gradient(
+    transparent 2%,
+    rgb(0 0 0 / 0.14) 16%,
+    rgb(0 0 0 / 0.45) calc(50% - 30px),
+    #000 calc(50% - 29px),
+    #000 calc(50% + 29px),
+    rgb(0 0 0 / 0.45) calc(50% + 30px),
+    rgb(0 0 0 / 0.14) 84%,
+    transparent 98%
+  );
+}
+
+.wheel-drum {
+  transform-style: preserve-3d;
+  transform: translateZ(calc(var(--radius) * -1))
+    rotateX(calc(var(--turns, 0) * 20deg));
+  will-change: transform;
+}
+
+.wheel-item {
+  top: calc(50% - var(--row) / 2);
+  height: var(--row);
+  backface-visibility: hidden;
+  transform: rotateX(calc(var(--place) * -20deg)) translateZ(var(--radius));
+}
+
+/* The invisible list that does the scrolling. It stops with a row in the middle */
+.wheel-list {
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+}
+
+.wheel-list::-webkit-scrollbar {
+  display: none;
+}
+
+.wheel-rows {
+  padding-block: calc((17rem - var(--row)) / 2);
+}
+
+.wheel-rows > * {
+  height: var(--row);
+  scroll-snap-align: center;
+}
+
+/* Running text of the legal pages */
+.legal > * + * {
+  margin-top: 1rem;
+}
+
+.legal ul {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.legal li {
+  position: relative;
+  padding-left: 1.125rem;
+}
+
+/* A small dot, level with the middle of its first line */
+.legal li::before {
+  content: "";
+  position: absolute;
+  top: calc(0.5lh - 2.5px);
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
+  background: #8fa9ee;
+}
+
+.legal strong {
+  font-weight: 500;
+  color: #000000;
+}
+
+.legal a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-decoration-color: rgb(19 50 211 / 0.3);
+  text-underline-offset: 3px;
+}
+
+.legal a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Fine, even film grain over the ending. Middle grey changes nothing in this blend mode, so the
+   colours stay as they are. */
+.grain {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.7 .7 .7 0 -.55 .7 .7 .7 0 -.55 .7 .7 .7 0 -.55 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  opacity: 0.4;
+}
+
+/* A faint floor of isometric tiles, fading out towards the edges */
+.floor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--floor);
+  mask:
+    radial-gradient(closest-side, #000 35%, transparent),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='69.28' height='40' fill='none' stroke='%23000'%3E%3Cpath d='M0 20 34.64 0 69.28 20 34.64 40Z'/%3E%3C/svg%3E")
+      center / 69.28px 40px;
+  mask-composite: intersect;
+}
+
+/* One thought: bright while it is its turn, grey before and after */
+.thought {
+  color: #000000;
+  transition: color 400ms ease-out;
+}
+
+.thought:not([data-state="now"], :focus-within) {
+  color: #b3b8c4;
+}
+
+.thought button {
+  transition:
+    opacity 400ms ease-out,
+    background-color 200ms;
+}
+
+.thought:not([data-state="now"], :focus-within) button {
+  opacity: 0.35;
+}
+
+/* Its logos pop up one after another, and stay as a faint trace */
+.logo {
+  rotate: var(--tilt);
+  transition:
+    opacity 260ms ease-out calc(var(--place) * 80ms),
+    scale 420ms var(--ease-glide) calc(var(--place) * 80ms);
+}
+
+[data-state="before"] .logos:not([data-lit]) .logo {
+  opacity: 0;
+  scale: 0.4;
+}
+
+[data-state="after"] .logos:not([data-lit]) .logo {
+  opacity: 0.3;
+}
+
+/* A newsletter shrinks away and leaves a dashed place behind */
+.logo-place[data-gone] .logo {
+  opacity: 0;
+  scale: 0.4;
+  transition-delay: 0ms;
+}
+
+.logo-place::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px dashed #c3cbdb;
+  border-radius: 0.26em;
+  opacity: 0;
+  rotate: var(--tilt);
+  transition: opacity 200ms ease-out calc(var(--place) * 80ms);
+}
+
+.logo-place[data-gone]::before {
+  opacity: 1;
+  transition-delay: 0ms;
+}
+
+/* One digit of the price: all ten in a column, and only one of them shows */
+.rolling {
+  height: 1em;
+  overflow: clip;
+  overflow-clip-margin: 0;
+}
+
+.rolling > span {
+  display: block;
+  transition: translate 700ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.rolling > span > span {
+  display: block;
+  height: 1em;
+}
+
+/* The two phones, and the notifications that drop in on them */
+.phone-cell {
+  color: black;
+  background: #f1f3f8;
+}
+
+.phone {
+  position: relative;
+  container-type: inline-size;
+  width: 20.5rem;
+  max-width: 100%;
+}
+
+/* Where the frames are empty, and a pixel more on each side */
+.phone-screen {
+  position: absolute;
+  overflow: hidden;
+}
+
+.phone-screen.iphone {
+  inset: calc(1.73% - 1px) calc(4.32% - 1px) calc(1.73% - 1px) calc(4.25% - 1px);
+  border-radius: 13.6cqw;
+}
+
+.phone-screen.galaxy {
+  inset: calc(1.68% - 1px) calc(4.75% - 1px) calc(2.32% - 1px) calc(3.73% - 1px);
+  border-radius: 8.6cqw;
+}
+
+.banner {
+  transition:
+    translate 520ms var(--ease-glide),
+    opacity 260ms ease-out;
+}
+
+.banner[data-shown="false"] {
+  opacity: 0;
+  translate: 0 -8rem;
+}
+
+/* The picture of the launch slides in when the page opens, then the phone gets its first mail */
+@media (prefers-reduced-motion: no-preference) {
+  .arrive {
+    animation: arrive 900ms var(--ease-glide) calc(var(--wait, 0ms) + 100ms)
+      backwards;
+  }
+
+  .arrive .banner {
+    animation: banner-in 600ms var(--ease-glide) 1.3s backwards;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 4rem;
+  }
+}
+
+@keyframes banner-in {
+  from {
+    opacity: 0;
+    translate: 0 -8rem;
+  }
+}
+
+/* Only there at the top of the page. Browsers without scroll timelines let it scroll away. */
+@supports (animation-timeline: scroll()) {
+  .gone-on-scroll {
+    animation: go linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 3.5rem;
+  }
+}
+
+@keyframes go {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* A blog post: one calm column of text */
+.story {
+  font-size: 1.125rem;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+.story > h2 {
+  margin: 3.25rem 0 0.85rem;
+  color: #000000;
+  font-size: 1.5rem;
+  font-weight: 550;
+  line-height: 1.25;
+  letter-spacing: -0.028em;
+}
+
+.story > p + p {
+  margin-top: 1.25em;
+}
+
+.story > ul > li {
+  position: relative;
+  padding-left: 1.75rem;
+}
+
+.story > ul > li + li {
+  margin-top: 0.95em;
+}
+
+/* The same round dot as on the guide lines */
+.story > ul > li::before {
+  content: "";
+  position: absolute;
+  top: calc(0.85em - 3.5px);
+  left: 0.25rem;
+  width: 7px;
+  height: 7px;
+  border: 1px solid #86a0f3;
+  border-radius: 50%;
+}
+
+.story > ul strong {
+  color: #000000;
+  font-weight: 600;
+}
+
+@media (width >= 40rem) {
+  .story {
+    font-size: 1.1875rem;
+  }
+
+  .story > h2 {
+    margin: 4.25rem 0 1rem;
+    font-size: 1.75rem;
+  }
+}
+
+/* Two rows of big words on the painting. They glide a little against each other while the page
+   scrolls, and stand still otherwise. */
+.word-band {
+  font-size: clamp(3.125rem, 8vw, 9.25rem);
+  view-timeline: --word-band;
+}
+
+.word-row {
+  --from: -0.9em;
+  --to: -3.4em;
+  width: max-content;
+  translate: -1.28em;
+  white-space: nowrap;
+}
+
+.word-row + .word-row {
+  --from: -4.6em;
+  --to: -2.1em;
+  translate: -2.84em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .word-row {
+      animation: word-row linear both;
+      animation-timeline: --word-band;
+    }
+  }
+}
+
+@keyframes word-row {
+  from {
+    translate: var(--from);
+  }
+  to {
+    translate: var(--to);
+  }
+}
+
+/* ---- the docs: how the words on a page stand below each other */
+.doc {
+  color: #4d5464;
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+.doc > * + *,
+.doc-panel > * + * {
+  margin-top: 1.125rem;
+}
+
+.doc p {
+  text-wrap: pretty;
+}
+
+.doc :is(p, .doc-steps) + p {
+  margin-top: 1rem;
+}
+
+.doc strong {
+  font-weight: 500;
+  color: #000000;
+}
+
+.doc a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-decoration-color: rgb(19 50 211 / 0.3);
+  text-underline-offset: 3px;
+}
+
+.doc a:hover {
+  text-decoration-color: currentColor;
+}
+
+.doc code {
+  padding: 0.15em 0.4em;
+  border-radius: 0.35em;
+  background: #f1f3f8;
+  color: #1f2430;
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.doc-steps {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.doc-steps > li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: 0.875rem;
+}
+
+.doc-steps > li > span {
+  margin-top: 0.1rem;
+}
+
+/* The list beside the docs scrolls without a bar, and runs out softly at both ends */
+.doc-side {
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000000 1.25rem,
+    #000000 calc(100% - 2.5rem),
+    transparent
+  );
+}
+
+/* The lines that show where somebody is. They move in the time in which the list folds. */
+.doc-line {
+  transition:
+    translate 360ms var(--ease-glide),
+    height 360ms var(--ease-glide),
+    opacity 200ms;
+}
+
+.doc-parts {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 360ms var(--ease-glide),
+    opacity 200ms;
+}
+
+.doc-parts[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+/* A page comes from the side it is on in the list: the next one from below, the one before from above */
+.doc-turn[data-way="down"] {
+  --from: 28px;
+}
+
+.doc-turn[data-way="up"] {
+  --from: -28px;
+}
+
+.doc-turn:is([data-way="down"], [data-way="up"]) {
+  animation: doc-turn 480ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes doc-turn {
+  from {
+    opacity: 0;
+    translate: 0 var(--from);
+  }
+
+  60% {
+    opacity: 1;
+  }
+}
+
+/* The corners of the app, where the browser knows them */
+.track,
+.track > button,
+.track::before,
+.tile,
+.pop,
+.pop-sheet,
+.doc-glow {
+  corner-shape: superellipse(1.46);
+}
+
+/* One of a few: the card behind it glides over, and swings in a little, like in the app */
+.track {
+  --swing: 420ms
+    linear(
+      0,
+      0.063,
+      0.204,
+      0.37,
+      0.531,
+      0.669,
+      0.781,
+      0.865,
+      0.925,
+      0.966,
+      0.991,
+      1.006,
+      1.013,
+      1.015,
+      1.013,
+      1.008,
+      1.004,
+      1.001,
+      1
+    );
+  position: relative;
+  isolation: isolate;
+}
+
+.track::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: var(--w, 0);
+  height: var(--h, 0);
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.06),
+    0 1px 3px rgb(0 0 0 / 0.08);
+  translate: var(--x, 0) var(--y, 0);
+}
+
+.track[data-there]::before {
+  transition:
+    translate var(--swing),
+    width var(--swing),
+    height var(--swing),
+    scale 200ms;
+}
+
+.track > button {
+  cursor: pointer;
+  color: #646b7a;
+  transition: color 150ms;
+}
+
+.track > button:is(:hover, [aria-selected="true"], [aria-checked="true"]) {
+  color: #171717;
+}
+
+.track > button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.track-bar {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 17px;
+  background: #eceef3;
+}
+
+.track-bar::before,
+.track-bar > button {
+  border-radius: 14px;
+}
+
+.track-bar > button {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.track-bar:active::before {
+  scale: 0.96;
+}
+
+/* With logos, each of them on a card of its own */
+.track-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 4px;
+  margin-inline: -8px;
+}
+
+.track-tiles::before,
+.track-tiles > button {
+  border-radius: 20px;
+}
+
+.track-tiles::before {
+  background: #f1f3f8;
+  box-shadow: none;
+}
+
+.track-tiles > button {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px 4px 10px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 17px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.09);
+  overflow: clip;
+  transition: scale 260ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.tile > img {
+  width: 28px;
+  height: 28px;
+}
+
+.track-tiles > button:active > .tile {
+  scale: 0.92;
+}
+
+/* What pops up over the page: white paper on a gray base, like the windows in the app. It comes from a
+   little above and swings into its place, and it leaves quicker than it came. */
+/* Nothing on it is ever scaled: then the words would slide down in it while it comes. */
+.pop {
+  padding: 0;
+  border-radius: 26px;
+  background: #eff1f5;
+  color: #171717;
+  box-shadow:
+    0 0 0 1px rgb(20 30 80 / 0.1),
+    0 2px 6px rgb(10 20 80 / 0.05),
+    0 28px 64px rgb(10 20 80 / 0.18);
+  overflow: clip;
+  opacity: 0;
+  translate: 0 -8px;
+  transition:
+    opacity 160ms ease,
+    translate 160ms ease,
+    overlay 160ms allow-discrete,
+    display 160ms allow-discrete;
+}
+
+.pop[open] {
+  opacity: 1;
+  translate: 0;
+  transition:
+    opacity 180ms ease,
+    translate 420ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    overlay 420ms allow-discrete,
+    display 420ms allow-discrete;
+}
+
+@starting-style {
+  .pop[open] {
+    opacity: 0;
+    translate: 0 -24px;
+  }
+}
+
+.pop::backdrop {
+  background: rgb(240 243 250 / 0.62);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  transition:
+    opacity 200ms ease,
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+
+.pop[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  .pop[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+.pop-sheet {
+  border-radius: 26px 26px 20px 20px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.05),
+    0 1px 3px rgb(0 0 0 / 0.04);
+  overflow: clip;
+}
+
+/* It is as high as what was found */
+.doc-room {
+  scrollbar-width: none;
+}
+
+.doc-room[data-there] {
+  transition: height 260ms var(--ease-glide);
+}
+
+.doc-room[data-there] .doc-glow {
+  transition:
+    translate 180ms cubic-bezier(0.25, 1, 0.5, 1),
+    height 180ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* The list on small screens drops out of its bar */
+.doc-drop {
+  animation: doc-drop 260ms var(--ease-glide);
+}
+
+@keyframes doc-drop {
+  from {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-turn[data-way],
+  .doc-drop {
+    animation: none;
+  }
+}
