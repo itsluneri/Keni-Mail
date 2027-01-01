@@ -583,6 +583,32 @@ button {
   will-change: translate;
 }
 
+/* The window keeps its 16pt radius as the page zooms. Leave at least 4pt for the
+   inner curve and keep the scrolling list behind the same small corner covers. */
+:root[data-os='darwin']:not([data-full]) #root {
+  --inset: min(8px, 12px / var(--zoom, 1));
+  --foot: calc(16px / var(--zoom, 1) - var(--inset));
+  padding: 0 var(--inset) var(--inset);
+
+  &:not(:has(> .side-drawer)) > .card {
+    border-bottom-left-radius: var(--foot);
+    corner-bottom-left-shape: round;
+  }
+
+  &:not(:has(> .asks-drawer)) > .card,
+  & > .asks-drawer > .asks {
+    border-bottom-right-radius: var(--foot);
+    corner-bottom-right-shape: round;
+  }
+
+  &:not(:has(> .side-drawer)) > .card::before,
+  &:not(:has(> .asks-drawer)) > .card::after {
+    width: var(--foot);
+    height: var(--foot);
+    clip-path: shape(from 0 0, arc to 100% 100% of 100% ccw, line to 0 100%, close);
+  }
+}
+
 /* Dragging. In the row only the place stays, what was picked up floats above everything. */
 .row nav[data-moving] {
   overflow: visible;
