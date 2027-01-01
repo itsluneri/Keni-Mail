@@ -450,6 +450,7 @@ button {
 /* A mailbox has two of them: the light one for the mouse, and above it the one of the mailbox you are
    in, which glides from one to the next (line.ts). */
 .boxes nav .tab::before {
+  pointer-events: none;
   background: #e4e4e7;
   opacity: 0;
   scale: 1;
@@ -480,8 +481,8 @@ button {
   opacity: 0;
   scale: 0.9;
   transition:
-    opacity var(--fade),
-    scale var(--touch);
+    opacity 75ms ease-out,
+    scale 120ms ease-out;
 }
 
 .boxes nav .tab:hover::after {
