@@ -84,7 +84,7 @@ button:enabled:active:not([aria-disabled='true']) {
    AI have their place at the sides, and take none as long as they aren't there. */
 #root {
   display: grid;
-  grid-template: 50px minmax(0, 1fr) / auto minmax(0, 1fr) auto;
+  grid-template: minmax(auto, 50px) minmax(0, 1fr) / auto minmax(0, 1fr) auto;
   padding: 0 8px 8px;
   /* The search has its full size also while it is folded up. */
   overflow: clip;
@@ -93,7 +93,7 @@ button:enabled:active:not([aria-disabled='true']) {
 
 /* Without the accounts only the buttons of the window stand on top. */
 #root[data-bare] {
-  grid-template-rows: 40px minmax(0, 1fr);
+  grid-template-rows: minmax(auto, 40px) minmax(0, 1fr);
 }
 
 .accounts > :is(nav, .divider, .only-icon) {
