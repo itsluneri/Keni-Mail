@@ -57,6 +57,13 @@ export function settle(line: HTMLElement, before: Map<Element, DOMRect>, how = M
   }
 }
 
+/** Reveal the selection in the search field, anchored at its final center. */
+export function popTag(target: Element | null) {
+  if (!target || still()) return
+  target.animate({ scale: [0.82, 1] }, { duration: 265, easing: 'cubic-bezier(0.2, 0.88, 0.29, 1.42)' })
+  target.animate({ opacity: [0, 1] }, { duration: 105, easing: 'ease-out' })
+}
+
 /** From one place on the screen to its own. */
 export function glide(what: Element, from: DOMRect, how = MOVE, to = what.getBoundingClientRect()) {
   if (still()) return
