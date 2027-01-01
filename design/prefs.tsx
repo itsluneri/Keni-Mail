@@ -16,6 +16,7 @@ import { Looks, Mark } from './label.tsx'
 import { hasLogo, Logo, MakerLogo, makerOf } from './logo.tsx'
 import { post, siteOf } from './mails.ts'
 import { atButton, Menu, type At, type Item } from './menu.tsx'
+import { ROLL, still } from './motion.ts'
 import { PhonePage } from './phone.tsx'
 import { aboutRule, doesRule, fitsRule, patchOf } from './rules.ts'
 import {
@@ -449,6 +450,33 @@ const LOUD = [
   ['off', 'Off'],
 ] as const
 
+/** What could be typed there. Only its first word rolls over to the other one, the rest moves up to it. */
+function Hint({ not }: { not: boolean }) {
+  const hear = useRef<HTMLSpanElement>(null)
+  const silent = useRef<HTMLSpanElement>(null)
+  const rest = useRef<HTMLSpanElement>(null)
+  const was = useRef(not)
+  useLayoutEffect(() => {
+    if (was.current === not) return
+    was.current = not
+    if (still()) return
+    const wider = parseFloat(getComputedStyle(hear.current!).width)
+    const far = wider - parseFloat(getComputedStyle(silent.current!).width)
+    // Added to one that still runs, so switching back halfway doesn't make it jump.
+    rest.current!.animate(
+      { translate: [`${not ? far : -far}px 0`, '0 0'] },
+      { ...ROLL, composite: 'add' },
+    )
+  }, [not])
+  return (
+    <span className="who-hint" data-not={not || undefined} aria-hidden>
+      <span ref={hear}>Hear</span>
+      <span ref={silent}>Not</span>
+      <span ref={rest}>ida@mail.com or @shop.com</span>
+    </span>
+  )
+}
+
 /** Which mail one wants to hear: all of it, only from some, or all but theirs. */
 function Sounds() {
   const { sound, loud, owners } = settings.use()
@@ -502,18 +530,18 @@ function Sounds() {
                 </button>
               </span>
             ))}
-            <input
-              key="new"
-              className="input"
-              aria-label={how === 'only' ? 'Who makes a sound' : 'Who stays silent'}
-              spellCheck={false}
-              value={text}
-              placeholder={
-                how === 'only' ? 'Hear ida@mail.com or @shop.com' : 'Not ida@mail.com or @shop.com'
-              }
-              onChange={(e) => setText(e.target.value)}
-              onBlur={() => add(text)}
-            />
+            <div key="new" className="who-new">
+              <input
+                className="input"
+                aria-label={how === 'only' ? 'Who makes a sound' : 'Who stays silent'}
+                aria-placeholder="ida@mail.com or @shop.com"
+                spellCheck={false}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onBlur={() => add(text)}
+              />
+              {!text && <Hint not={how === 'except'} />}
+            </div>
           </Glides>
           {mine.length > 0 && (
             <div className="deeds">
