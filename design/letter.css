@@ -90,7 +90,7 @@
   visibility: hidden;
 }
 
-.list:is([data-place='docked'], [data-place='near']) {
+.list:is([data-place='docked'], [data-place='near'], [data-place='away'][data-slim]) {
   width: var(--beside);
 }
 
@@ -148,8 +148,11 @@
 .list-box > .pin {
   position: absolute;
   top: 5px;
-  left: calc(var(--beside) - 46px);
+  /* Ends where the cards of the mails end. */
+  left: calc(var(--beside) - 38px);
   z-index: 6;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px #e4e4e7;
   opacity: 0;
   visibility: hidden;
   transition:
@@ -163,27 +166,60 @@
   visibility: visible;
 }
 
-/* At the edge the list is a drawer, and its button comes and goes with it. */
+/* At the edge the list is a drawer, and its button comes and goes with it (list-motion.ts). */
 .list-box > .pin[data-drawer] {
   opacity: 1;
-  transition:
-    color var(--fade),
-    translate var(--move),
-    visibility 0s 300ms;
+  transition: color var(--fade);
 }
 
 .list-box > .pin[data-drawer]:not([data-on]) {
   translate: calc(-1 * var(--beside) - 32px) 0;
 }
 
-.list-box > .pin[data-drawer][data-on] {
-  transition:
-    color var(--fade),
-    translate 460ms cubic-bezier(0.25, 0.9, 0.25, 1);
-}
+/* Next to a mail everything in the list stands on two lines: what has a card starts and ends with the cards of
+   the mails, what is in it with their logos, names and times. The first line is as high as the button, with its
+   middle where that one has its own. Above every day are 16px, below it 10px. */
+.list:is([data-place='docked'], [data-place='near'], [data-place='away'][data-slim]) {
+  .list-sheet {
+    padding-top: 0;
+  }
 
-.list-box > .pin[aria-pressed='true'] {
-  color: #171717;
+  .day {
+    padding-top: 10px;
+  }
+
+  section + section > .day {
+    margin-top: 6px;
+  }
+
+  .above:has(> :not([data-goes])) {
+    padding-top: 5px;
+  }
+
+  .strip {
+    gap: 12px;
+    height: 30px;
+    margin: 0 0 6px;
+    padding: 0 0 0 14px;
+    border-radius: var(--round);
+  }
+
+  .above > .strip:first-child {
+    margin-right: 36px;
+  }
+
+  .strip-more {
+    display: none;
+  }
+
+  .senders {
+    gap: 6px;
+    margin: 0 0 6px;
+  }
+
+  .senders > div {
+    padding: 0 12px;
+  }
 }
 
 /* An open mail. Everything stands between the same two lines: the buttons, the subject and the mails. */

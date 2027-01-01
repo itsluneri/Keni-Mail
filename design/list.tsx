@@ -395,9 +395,41 @@ export function List(props: {
     setChosen(next)
     setNear(false)
   }
-  const later = (on: boolean) => {
+  const later = (on: boolean, wait = on ? 70 : 120) => {
     clearTimeout(edge.current)
-    edge.current = setTimeout(() => setNear(on), on ? 70 : 220)
+    goes.current = !on
+    edge.current = setTimeout(() => setNear(on), wait)
+  }
+  /** It was let go and only waits a moment. */
+  const goes = useRef(false)
+  const mouse = useRef({ x: 0, y: 0, at: 0 })
+  /** The list comes as soon as the mouse is on its way to the edge, not only once it is there. */
+  const reach = (e: PointerEvent<HTMLDivElement>) => {
+    const { x, y, at } = mouse.current
+    mouse.current = { x: e.clientX, y: e.clientY, at: e.timeStamp }
+    if (!reading || docked || e.buttons || e.pointerType === 'touch') return
+    const box = e.currentTarget.getBoundingClientRect()
+    if (near) {
+      // The mouse turned around before the list was below it, so it never left the list.
+      if (e.clientX - box.left > SIDE && !goes.current) later(false)
+      return
+    }
+    // The way back to all mails is up there, and the list would lie down on it.
+    if (e.clientY - box.top < 48 || (e.target as Element).closest('.write')) return
+    const far = e.clientX - box.left
+    const [dx, dy] = [e.clientX - x, e.clientY - y]
+    const arrives = far + (dx / Math.max(1, e.timeStamp - at)) * 120 < 0
+    if (far > 48 && !(far < 200 && arrives && -dx > Math.abs(dy))) return
+    clearTimeout(edge.current)
+    goes.current = false
+    setNear(true)
+  }
+  /** Who was too fast and is already past the edge gets the list too, and has a moment to come back to it. */
+  const leave = (e: PointerEvent<HTMLDivElement>) => {
+    if (!reading || docked) return
+    const past = e.clientX <= e.currentTarget.getBoundingClientRect().left + 16
+    if (past && !e.buttons) setNear(true)
+    later(false, past ? 900 : 120)
   }
 
   const days = useMemo(() => {
@@ -1098,7 +1130,11 @@ export function List(props: {
   const hush = useCallback(() => setSaid(undefined), [])
 
   const place = !reading ? 'full' : docked ? 'docked' : side ? 'near' : 'away'
-  const slim = isSlim(place) || !free
+  // On its way out, and as long as it waits at the edge, it keeps the look it had there.
+  const [narrow, setNarrow] = useState(false)
+  const keeps = place !== 'full' && (narrow || isSlim(place))
+  if (narrow !== keeps) setNarrow(keeps)
+  const slim = keeps || !free
   const sheet = (
     <Sheet
       key={view}
@@ -1171,6 +1207,10 @@ export function List(props: {
     <div
       ref={room}
       className="list-box"
+      onPointerMove={reach}
+      // Above the words of a mail nothing is heard of its moves, only that it came there.
+      onPointerOver={reach}
+      onPointerLeave={leave}
       style={{ '--left': docked ? `${SIDE}px` : '0px', '--beside': `${SIDE}px` } as CSSProperties}
     >
       {sheet}
@@ -1205,7 +1245,7 @@ export function List(props: {
           onClick={toggleBeside}
           onPointerEnter={() => docked || later(true)}
         >
-          <Sign name="sidebar" />
+          <Sign name="sidebar" size={16} />
         </button>
       )}
       {reading && !docked && (
