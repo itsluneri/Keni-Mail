@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createEngine } from '../src/engine/engine.ts'
+import { FREE } from '../src/shared/shop.ts'
 import type { EngineEvent, NewAccount } from '../src/shared/types.ts'
 
 const ME = 'support@acme.test'
@@ -164,6 +165,7 @@ async function setup(threads: Thread[]) {
   const events: EngineEvent[] = []
   const opened: string[] = []
   const engine = await createEngine({
+    shop: FREE,
     dir,
     encrypt: async (text) => text,
     decrypt: async (text) => text,

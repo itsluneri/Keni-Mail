@@ -472,12 +472,15 @@ export type EngineEvent =
   | { type: 'did'; text: string; undo: number; draftId: string; wait: number }
 
 export type License = {
-  state: 'none' | 'active' | 'ended'
+  /** `over` is a trial that has run out. */
+  state: 'none' | 'trial' | 'over' | 'active' | 'ended'
   needed: boolean
   key: string
   since: number
   used: number
   limit: number
+  /** When the trial is over. */
+  ends?: number
 }
 
 /** An address at Cloudflare. Its mail goes to the account. */
@@ -495,7 +498,11 @@ export type AccountPatch = {
 export type EngineApi = {
   license(): License
   activateLicense(key: string): Promise<License>
+  /** Everything works for a few days, once on each computer. */
+  startTrial(): License
   removeLicense(): Promise<License>
+  /** Where one can pay for more computers for the key that is used here. */
+  buyComputers(count: number): Promise<string>
   accounts(): Account[]
   discover(email: string, as?: Preferred): Promise<Discovery>
   domain(name: string): Promise<DomainInfo>

@@ -2,7 +2,7 @@ import { app, ipcMain, shell } from 'electron'
 import type { AppUpdater } from 'electron-updater'
 import { NO_UPDATE, plainNotes, type Update } from '../shared/update.ts'
 
-const DOWNLOADS = 'https://github.com/itsluneri/Keni-Mail-Downloads/releases/latest'
+const DOWNLOADS = 'https://keni.app/download'
 const EVERY = 4 * 3_600_000
 const MAC = process.platform === 'darwin'
 

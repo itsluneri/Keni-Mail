@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createEngine } from '../src/engine/engine.ts'
+import { FREE } from '../src/shared/shop.ts'
 import { blankDraft } from '../src/shared/draft.ts'
 import { blankRule, type Rule } from '../src/shared/rules.ts'
 import type { Draft, EngineEvent } from '../src/shared/types.ts'
@@ -37,6 +38,7 @@ async function start(boxes: Boxes) {
   const events: EngineEvent[] = []
   const open = () =>
     createEngine({
+      shop: FREE,
       dir,
       encrypt: async (text) => Buffer.from(text).toString('base64'),
       decrypt: async (text) => Buffer.from(text, 'base64').toString(),

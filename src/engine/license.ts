@@ -1,3 +1,4 @@
+import { SHOP } from '../shared/shop.ts'
 import type { License } from '../shared/types.ts'
 
 type Kept = {
@@ -10,6 +11,9 @@ type Kept = {
   limit?: number
 }
 
+/** `seen` is the latest time the app was running, so setting the clock back doesn’t add days. */
+type Trial = { start: number; seen: number }
+
 type Secret = { key: string; activation: string }
 
 type Answer = { status: number; data: Record<string, unknown> }
@@ -17,25 +21,42 @@ type Answer = { status: number; data: Record<string, unknown> }
 export type LicenseDeps = {
   api: string
   organization: string
-  devices?: string
+  /** The part of the website that talks to Polar for us. */
+  site?: string
   label: string
   read(): string
   write(value: string): void
+  /** The same for the days to try it, which stay known after a key was there. */
+  trial: { read(): string; write(value: string): void }
   encrypt(text: string): Promise<string>
   decrypt(text: string): Promise<string>
   changed(): void
 }
 
-const EVERY = 3 * 86_400_000
+const DAY = 86_400_000
+const EVERY = 3 * DAY
 export function createLicense(deps: LicenseDeps) {
-  const none = (): License => ({
-    state: 'none',
-    needed: !!deps.organization,
-    key: '',
-    since: 0,
-    used: 0,
-    limit: 0,
-  })
+  const trial = (): Trial | null => {
+    try {
+      const it = JSON.parse(deps.trial.read()) as Trial
+      return it.start > 0 && it.seen >= it.start ? it : null
+    } catch {
+      return null
+    }
+  }
+  const none = (now = Date.now()): License => {
+    const it = trial()
+    const ends = it ? it.start + SHOP.trial * DAY : 0
+    return {
+      state: !it ? 'none' : Math.max(now, it.seen) < ends ? 'trial' : 'over',
+      needed: !!deps.organization,
+      key: '',
+      since: it?.start ?? 0,
+      used: 0,
+      limit: 0,
+      ...(it && { ends }),
+    }
+  }
   const kept = (): Kept | null => {
     try {
       return JSON.parse(deps.read()) as Kept
@@ -72,9 +93,9 @@ export function createLicense(deps: LicenseDeps) {
   const busy = () => new Error('The shop didn’t answer properly. Try again in a moment.')
 
   async function devices(secret: Secret): Promise<{ used?: number; limit?: number }> {
-    if (!deps.devices) return {}
+    if (!deps.site || !secret.activation) return {}
     try {
-      const answer = await fetch(deps.devices, {
+      const answer = await fetch(`${deps.site}/devices`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({ key: secret.key, activation_id: secret.activation }),
@@ -122,6 +143,22 @@ export function createLicense(deps: LicenseDeps) {
 
   return {
     info,
+
+    /** Everything works for a few days. That is possible once. */
+    try(now = Date.now()): License {
+      if (kept()) return info()
+      if (trial()) throw new Error('You have tried Keni Mail on this computer already.')
+      deps.trial.write(JSON.stringify({ start: now, seen: now } satisfies Trial))
+      deps.changed()
+      return none(now)
+    },
+
+    /** Remembers how late it is while somebody tries it. */
+    look(now = Date.now()) {
+      const it = trial()
+      if (it && !kept() && now - it.seen > 10 * 60_000)
+        deps.trial.write(JSON.stringify({ ...it, seen: now } satisfies Trial))
+    },
 
     async activate(raw: string): Promise<License> {
       const key = raw.replace(/\s/g, '')
@@ -172,9 +209,36 @@ export function createLicense(deps: LicenseDeps) {
 
     async count() {
       const it = kept()
-      if (!it || it.ended || !deps.devices) return
+      if (!it || it.ended || !deps.site) return
       const found = await devices(JSON.parse(await deps.decrypt(it.sealed)) as Secret)
-      if (found.used !== undefined && found.used !== it.used) keep({ ...it, ...found })
+      const fresh =
+        (found.used !== undefined && found.used !== it.used) ||
+        (found.limit !== undefined && found.limit !== it.limit)
+      if (fresh) keep({ ...it, ...found })
+    },
+
+    /** Asks the website for a checkout that adds computers to this key. Gives back its address. */
+    async more(count: number): Promise<string> {
+      const it = kept()
+      if (!it || it.ended || !deps.site)
+        throw new Error('There is no license on this computer yet.')
+      const { key, activation } = JSON.parse(await deps.decrypt(it.sealed)) as Secret
+      let answer: Response
+      try {
+        answer = await fetch(`${deps.site}/computers`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ key, activation_id: activation, count }),
+          redirect: 'error',
+          signal: AbortSignal.timeout(20_000),
+        })
+      } catch (cause) {
+        throw new Error('The shop can’t be reached. Check your internet and try again.', { cause })
+      }
+      const data = (await answer.json().catch(() => ({}))) as { url?: unknown }
+      const url = typeof data.url === 'string' ? data.url : ''
+      if (!answer.ok || !/^https:\/\/([a-z-]+\.)?polar\.sh\//.test(url)) throw busy()
+      return url
     },
 
     async check(now = Date.now()) {

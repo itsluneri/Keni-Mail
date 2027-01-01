@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { Store } from '../src/engine/db.ts'
 import { createEngine } from '../src/engine/engine.ts'
+import { FREE } from '../src/shared/shop.ts'
 import type { Draft, EngineEvent, NewAccount, Sort } from '../src/shared/types.ts'
 import { startImap, startSmtp, type Boxes } from './servers.ts'
 
@@ -76,6 +77,7 @@ async function setup(
   const dir = await mkdtemp(join(tmpdir(), 'keni-mail-'))
   const events: EngineEvent[] = []
   const engine = await createEngine({
+    shop: FREE,
     dir,
     encrypt: async (text) => Buffer.from(text).toString('base64'),
     decrypt: async (text) => Buffer.from(text, 'base64').toString(),
@@ -418,6 +420,7 @@ test('closing does not wait for a server that never answers', async () => {
   store.close()
   const met = new Promise((done) => silent.once('connection', done))
   const engine = await createEngine({
+    shop: FREE,
     dir,
     encrypt: async (text) => text,
     decrypt: async (text) => text,
@@ -594,6 +597,7 @@ test('checks stored by an older version are read again', async () => {
       await engine.close()
 
       engine = await createEngine({
+        shop: FREE,
         dir: one.dir,
         encrypt: async (text) => Buffer.from(text).toString('base64'),
         decrypt: async (text) => Buffer.from(text, 'base64').toString(),
@@ -621,6 +625,7 @@ test('a saved password that can’t be read asks for a new sign-in', async () =>
     await until(() => one.api.accounts()[0]?.state === 'ready', 'sync')
     await engine.close()
     engine = await createEngine({
+      shop: FREE,
       dir: one.dir,
       encrypt: async (text) => Buffer.from(text).toString('base64'),
       decrypt: async () => Promise.reject(new Error('Error while decrypting the ciphertext')),
@@ -643,6 +648,7 @@ test('logos are looked up once and kept', async () => {
   const asked: string[] = []
   const dir = await mkdtemp(join(tmpdir(), 'keni-mail-'))
   const engine = await createEngine({
+    shop: FREE,
     dir,
     encrypt: async (text) => text,
     decrypt: async (text) => text,

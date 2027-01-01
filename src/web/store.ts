@@ -277,7 +277,8 @@ function keepPage(old: ThreadPage, next: ThreadPage): ThreadPage {
   return same && old.total === next.total && old.more === next.more ? old : { ...next, rows }
 }
 
-export const isLocked = ({ license }: State) => license.needed && license.state !== 'active'
+export const isLocked = ({ license }: State) =>
+  license.needed && license.state !== 'active' && license.state !== 'trial'
 
 const sorting = () => state.settings?.sort ?? 'newest'
 

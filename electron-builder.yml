@@ -25,6 +25,8 @@ electronFuses:
 protocols:
   - name: Email
     schemes: [mailto]
+  - name: Keni Mail
+    schemes: [keni-mail]
 mac:
   category: public.app-category.productivity
   target: dmg
