@@ -22,7 +22,7 @@ export type Mail = {
 }
 
 const KENI = 'hi@keni.app'
-const HOME = 'itsluneri@gmail.com'
+const HOME = 'me@yourname.com'
 export const ACCOUNTS = ['All', KENI, HOME]
 
 const HOUR = 60
