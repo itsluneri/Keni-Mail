@@ -29,63 +29,81 @@ export function slide(last: HTMLElement | null, account: HTMLElement) {
   )
 }
 
-/** The left and the right edge of the card behind the open mailbox, counted from the start of the row. */
-export type Edges = { left: number; right: number }
+type Pose = { x: number; w: number }
+export type CardStart = Pose & { velocity?: number }
 
-const edges = (tab: HTMLElement): Edges => ({
-  left: tab.offsetLeft,
-  right: tab.offsetLeft + tab.offsetWidth,
-})
+const pose = (tab: HTMLElement): Pose => ({ x: tab.offsetLeft, w: tab.offsetWidth })
+const clamp = (x: number, low = 0, high = 1) => Math.max(low, Math.min(x, high))
 
-let card: { run: Animation; from: Edges; to: Edges } | undefined
+let card: { run: Animation; time: number; frame: (t: number) => Pose } | undefined
 
-/** Where that card is right now, also while it still moves. */
-export function cardAt(tab: HTMLElement): Edges {
-  const { left, right } = edges(tab)
-  if (!card) return { left, right }
-  const rest = 1 - (card.run.effect!.getComputedTiming().progress ?? 1)
-  return {
-    left: left + (card.from.left - card.to.left) * rest,
-    right: right + (card.from.right - card.to.right) * rest,
-  }
+/** Sample the moving center before React changes the selected mailbox. */
+export function cardAt(tab: HTMLElement): CardStart {
+  if (!card) return pose(tab)
+  const { run, time, frame } = card
+  const t = clamp(Number(run.currentTime ?? 0) / time)
+  if (t === 1) return pose(tab)
+  const a = frame(t)
+  const b = frame(Math.max(0, t - 0.005))
+  return { ...a, velocity: (a.x - b.x + (a.w - b.w) * 0.5) / (0.005 * time) }
 }
 
-const TALL = 30
-const CORNER = 15
+// Overlap each fixed 15px end by a pixel so fractional translations never open a seam.
+const transforms = ({ x, w }: Pose) => [
+  `translate3d(${x}px,0,0)`,
+  `translate3d(${x + 14}px,0,0) scaleX(${(w - 28) / 32})`,
+  `translate3d(${x + w - 15}px,0,0)`,
+]
 
-/** The shape from shape.css in numbers. */
-const cut = (left: number, right: number) => {
-  const near = CORNER * 0.255
-  const to = (x: number, y: number) => `${x}px ${y}px`
-  return `shape(from ${to(left + CORNER, 0)}, line to ${to(right - CORNER, 0)}, curve to ${to(right, CORNER)} with ${to(right - near, 0)} / ${to(right, near)}, line to ${to(right, TALL - CORNER)}, curve to ${to(right - CORNER, TALL)} with ${to(right, TALL - near)} / ${to(right - near, TALL)}, line to ${to(left + CORNER, TALL)}, curve to ${to(left, TALL - CORNER)} with ${to(left + near, TALL)} / ${to(left, TALL - near)}, line to ${to(left, CORNER)}, curve to ${to(left + CORNER, 0)} with ${to(left, near)} / ${to(left + near, 0)}, close)`
-}
-
-/** The card glides over from the last mailbox and takes the width of the new one on the way. */
-export function slideCard(row: HTMLElement, tab: HTMLElement, from: Edges) {
-  const interrupted = card?.run.playState === 'running'
-  card?.run.cancel()
+/** Coast. Sample the browser's curve once per keyframe, then let the compositor play it. */
+export function slideCard(row: HTMLElement, tab: HTMLElement, from: CardStart) {
   if (still()) return
-  const to = edges(tab)
-  const left = from.left - to.left
-  const right = from.right - to.left
-  const wide = tab.offsetWidth
-  // It has room for both places and is cut out of that, so its corners never get squeezed.
-  const start = Math.min(0, left)
-  const end = Math.max(wide, right)
-  const room = { left: `${start}px`, right: `${wide - end}px` }
-  row.dataset.slides = ''
-  const run = tab.animate(
-    [
-      { ...room, clipPath: cut(left - start, right - start) },
-      { ...room, clipPath: cut(-start, wide - start) },
-    ],
-    { duration: interrupted ? 140 : 190, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', pseudoElement: '::before' },
-  )
-  const mine = { run, from, to }
-  card = mine
-  run.onfinish = run.oncancel = () => {
-    if (card !== mine) return
-    card = undefined
-    delete row.dataset.slides
+  const to = pose(tab)
+  const dist = to.x + to.w / 2 - from.x - from.w / 2
+  const length = Math.abs(dist)
+  const interrupted = from.velocity !== undefined
+  const time = 300 * (1 + clamp((length - 90) / 1200, 0, 0.24)) * (interrupted ? 0.84 : 1)
+  const effect = new KeyframeEffect(null, null, {
+    duration: 1000,
+    fill: 'both',
+    easing: 'cubic-bezier(0.534, 0.211, 0.216, 1)',
+  })
+  const clock = new Animation(effect)
+  const ease = (t: number) => {
+    clock.currentTime = t * 1000
+    return effect.getComputedTiming().progress!
   }
+  const gain = clamp((from.velocity ?? 0) * time, -length * 2.7, length * 2.7)
+  const initial = dist * (ease(0.005) - ease(0)) / 0.005
+  const carry = interrupted ? (gain - initial) * 0.84 : 0
+  const stretch = Math.min(1, length / 72)
+  function frame(t: number) {
+    const p = ease(t)
+    const widthAt = ease(clamp(t - 0.12 * t * (1 - t) * 1.8))
+    const w = Math.max(32, from.w + (to.w - from.w) * widthAt + stretch * 16 * t ** 2 * (1 - t) ** 2)
+    const x = from.x + (from.w - w) / 2 + dist * p + carry * t * (1 - t) ** 5
+    return { x, w }
+  }
+
+  const count = Math.ceil(time / 4)
+  const keys = Array.from({ length: count + 1 }, (_, i) => transforms(frame(i / count)))
+  const surface = document.createElement('span')
+  surface.className = 'mailbox-surface'
+  surface.setAttribute('aria-hidden', 'true')
+  row.append(surface)
+  const runs = [0, 1, 2].map((i) => {
+    const part = document.createElement('i')
+    surface.append(part)
+    return part.animate({ transform: keys.map((k) => k[i]!) }, { duration: time, fill: 'both' })
+  })
+  const run = runs[0]!
+  card = { run, time, frame }
+  function stop() {
+    if (card?.run !== run) return
+    card = undefined
+    for (const animation of runs) animation.cancel()
+    surface.remove()
+  }
+  run.onfinish = run.oncancel = stop
+  return stop
 }

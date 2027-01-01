@@ -140,6 +140,7 @@ button:enabled:active:not([aria-disabled='true']) {
 
 /* Use the row's padding for the rising tab, even when the names scroll horizontally. */
 .boxes nav {
+  position: relative;
   margin-block: -8px;
   padding-block: 8px;
 }
@@ -469,53 +470,93 @@ button:enabled:active:not([aria-disabled='true']) {
   box-shadow: none;
 }
 
-/* A mailbox has two of them: the light one for the mouse, and above it the one of the mailbox you are
-   in, which glides from one to the next (line.ts). */
+/* Keep the hover behind the moving selection and both below every label. */
+.boxes nav .tab {
+  isolation: auto;
+  will-change: auto;
+  filter: none !important;
+  transition: color 155ms ease;
+}
+
 .boxes nav .tab::before {
   pointer-events: none;
   background: #e4e4e7;
   opacity: 0;
   scale: 1;
-  transition: opacity var(--fade);
-}
-
-.boxes nav .tab[aria-current]::before {
-  opacity: 1;
-}
-
-.boxes nav[data-slides] .tab::before {
   transition: none;
 }
 
-/* On its way it passes below the names of the others. */
-.boxes nav[data-slides] .tab[aria-current] {
+.boxes nav:not(:has(.mailbox-surface)) .tab[aria-current]::before {
+  opacity: 1;
+}
+
+.mailbox-surface {
+  position: absolute;
+  top: 50%;
+  margin-top: -15px;
+  left: 0;
+  width: 0;
+  height: 30px;
   z-index: -1;
-  will-change: translate;
+  pointer-events: none;
+}
+
+.mailbox-surface i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 15px;
+  transform-origin: 0 50%;
+  background: #e4e4e7;
+  corner-shape: superellipse(1.46);
+  will-change: transform;
+}
+
+.mailbox-surface i:first-child {
+  border-radius: 15px 0 0 15px;
+}
+
+.mailbox-surface i:nth-child(2) {
+  width: 32px;
+}
+
+.mailbox-surface i:last-child {
+  border-radius: 0 15px 15px 0;
 }
 
 .boxes nav .tab::after {
   content: '';
   position: absolute;
   inset: 0;
+  pointer-events: none;
   z-index: -2;
   border-radius: inherit;
   background: #f4f4f5;
   opacity: 0;
-  scale: 0.9;
+  scale: 0.96;
   transition:
-    opacity 75ms ease-out,
-    scale 120ms ease-out;
+    opacity 108ms ease-out,
+    scale 108ms ease-out,
+    background-color 65ms ease-out;
 }
 
-.boxes nav .tab:hover::after {
+.boxes nav .tab:not([aria-current]):hover::after {
   opacity: 1;
   scale: 1;
 }
 
-/* Below the gray one it isn't needed, and two edges on each other would look rough. It is only hidden and
-   keeps its opacity: after a click it has to be there at once, until the gray one has come over. */
-.boxes nav:not([data-slides]) .tab[aria-current]::after {
-  visibility: hidden;
+.boxes nav .tab:not([aria-current]):active::after {
+  background-color: #e8e8eb;
+}
+
+.boxes nav .tab[aria-current]::after {
+  scale: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boxes nav .tab,
+  .boxes nav .tab::after {
+    transition: none;
+  }
 }
 
 .accounts .tab[data-icon='close']::before {
@@ -601,7 +642,8 @@ button:enabled:active:not([aria-disabled='true']) {
   scale: -1 1;
 }
 
-.row[data-ready] :is(nav > .tab, .divider, .only-icon),
+.accounts[data-ready] nav > .tab,
+.row[data-ready] :is(.divider, .only-icon),
 .ghost {
   will-change: translate;
 }
