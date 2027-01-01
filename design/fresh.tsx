@@ -1,13 +1,17 @@
 import './fresh.css'
-import { useEffect, useState } from 'react'
-import { Glides } from './glides.tsx'
-import type { Content } from './menu.tsx'
-import { MOVE } from './motion.ts'
+import { useEffect, useState, type CSSProperties } from 'react'
+import apps from '../website/src/assets/docs/apps.webp'
+import finder from '../website/src/assets/docs/finder.webp'
+import inbox from '../website/src/assets/docs/inbox.webp'
+import needs from '../website/src/assets/docs/needs.webp'
+import sideways from '../website/src/assets/docs/side.webp'
+import { PaperBlur } from './controls.tsx'
+import { desk, openSettings, ui } from './desk.ts'
 import { settings } from './settings.ts'
+import { Sign } from './signs.tsx'
+import { NEEDS } from './sorting.ts'
 import { source } from './source.ts'
-
-/** One update, as it stands at keni.app/changelog. */
-type Update = { day: string; title: string; text: string; points: string[] }
+import { merged, OURS, type Update } from './updates.ts'
 
 const PAGE = 'https://keni.app/changelog'
 const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -27,111 +31,171 @@ function read(html: string): Update[] {
       text: plain(one.querySelector('h2 ~ p')),
       points: Array.from(one.querySelectorAll('li'), plain).filter(Boolean),
     }
-  }).filter(({ title }) => title)
+  }).filter(({ day, title }) => title && /^\d{4}-\d\d-\d\d$/.test(day))
 }
 
 let asked: Promise<Update[]> | undefined
-/** What has come back, so the next time it is there at once. */
-let known: Update[] | undefined
-export function updates() {
+/** What came with the app, and whatever the website has told since. So there is always something to read. */
+let known = OURS
+function updates() {
   asked ??= source
     .changelog()
-    .then((html) => (known = read(html)))
-    .catch((error: unknown) => {
-      // The next one who asks tries again.
+    .then((html) => (known = merged(OURS, read(html))))
+    .catch(() => {
+      // Without internet there is still what came with the app. The next one who asks tries again.
       asked = undefined
-      throw error
+      return known
     })
   return asked
+}
+
+function useUpdates() {
+  const [all, setAll] = useState(known)
+  useEffect(() => {
+    let live = true
+    void updates().then((found) => live && setAll(found))
+    return () => {
+      live = false
+    }
+  }, [])
+  return all
 }
 
 /** Whether there is an update one hasn't read about yet. */
 export function useFresh() {
   const { news } = settings.use()
-  const [last, setLast] = useState('')
-  useEffect(() => {
-    let live = true
-    void updates().then(
-      ([first]) => live && setLast(first?.day ?? ''),
-      () => {},
-    )
-    return () => {
-      live = false
-    }
-  }, [])
-  return !!last && last !== news
+  const [first] = useUpdates()
+  return !!first && first.day > news
 }
 
-function Fresh() {
-  const [all, setAll] = useState(known)
-  const [failed, setFailed] = useState(false)
-  const load = () => {
-    setFailed(false)
-    const start = performance.now()
-    // The card first gets here, and only then what stands in it changes.
-    const then = (run: () => void) =>
-      setTimeout(run, Math.max(0, MOVE.duration + 50 - (performance.now() - start)))
-    updates().then(
-      (found) => {
-        if (found[0]) settings.save({ news: found[0].day })
-        if (!all) then(() => setAll(found))
+/** A part of a picture: how wide it is next to its card, and which part of it one sees. */
+const part = (src: string, wide: number, at: string): CSSProperties => ({
+  backgroundImage: `url("${src}")`,
+  backgroundSize: `${wide}%`,
+  backgroundPosition: at,
+})
+
+/** What one can try right from here. */
+function Tries({ leave }: { leave: () => void }) {
+  const { ai, layout } = settings.use()
+  const side = layout === 'side'
+  const all = [
+    {
+      title: 'See who waits for you',
+      text: 'Needs you collects every mail that still wants an answer.',
+      does: 'Open Needs you',
+      look: part(needs, 155, '0 0'),
+      run: () => {
+        leave()
+        desk.go(NEEDS)
       },
-      () => then(() => setFailed(true)),
-    )
-  }
-  useEffect(load, [])
+    },
+    {
+      title: 'Do anything by typing it',
+      text: 'Write, search, switch accounts or change a setting.',
+      does: 'Try it',
+      look: part(finder, 150, '50% 24%'),
+      run: () => ui.save({ panel: undefined, finder: true }),
+    },
+    {
+      title: 'Put your mailboxes on the side',
+      text: 'See all of them at a glance, or keep them on top.',
+      does: side ? 'Move them to the top' : 'Move them to the side',
+      look: part(sideways, 155, '0 0'),
+      run: () => {
+        leave()
+        settings.save({ layout: side ? 'top' : 'side' })
+      },
+    },
+    ...(ai
+      ? [
+          {
+            title: 'Use your mail in Claude',
+            text: 'Connect an AI app. It asks you before it sees your mail.',
+            does: 'Connect an app',
+            look: part(apps, 125, '50% 84%'),
+            run: () => openSettings('ai'),
+          },
+        ]
+      : []),
+  ]
   return (
-    <Glides className="fresh" of={failed ? 'failed' : !!all} swaps>
-      {failed ? (
-        <article key="failed">
-          <p>The changelog can’t be reached right now.</p>
-          <button type="button" className="pill" onClick={load}>
-            Try again
-          </button>
-        </article>
-      ) : all ? (
-        all.map(({ day, title, text, points }) => (
-          <article key={day}>
-            <time dateTime={day}>{date.format(new Date(`${day}T12:00`))}</time>
-            <h3>{title}</h3>
-            <p>{text}</p>
-            {points.length > 0 && (
-              <ul>
-                {points.map((one) => (
-                  <li key={one}>{one}</li>
-                ))}
-              </ul>
-            )}
-          </article>
-        ))
-      ) : (
-        <article
-          key="waits"
-          className="fresh-waits"
-          role="status"
-          aria-label="Getting the changelog"
-        >
-          <i />
-          <i />
-          <i />
-        </article>
-      )}
-    </Glides>
+    <div className="tries">
+      {all.map(({ title, text, does, look, run }) => (
+        <button key={title} type="button" onClick={run}>
+          <i style={look} />
+          <b>{title}</b>
+          <span>{text}</span>
+          <em>{does}</em>
+        </button>
+      ))}
+    </div>
   )
 }
 
-/** Comes instead of the menu it is opened from, and goes back to it. */
-export const freshMenu = (back: () => void): Content => ({
-  title: 'What’s new',
-  back,
-  wide: 380,
-  body: () => <Fresh />,
-  sheet: [],
-  base: [
-    {
-      label: 'Open keni.app/changelog',
-      icon: 'web',
-      run: () => source.open(PAGE),
-    },
-  ],
-})
+const Points = ({ of }: { of: string[] }) =>
+  of.length > 0 && (
+    <ul>
+      {of.map((one) => (
+        <li key={one}>{one}</li>
+      ))}
+    </ul>
+  )
+
+const Day = ({ of }: { of: string }) => (
+  <time dateTime={of}>{date.format(new Date(`${of}T12:00`))}</time>
+)
+
+/** Everything that's new, the latest update big on top and the ones before it below. */
+export function Fresh({ leave }: { leave: () => void }) {
+  const [first, ...before] = useUpdates()
+  const day = first?.day
+  useEffect(() => {
+    if (day && day > settings.get().news) settings.save({ news: day })
+  }, [day])
+  if (!first) return null
+  const launch = OURS.at(-1)!.day
+  const tries = (one: Update) => one.day === launch && <Tries leave={leave} />
+  return (
+    <>
+      <div className="paper-box">
+        <div className="paper-cut">
+          <div className="paper fresh">
+            <article>
+              <header>
+                <Day of={first.day} />
+                <h2>{first.title}</h2>
+                <p>{first.text}</p>
+                <img src={inbox} alt="" width={1920} height={1240} draggable={false} />
+              </header>
+              <div className="fresh-sheet">
+                <Points of={first.points} />
+                {tries(first)}
+              </div>
+            </article>
+            {before.map((one) => (
+              <article key={one.day} className="fresh-before">
+                <Day of={one.day} />
+                <h3>{one.title}</h3>
+                <p>{one.text}</p>
+                <Points of={one.points} />
+                {tries(one)}
+              </article>
+            ))}
+          </div>
+          <PaperBlur top />
+          <PaperBlur />
+        </div>
+        <button type="button" className="fresh-close" aria-label="Close" onClick={leave}>
+          <Sign name="close" />
+        </button>
+      </div>
+      <div className="dialog-base">
+        <button type="button" className="tab" onClick={() => source.open(PAGE)}>
+          <Sign name="web" size={16} />
+          Open keni.app/changelog
+        </button>
+      </div>
+    </>
+  )
+}

@@ -133,6 +133,12 @@ function deeds(): Deed[] {
       run: () => openSettings('keys'),
     },
     {
+      label: 'What’s new',
+      icon: 'gift',
+      also: 'changelog updates',
+      run: () => ui.save({ panel: { name: 'news' } }),
+    },
+    {
       label: 'Support',
       icon: 'help',
       also: 'help problem bug idea feedback',

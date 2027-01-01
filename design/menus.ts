@@ -79,7 +79,6 @@ export const moreMenu = (o: {
   pickUp: (name: string, e: PointerEvent, word: HTMLElement) => void
   /** There is news. */
   fresh: boolean
-  news: () => void
 }): Content => {
   const line = (name: string): Item => {
     const { icon, color } = boxOf(name)
@@ -93,7 +92,12 @@ export const moreMenu = (o: {
     }
   }
   const about: Item[] = [
-    { label: 'What’s new', icon: 'gift', ...(o.fresh && { fresh: true }), run: o.news },
+    {
+      label: 'What’s new',
+      icon: 'gift',
+      ...(o.fresh && { fresh: true }),
+      run: () => ui.save({ panel: { name: 'news' } }),
+    },
     { label: 'Support', icon: 'help', run: () => desk.write('support') },
   ]
   if (o.side) return { sheet: about }
