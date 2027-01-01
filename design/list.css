@@ -51,6 +51,23 @@
   pointer-events: none;
 }
 
+/* Its words from the other layout, for the moment in which they fade. Everything else glides below them. */
+.list[data-rest] {
+  z-index: 1;
+  overflow: hidden;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+  /* Its gray cards never make the names below them paler. */
+  mix-blend-mode: multiply;
+}
+
+/* The words of a strip get longer when the list gets wide, and reach to where its button was. */
+.list[data-rest][data-slim] .strip > .tab,
+.list[data-rest] :is(.mail-mark, .mail-who, .strip > :not(.tab)) {
+  visibility: hidden;
+}
+
 /* What is further down fades out in front of the edge. */
 .list::after {
   content: '';

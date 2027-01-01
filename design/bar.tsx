@@ -9,12 +9,17 @@ import {
 } from 'react'
 import { FADE, MOVE, still } from './motion.ts'
 
+/** Until the last button has come to rest after the bar sprang up. */
+const RISE = 760
+
 type Said = { name: string; children: ReactNode }
 
 /** What it says has a name. Another name is something else, and the bar changes into it.
     Without one it folds up, still showing the last thing it said. */
 export function Bar(props: {
   name: string | undefined
+  /** How much at the left isn't its page, if that isn't what it is for everything else. */
+  left?: number | undefined
   /** It goes by itself after a while, unless the mouse is on it. Starts again with every `again`. */
   gone?: (() => void) | undefined
   again?: unknown
@@ -22,13 +27,16 @@ export function Bar(props: {
   stay?: number | undefined
   /** Another one stands below it, or whatever is being written. */
   high?: boolean
+  /** It springs up from below the edge in its full width, and goes back down there. */
+  dock?: boolean
   children?: ReactNode
 }) {
-  const { name, gone, again, stay = 6000, high = false, children } = props
+  const { name, gone, again, stay = 6000, high = false, dock = false, children } = props
   const [now, setNow] = useState<Said>()
   const [old, setOld] = useState<Said>()
   const [held, setHeld] = useState(false)
   const [wide, setWide] = useState(42)
+  const [rising, setRising] = useState(false)
   const said = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const was = useRef(high)
@@ -44,8 +52,18 @@ export function Bar(props: {
   }
 
   useLayoutEffect(() => {
-    if (said.current) setWide(name === undefined ? 42 : said.current.offsetWidth)
+    if (!said.current || (dock && name === undefined)) return
+    setWide(name === undefined ? 42 : said.current.offsetWidth)
   }, [now, name])
+  useLayoutEffect(() => {
+    if (!dock || !now) return
+    setRising(true)
+    const done = setTimeout(() => setRising(false), RISE)
+    return () => {
+      clearTimeout(done)
+      setRising(false)
+    }
+  }, [dock, !now])
 
   useEffect(() => {
     if (!old) return
@@ -70,9 +88,16 @@ export function Bar(props: {
       ref={box}
       className="bar"
       data-high={high || undefined}
+      data-dock={dock || undefined}
+      data-rising={rising || undefined}
       role="status"
       data-gone={name === undefined || undefined}
-      style={{ '--bar': `${wide}px` } as CSSProperties}
+      style={
+        {
+          '--bar': `${wide}px`,
+          ...(props.left !== undefined && { '--left': `${props.left}px` }),
+        } as CSSProperties
+      }
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
     >
