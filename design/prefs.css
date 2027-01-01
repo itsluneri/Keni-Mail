@@ -6,7 +6,6 @@
 .prefs .paper {
   /* So a page on its way out is cut off at its edge. */
   position: relative;
-  border-radius: var(--round-card) var(--round-card) 20px 20px;
 }
 
 .pages {

@@ -105,7 +105,9 @@ function showAll(from: Element, to: Element) {
   const room = from.closest('.paper')
   if (!room) return
   const { top, bottom } = room.getBoundingClientRect()
-  const below = to.getBoundingClientRect().bottom + 14 - bottom
+  // It can go on below the edge that one sees.
+  const hidden = parseFloat(getComputedStyle(room).scrollPaddingBottom) || 0
+  const below = to.getBoundingClientRect().bottom + 14 - (bottom - hidden)
   const above = from.getBoundingClientRect().top - top - 58
   if (below > 0) scrollTo(room, room.scrollTop + Math.max(0, Math.min(below, above)))
 }
@@ -313,7 +315,7 @@ export function Drawer(props: { open: boolean; className: string; children: Reac
 export const PaperBlur = () => (
   <div className="paper-blur" aria-hidden>
     {[0.016, 0.061, 0.126, 0.207, 0.3, 0.405, 0.519, 0.643].map((weight, i) => (
-      <i key={i} style={{ '--start': `${i * 12.5}%`, '--weight': weight } as CSSProperties} />
+      <i key={i} style={{ '--start': `${i * 9}px`, '--weight': weight } as CSSProperties} />
     ))}
   </div>
 )
