@@ -24,6 +24,7 @@ import { desk, openSettings } from './desk.ts'
 import { deedOf } from './keymap.ts'
 import { atButton, Menu, type At, type Content, type Item } from './menu.tsx'
 import { laterMenu } from './menus.ts'
+import { openComposer, openSuggestions } from './write-motion.ts'
 import { FADE, LATE, MOVE, still } from './motion.ts'
 import { REWRITES } from './rewrites.ts'
 import { homeOf, nextId, senderOf, senders, settings } from './settings.ts'
@@ -166,13 +167,6 @@ export function Write(props: {
 
   // As long as it grows, the words of the bar lie on top of it, see bar.css.
   useLayoutEffect(() => {
-    const it = box.current!
-    it.dataset.grows = ''
-    const done = setTimeout(() => delete it.dataset.grows, MOVE.duration + 100)
-    return () => clearTimeout(done)
-  }, [])
-
-  useLayoutEffect(() => {
     const it = editor.current!
     it.innerHTML = draft.html
     document.execCommand('defaultParagraphSeparator', false, 'div')
@@ -186,16 +180,18 @@ export function Write(props: {
     select(end)
   }, [])
 
-  // It starts as the bar it comes out of, the same white pill in the same place, grows, and shows what stands on
-  // it once there is room for that. On the way out all of it runs backwards. It is never see-through, so nothing
-  // that was there before can be seen in it. Without a bar it does what a bar does: it opens out of a small one.
+  // Open from the bottom. A settled draft still folds back into the bar.
   useLayoutEffect(() => {
     const it = box.current!
     if (still()) return gone?.()
+    if (!gone) {
+      opening.current = openComposer(it)
+      return
+    }
     // Closed while it still opens, it goes back from where it is.
-    const live = opening.current.filter((run) => run.playState === 'running')
+    const live = opening.current.some(run => run.playState === 'running') ? opening.current : []
     opening.current = []
-    if (gone && live.length) {
+    if (live.length) {
       for (const run of live) {
         run.effect!.updateTiming({ fill: 'both' })
         run.reverse()
@@ -206,10 +202,10 @@ export function Write(props: {
     const { offsetWidth: wide, offsetHeight: tall } = it
     const bar = it.parentElement!.querySelector<HTMLElement>('.bar-in:not([data-old])')
     const side = (wide - Math.min(bar?.offsetWidth ?? 42, wide)) / 2
-    const way = (small: Keyframe, full: Keyframe) => (gone ? [full, small] : [small, full])
-    const move = { ...MOVE, fill: gone ? 'forwards' : 'none' } as const
-    const first = gone ? ({ ...FADE, fill: 'forwards' } as const) : FADE
-    const second = gone ? ({ ...LATE, fill: 'forwards' } as const) : LATE
+    const way = (small: Keyframe, full: Keyframe) => [full, small]
+    const move = { ...MOVE, fill: 'forwards' } as const
+    const first = { ...FADE, fill: 'forwards' } as const
+    const second = { ...LATE, fill: 'forwards' } as const
     /** Cut out of the full size, with the same corners on the way. */
     const cut = (edge: number, small: number, full: number) =>
       way(
@@ -233,16 +229,12 @@ export function Write(props: {
       move,
     )
     for (const one of it.querySelectorAll('.write-paper > *, .write-base > *'))
-      one.animate(way({ opacity: 0 }, { opacity: 1 }), gone ? first : second)
+      one.animate(way({ opacity: 0 }, { opacity: 1 }), first)
     if (!bar) {
       it.animate(way({ translate: '0 12px' }, { translate: '0 0' }), move)
-      it.animate(way({ opacity: 0 }, { opacity: 1 }), gone ? second : first)
+      it.animate(way({ opacity: 0 }, { opacity: 1 }), second)
     }
-    if (gone) moves.onfinish = gone
-    else
-      opening.current = it
-        .getAnimations({ subtree: true })
-        .filter((run) => !(run instanceof CSSTransition) && !(run instanceof CSSAnimation))
+    moves.onfinish = gone
   }, [!gone])
   // The mail above gets as much room below it as this takes.
   useLayoutEffect(() => {
@@ -942,10 +934,9 @@ function People(props: {
   const row = useRef<HTMLElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const born = useRef(performance.now())
-  const soon = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const suggestions = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (props.eager) field.current!.focus({ preventScroll: true })
-    return () => clearTimeout(soon.current)
   }, [])
   const query = text.trim().toLowerCase()
   const [known, setKnown] = useState<Address[]>([])
@@ -994,12 +985,21 @@ function People(props: {
   const [list, setList] = useState<{ found: Address[]; left: number; top: number }>()
   useLayoutEffect(() => {
     if (names) {
-      const { left, bottom } = row.current!.getBoundingClientRect()
-      return setList({ found, left, top: bottom + 4 })
+      // Measure before transforms. The list shares the composer's scale and origin.
+      let left = 0
+      let top = row.current!.offsetHeight + 4
+      for (let node = row.current; node && !node.classList.contains('write'); node = node.offsetParent as HTMLElement | null) {
+        left += node.offsetLeft
+        top += node.offsetTop
+      }
+      return setList({ found, left, top })
     }
     const done = setTimeout(() => setList(undefined), FADE.duration)
     return () => clearTimeout(done)
   }, [names])
+  useLayoutEffect(() => {
+    if (list && names) return openSuggestions(suggestions.current!, performance.now() - born.current)
+  }, [!!list, !!names])
   // A name that was picked flies from the list into its place.
   const start = useRef<DOMRect>(undefined)
   useLayoutEffect(() => {
@@ -1033,13 +1033,8 @@ function People(props: {
         value={text}
         aria-label={label}
         spellCheck={false}
-        onFocus={() => {
-          // The line itself comes first, and the people once it is there.
-          if (performance.now() - born.current > MOVE.duration) return setOn(true)
-          soon.current = setTimeout(() => setOn(true), MOVE.duration)
-        }}
+        onFocus={() => setOn(true)}
         onBlur={() => {
-          clearTimeout(soon.current)
           setOn(false)
           const typed = parse(text)
           if (typed.length) add(typed)
@@ -1059,6 +1054,7 @@ function People(props: {
       {list &&
         createPortal(
           <div
+            ref={suggestions}
             className="suggest"
             data-gone={!names || undefined}
             style={{ left: list.left, top: list.top }}
@@ -1084,7 +1080,7 @@ function People(props: {
               </button>
             ))}
           </div>,
-          document.getElementById('root')!,
+          row.current!.closest('.write')!,
         )}
     </Glides>
   )

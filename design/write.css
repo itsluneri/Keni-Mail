@@ -1,5 +1,6 @@
 /* What is being written. It stands where the bar was, as wide as the mail above it. */
 .write {
+  transform-origin: bottom center;
   --wide: min(760px, 100% - var(--left, 0px) - 32px);
   position: absolute;
   bottom: 20px;
@@ -353,7 +354,8 @@
 
 /* The people one writes with, below the field. It comes and goes like every menu. */
 .suggest {
-  position: fixed;
+  transform-origin: bottom center;
+  position: absolute;
   z-index: 22;
   display: grid;
   min-width: 280px;
@@ -363,21 +365,12 @@
   box-shadow:
     0 0 0 1px var(--rim),
     var(--float);
-  transition:
-    opacity var(--fade),
-    translate var(--touch);
+  transition: opacity var(--fade);
 }
 
 .suggest[data-gone] {
   opacity: 0;
   pointer-events: none;
-}
-
-@starting-style {
-  .suggest {
-    opacity: 0;
-    translate: 0 -4px;
-  }
 }
 
 .suggest > button {
