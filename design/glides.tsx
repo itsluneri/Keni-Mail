@@ -23,6 +23,15 @@ type Stood = {
 
 const MINE = 'glides'
 const move = { ...MOVE, id: MINE }
+/** What is in a row with `data-cascades` rises one after the other, from left to right. */
+const RISE = { duration: 640, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' } as const
+const cascade = (row: HTMLElement) =>
+  Array.from(row.children).forEach((one, n) =>
+    one.animate(
+      { opacity: [0, 1], translate: ['0 14px', '0 0'] },
+      { ...RISE, delay: 120 + n * 65 },
+    ),
+  )
 
 /** Cut off from below. All of it open, one also sees its fine edge and a small shadow. */
 const cut = (open: number) => `inset(-8px -8px calc(${100 * (1 - open)}% - ${8 * open}px) -8px)`
@@ -169,6 +178,10 @@ function play(
     }
     if (how.floats || !alone(part, now)) {
       part.animate({ opacity: [0, 1] }, { ...(grows ? LATE : FADE), id: MINE })
+      continue
+    }
+    if (part.dataset.cascades !== undefined) {
+      cascade(part)
       continue
     }
     // The same thing is just folding here. Then this one opens again from where that one is.

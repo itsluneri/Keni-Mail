@@ -48,37 +48,45 @@
   transition: none;
 }
 
-/* The sky that comes out of a button or a dot, and goes back into one. */
-.flood {
+/* The sky that melts in over everything, and the blur that goes ahead of it. See melt.ts. */
+.flood,
+.melts,
+.flood > canvas,
+.melts > i {
   position: absolute;
   inset: 0;
+}
+
+.flood,
+.melts {
   z-index: 5;
-  display: grid;
-  place-items: center;
-  /* Too faint to see, but drawn already. So it is ready when somebody presses the button. */
-  opacity: 0.004;
+  visibility: hidden;
   pointer-events: none;
-  will-change: clip-path;
 }
 
 [data-floods] > .flood {
-  opacity: 1;
+  visibility: visible;
 }
 
-/* While it moves nobody sees the grain, and it costs a lot. */
-.flood::after {
-  display: none;
+.flood > canvas {
+  width: 100%;
+  height: 100%;
 }
 
-[data-at]:not([data-at='quiet'], [data-floods]) > .flood {
-  visibility: hidden;
+.melts > i {
+  mask-size: 100% 100%;
 }
 
 .flood > img {
-  width: 64px;
-  height: 64px;
+  position: absolute;
   opacity: 0;
   filter: brightness(0) invert(1);
+}
+
+/* At the end it goes up like a curtain. */
+.welcome[data-gone] {
+  corner-shape: round;
+  will-change: translate;
 }
 
 /* The gray of the app with its white card, like behind it in a moment. */
@@ -375,7 +383,9 @@
   color: var(--words);
   font-size: 14px;
   font-weight: 500;
-  transition: color var(--fade), var(--press);
+  transition:
+    color var(--fade),
+    var(--press);
 }
 
 .welcome .back:hover {
@@ -862,7 +872,7 @@ button.cell:hover {
   /* Drawn once, then only made bigger. */
   will-change: transform, translate, scale;
   overflow: clip;
-  animation: mini-comes 800ms var(--glide) backwards;
+  animation: mini-comes 1000ms var(--glide) backwards;
 }
 
 .mini[data-side] {
@@ -992,6 +1002,22 @@ button.cell:hover {
 
 [data-draws] .moving {
   animation-delay: 420ms;
+}
+
+[data-draws] .foot > u::before {
+  animation: pops 420ms var(--glide) 620ms backwards;
+}
+
+[data-draws] .ready :is(h1, p, li):not(.mini *) {
+  animation: arrives 620ms var(--glide) 60ms backwards;
+}
+
+[data-draws] .ready p {
+  animation-delay: 140ms;
+}
+
+[data-draws] .ready li {
+  animation-delay: calc(200ms + var(--nth) * 60ms);
 }
 
 @keyframes draws-down {
@@ -1163,6 +1189,10 @@ button.cell:hover {
 
   .foot > u {
     transition: none;
+  }
+
+  .welcome[data-gone] {
+    display: none;
   }
 }
 

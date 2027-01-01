@@ -417,7 +417,7 @@ function Who(it: ReturnType<typeof useAdding>) {
           </button>
         </div>
         {more && (
-          <div key="more" className="kinds" role="group" aria-label="More of them">
+          <div key="more" className="kinds" data-cascades role="group" aria-label="More of them">
             {MORE.map(one)}
           </div>
         )}
