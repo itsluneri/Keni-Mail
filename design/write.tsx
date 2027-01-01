@@ -24,8 +24,8 @@ import { desk, openSettings } from './desk.ts'
 import { deedOf } from './keymap.ts'
 import { atButton, Menu, type At, type Content, type Item } from './menu.tsx'
 import { laterMenu } from './menus.ts'
-import { flyOut, openComposer, openSuggestions } from './write-motion.ts'
-import { FADE, LATE, MOVE, still } from './motion.ts'
+import { closeComposer, flyOut, openComposer, openSuggestions } from './write-motion.ts'
+import { FADE, still } from './motion.ts'
 import { REWRITES } from './rewrites.ts'
 import { homeOf, nextId, senderOf, senders, settings } from './settings.ts'
 import { Sign, type SignName } from './signs.tsx'
@@ -93,8 +93,8 @@ function doubt(draft: Draft) {
 }
 
 /**
- * Where mails are written. It grows out of the bar at the bottom and folds back into it, so the mail one
- * answers stays readable above. White paper on a gray base with the tools, like the menus.
+ * The composer sits at the bottom so the mail one answers stays readable above.
+ * White paper on a gray base with the tools, like the menus.
  */
 export function Write(props: {
   writing: Writing
@@ -165,7 +165,6 @@ export function Write(props: {
   }
   useMarks(editor, typed)
 
-  // As long as it grows, the words of the bar lie on top of it, see bar.css.
   useLayoutEffect(() => {
     const it = editor.current!
     it.innerHTML = draft.html
@@ -181,7 +180,6 @@ export function Write(props: {
   }, [])
 
   const sending = useRef(false)
-  // Open from the bottom. A settled draft still folds back into the bar.
   useLayoutEffect(() => {
     const it = box.current!
     if (still()) return gone?.()
@@ -190,53 +188,7 @@ export function Write(props: {
       return
     }
     if (sending.current) return flyOut(it, gone)
-    // Closed while it still opens, it goes back from where it is.
-    const live = opening.current.some(run => run.playState === 'running') ? opening.current : []
-    opening.current = []
-    if (live.length) {
-      for (const run of live) {
-        run.effect!.updateTiming({ fill: 'both' })
-        run.reverse()
-      }
-      void Promise.allSettled(live.map((run) => run.finished)).then(gone)
-      return
-    }
-    const { offsetWidth: wide, offsetHeight: tall } = it
-    const bar = it.parentElement!.querySelector<HTMLElement>('.bar-in:not([data-old])')
-    const side = (wide - Math.min(bar?.offsetWidth ?? 42, wide)) / 2
-    const way = (small: Keyframe, full: Keyframe) => [full, small]
-    const move = { ...MOVE, fill: 'forwards' } as const
-    const first = { ...FADE, fill: 'forwards' } as const
-    const second = { ...LATE, fill: 'forwards' } as const
-    /** Cut out of the full size, with the same corners on the way. */
-    const cut = (edge: number, small: number, full: number) =>
-      way(
-        {
-          '--t': `${tall - 42 + edge}px`,
-          '--l': `${side + edge}px`,
-          '--r': `${side + edge}px`,
-          '--q': `${small}px`,
-        },
-        { '--t': `${edge}px`, '--l': `${edge}px`, '--r': `${edge}px`, '--q': `${full}px` },
-      )
-    const part = (name: string) => it.querySelector<HTMLElement>(`.write-${name}`)!
-    const moves = part('edge').animate(cut(0, 21, 24), move)
-    part('face').animate(cut(1, 19.6, 22.6), move)
-    part('face').animate(way({ backgroundColor: '#ffffff' }, { backgroundColor: '#efeff1' }), move)
-    part('shade').animate(
-      way(
-        { inset: `${tall - 42}px ${side}px 0px`, borderRadius: '21px' },
-        { inset: '0px 0px 0px', borderRadius: '24px' },
-      ),
-      move,
-    )
-    for (const one of it.querySelectorAll('.write-paper > *, .write-base > *'))
-      one.animate(way({ opacity: 0 }, { opacity: 1 }), first)
-    if (!bar) {
-      it.animate(way({ translate: '0 12px' }, { translate: '0 0' }), move)
-      it.animate(way({ opacity: 0 }, { opacity: 1 }), second)
-    }
-    moves.onfinish = gone
+    return closeComposer(it, opening.current, gone)
   }, [!gone])
   // The mail above gets as much room below it as this takes.
   useLayoutEffect(() => {
