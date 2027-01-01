@@ -5,7 +5,7 @@ import { MODELS } from '../src/shared/models.ts'
 import { SHOP } from '../src/shared/shop.ts'
 import type { AiAppInfo, Color, ServerState } from '../src/shared/types.ts'
 import { Guide } from './add.tsx'
-import { Choice, Field, FootBlur, Line, Pick, Switch, Track, useView, Way } from './controls.tsx'
+import { Choice, Field, Line, PaperBlur, Pick, Switch, Track, useView, Way } from './controls.tsx'
 import { desk, ui, type Tab } from './desk.ts'
 import { push } from './find-motion.ts'
 import { gate } from './gate.tsx'
@@ -197,59 +197,61 @@ export function Prefs({ at, leave }: { at: { tab?: Tab; inside?: string }; leave
   return (
     <>
       <div className="paper-box prefs">
-        <div className="paper">
-          <header className="dialog-head">
-            <h2>Settings</h2>
-            <Track className="pages" aria-label="Pages">
-              {TABS.map(([name, label]) => (
-                <button
-                  key={name}
-                  type="button"
-                  className="tab"
-                  aria-current={name === tab || undefined}
-                  onClick={() => go(name)}
-                >
-                  {label}
-                </button>
-              ))}
-            </Track>
-            <button type="button" className="tab only-icon" aria-label="Close" onClick={leave}>
-              <Sign name="close" size={16} />
-            </button>
-          </header>
-          <Glides
-            key={tab}
-            box={page}
-            className="page"
-            of={[
-              open,
-              ai,
-              brain,
-              brain !== 'local' && keys[brain],
-              state,
-              owners.length,
-              !!license,
-              apps.map((one) => one.id + (one.state === 'missing')),
-            ].join()}
-          >
-            {tab === 'general' ? (
-              <General {...now} />
-            ) : tab === 'view' ? (
-              <View />
-            ) : tab === 'accounts' ? (
-              <Accounts {...now} />
-            ) : tab === 'mail' ? (
-              <MailPage {...now} />
-            ) : tab === 'keys' ? (
-              <KeysPage />
-            ) : tab === 'phone' ? (
-              <PhonePage />
-            ) : (
-              <Ai {...now} />
-            )}
-          </Glides>
+        <div className="paper-cut">
+          <div className="paper">
+            <header className="dialog-head">
+              <h2>Settings</h2>
+              <Track className="pages" aria-label="Pages">
+                {TABS.map(([name, label]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className="tab"
+                    aria-current={name === tab || undefined}
+                    onClick={() => go(name)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </Track>
+              <button type="button" className="tab only-icon" aria-label="Close" onClick={leave}>
+                <Sign name="close" size={16} />
+              </button>
+            </header>
+            <Glides
+              key={tab}
+              box={page}
+              className="page"
+              of={[
+                open,
+                ai,
+                brain,
+                brain !== 'local' && keys[brain],
+                state,
+                owners.length,
+                !!license,
+                apps.map((one) => one.id + (one.state === 'missing')),
+              ].join()}
+            >
+              {tab === 'general' ? (
+                <General {...now} />
+              ) : tab === 'view' ? (
+                <View />
+              ) : tab === 'accounts' ? (
+                <Accounts {...now} />
+              ) : tab === 'mail' ? (
+                <MailPage {...now} />
+              ) : tab === 'keys' ? (
+                <KeysPage />
+              ) : tab === 'phone' ? (
+                <PhonePage />
+              ) : (
+                <Ai {...now} />
+              )}
+            </Glides>
+          </div>
+          <PaperBlur />
         </div>
-        <FootBlur />
       </div>
       <footer className="dialog-base prefs-base">
         <button
