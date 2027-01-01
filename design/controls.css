@@ -206,14 +206,16 @@
   opacity: 0;
 }
 
+/* It points to the side while folded, and down at what is open. */
 .way > .sign:last-child {
   flex: none;
   color: #a1a1a8;
+  rotate: -90deg;
   transition: rotate var(--move);
 }
 
 .way[aria-expanded='true'] > .sign:last-child {
-  rotate: 180deg;
+  rotate: 0deg;
 }
 
 .inside {

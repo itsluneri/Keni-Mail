@@ -11,7 +11,7 @@ import {
 import { Glides } from './glides.tsx'
 import { atButton, Menu, type At, type Content } from './menu.tsx'
 import { handOver, morph, takeOver } from './morph.ts'
-import { FADE, MOVE, scrollTo } from './motion.ts'
+import { FADE, MOVE, rise, scrollTo } from './motion.ts'
 import { Sign } from './signs.tsx'
 
 /** Keeps what was there until nobody sees it any more. */
@@ -149,10 +149,14 @@ export function Way(props: {
   children: ReactNode
 }) {
   const line = useRef<HTMLButtonElement>(null)
+  const inside = useRef<HTMLElement>(null)
+  const last = useRef<HTMLElement>(null)
   // What opens comes into view, as much of it as there is room for.
   useLayoutEffect(() => {
-    const inside = props.open && line.current?.nextElementSibling
-    if (inside) showAll(line.current!, inside)
+    if (!props.open || !inside.current) return
+    showAll(line.current!, inside.current)
+    rise(inside.current, last.current)
+    last.current = inside.current
   }, [props.open])
   return (
     <>
@@ -169,7 +173,7 @@ export function Way(props: {
         <Sign name="chevron-down" size={14} />
       </button>
       {props.open && (
-        <Glides className="inside" of={props.of}>
+        <Glides box={inside} className="inside" data-rises="" of={props.of}>
           {props.children}
         </Glides>
       )}
