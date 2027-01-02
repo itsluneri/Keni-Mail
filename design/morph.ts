@@ -29,8 +29,6 @@ export function handOver(card: Element, inside: HTMLElement) {
   inside.querySelectorAll('*').forEach(({ scrollTop }, nth) => {
     if (scrollTop) tops.push([copies[nth]!, scrollTop])
   })
-  // What was on its way out already doesn't come along, or it would stand there until the end.
-  for (const one of copy.querySelectorAll('[data-goes]')) one.remove()
   const at = card.getBoundingClientRect()
   last = { card: at, copy, tops, foot: footOf(at, inside) }
   setTimeout(() => (last = undefined))
