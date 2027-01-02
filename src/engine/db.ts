@@ -38,6 +38,8 @@ import type { Answer, Invite } from '../shared/invite.ts'
 import { isAway, readAway, type Away } from '../shared/away.ts'
 import { blankRule, type Rule, type RuleMail } from '../shared/rules.ts'
 import { readQuery } from '../shared/search.ts'
+import { wantsSomething, type Wanted } from '../shared/custom.ts'
+import { wordsOf } from '../shared/rules.ts'
 import { folderKey, isIcon } from '../shared/folders.ts'
 import { answers, asked, kindOf, matches, nudge, wants, type Parcel } from '../shared/sense.ts'
 import { sortMail, type Structure } from './parse.ts'
@@ -1739,7 +1741,104 @@ export class Store {
         }
       case 'search':
         return this.#searchScope(accountId, view.query)
+      case 'custom': {
+        const at = view.want.where === 'inbox' ? inside('inbox') : { where: '1', args: [] }
+        const fits = at && this.#customScope(view.want)
+        if (!at || !fits) return null
+        return {
+          where: `${mine} AND ${at.where} AND ${awake} AND ${fits.where}`,
+          args: [accountId, ...at.args, ...fits.args],
+        }
+      }
     }
+  }
+
+  /** What a mailbox wants that somebody has made, see fitsWanted in custom.ts. */
+  #customScope(want: Wanted) {
+    if (!wantsSomething(want)) return null
+    type Part = { where: string; args: SQLInputValue[] }
+    const some = (words: string[], one: (word: string) => Part): Part => {
+      const all = words.map(one)
+      return {
+        where: `(${all.map((part) => part.where).join(' OR ')})`,
+        args: all.flatMap((part) => part.args),
+      }
+    }
+    const who = (word: string): Part =>
+      word.startsWith('@')
+        ? { where: 'SUBSTR(LOWER(m.from_addr), -LENGTH(?)) = ?', args: [word, word] }
+        : word.includes('@')
+          ? { where: 'LOWER(m.from_addr) = ?', args: [word] }
+          : { where: `INSTR(LOWER(m.from_name || ' ' || m.from_addr), ?) > 0`, args: [word] }
+    const subject = (word: string): Part => ({
+      where: 'INSTR(LOWER(m.subject), ?) > 0',
+      args: [word],
+    })
+    const parts: Part[] = []
+    const from = wordsOf(want.from)
+    if (from.length) parts.push(some(from, who))
+    const to = wordsOf(want.to)
+    if (to.length)
+      parts.push(
+        some(to, (word) => ({
+          where: '(INSTR(LOWER(m.to_json), ?) > 0 OR INSTR(LOWER(m.cc_json), ?) > 0)',
+          args: [word, word],
+        })),
+      )
+    const words = wordsOf(want.words).filter((word) => /[\p{L}\p{N}]/u.test(word))
+    if (words.length)
+      parts.push({
+        where: 'm.id IN (SELECT rowid FROM search WHERE search MATCH ?)',
+        args: [
+          `{subject body} : (${words.map((word) => `"${word.replace(/"/g, '""')}"*`).join(' OR ')})`,
+        ],
+      })
+    if (want.kinds.length)
+      parts.push({
+        where: `m.category IN (${want.kinds.map(() => '?').join(', ')})`,
+        args: [...want.kinds],
+      })
+    if (want.label)
+      parts.push({
+        where: 'm.thread_id IN (SELECT thread_id FROM messages WHERE label = ?)',
+        args: [want.label],
+      })
+    if (want.unread) parts.push({ where: 'm.seen = 0', args: [] })
+    if (want.starred) parts.push({ where: 'm.starred = 1', args: [] })
+    if (want.files) parts.push({ where: 'm.files > 0', args: [] })
+    if (!parts.length) return null
+    const where = [
+      // Only what one gets, and nothing that was thrown away.
+      `m.mine = 0 AND m.folder_id IS NOT NULL AND m.folder_id NOT IN
+        (SELECT id FROM folders WHERE role IN ('trash', 'junk', 'drafts', 'sent'))`,
+      `(${parts.map((part) => part.where).join(want.all ? ' AND ' : ' OR ')})`,
+    ]
+    const args = parts.flatMap((part) => part.args)
+    const never = wordsOf(want.never)
+    if (never.length) {
+      const no = some(never, who)
+      const named = some(never, subject)
+      where.push(`NOT ${no.where}`, `NOT ${named.where}`)
+      args.push(...no.args, ...named.args)
+    }
+    if (want.days) {
+      where.push('m.date >= ?')
+      args.push(Date.now() - want.days * 86_400_000)
+    }
+    return { where: where.join(' AND '), args }
+  }
+
+  unreadIn(accountId: number, view: View, only = '') {
+    const scope = this.#scope(accountId, view)
+    if (!scope) return 0
+    return (
+      this.#get<{ n: number }>(
+        `SELECT COUNT(DISTINCT m.thread_id) AS n FROM messages m WHERE ${scope.where} AND m.seen = 0
+         ${only ? 'AND m.thread_id IN (SELECT value FROM json_each(?))' : ''}`,
+        ...scope.args,
+        ...(only ? [this.#around(accountId, only)] : []),
+      )?.n ?? 0
+    )
   }
 
   #searchScope(accountId: number, query: string) {

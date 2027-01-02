@@ -145,6 +145,12 @@ function deeds(): Deed[] {
       run: () => openSettings('keys'),
     },
     {
+      label: 'New mailbox',
+      icon: 'mailbox',
+      also: 'custom smart filter make create own',
+      run: () => ui.save({ panel: { name: 'box' } }),
+    },
+    {
       label: 'Customize the mailboxes',
       icon: 'sliders',
       also: 'row tabs order hide inbox folders',

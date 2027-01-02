@@ -23,6 +23,8 @@ export const ui = store<{
       }
     /** The code for the phone. */
     | { name: 'sync' }
+    /** Makes a mailbox, or changes the one with this id. With `back` it goes back to the settings. */
+    | { name: 'box'; id?: number; back?: true }
     /** Everything that’s new. */
     | { name: 'news' }
     | undefined

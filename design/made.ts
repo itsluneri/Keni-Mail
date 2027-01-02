@@ -21,7 +21,7 @@ import { LATEST, MAILS, siteOfMade } from './made-mails.ts'
 import { makePdf, type Line } from './pdf.ts'
 import { REWRITES } from './rewrites.ts'
 import { settings, type Settings } from './settings.ts'
-import { arrange, isHere, waiting } from './sorting.ts'
+import { arrange, isHere, waiting, fitsCustom } from './sorting.ts'
 import { aiApps, type Newsletter, type Source, type Where } from './source.ts'
 import { blank as blankMessage, TYPES } from './threads.ts'
 
@@ -798,6 +798,10 @@ export const made: Source = {
       box,
     ),
   changed: () => {},
+  peek: async (want, most = 3) => {
+    const all = post.get().all.filter((mail) => fitsCustom(mail, want))
+    return { total: all.length, mails: all.toSorted((a, b) => b.at - a.at).slice(0, most) }
+  },
   newsletters: async (account) => {
     const all = new Map<string, Newsletter>()
     for (const mail of post.get().all) {

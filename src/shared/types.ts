@@ -1,4 +1,5 @@
 import type { Away } from './away.ts'
+import type { Wanted } from './custom.ts'
 import type { Facts, Warning } from './health.ts'
 import type { Answer, Invite } from './invite.ts'
 import type { Rule } from './rules.ts'
@@ -50,6 +51,7 @@ export type View =
   | { kind: 'needs' }
   | { kind: 'label'; id: number }
   | { kind: 'search'; query: string }
+  | { kind: 'custom'; want: Wanted }
 
 export type SyncState = 'connecting' | 'syncing' | 'ready' | 'offline' | 'auth'
 
@@ -571,6 +573,8 @@ export type EngineApi = {
   removeAccount(id: number): Promise<void>
   /** `only` is one other address of the account. Then it’s just the mail to and from there. */
   counts(accountId: number, only?: string): Counts
+  /** How many conversations with unread mail are in there. */
+  unreadIn(accountId: number, view: View, only?: string): number
   threads(accountId: number, view: View, limit: number, sort?: Sort, only?: string): ThreadPage
   older(accountId: number, view: View): Promise<boolean>
   searchServer(accountId: number, query: string): Promise<number>

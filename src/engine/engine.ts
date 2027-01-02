@@ -994,7 +994,7 @@ export async function createEngine(deps: EngineDeps) {
   const folderFor = (accountId: number, view: View) => {
     if (view.kind === 'folder') return store.folder(view.id)
     if (view.kind === 'role') return store.role(accountId, view.role)
-    if (view.kind === 'category') return store.role(accountId, 'inbox')
+    if (view.kind === 'category' || view.kind === 'custom') return store.role(accountId, 'inbox')
     return undefined
   }
 
@@ -1378,6 +1378,7 @@ export async function createEngine(deps: EngineDeps) {
       badge()
     },
     counts: (accountId, only) => store.counts(accountId, only),
+    unreadIn: (accountId, view, only) => store.unreadIn(accountId, view, only),
     threads: (accountId, view, limit, sort, only) => {
       const page = store.threads(accountId, view, limit, sort, undefined, only)
       const waiting = each(accountId).some((id) => folderFor(id, view)?.complete === 0)

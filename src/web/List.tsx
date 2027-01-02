@@ -388,6 +388,8 @@ function blank(view: View, name: string): Words {
       }
     case 'lists':
       return { title: 'No newsletters', text: '' }
+    case 'custom':
+      return { title: `No mail in ${name}`, text: '' }
     case 'needs':
       return { title: 'Nothing needs you', text: 'Questions and unanswered mail show up here.' }
     case 'label':

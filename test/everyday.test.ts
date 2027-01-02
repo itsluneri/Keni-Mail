@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Pace } from '../src/engine/account.ts'
+import { ANY, fitsWanted, type Wanted } from '../src/shared/custom.ts'
 import { createEngine } from '../src/engine/engine.ts'
 import { FREE } from '../src/shared/shop.ts'
 import { messageDate } from '../src/engine/parse.ts'
@@ -426,4 +427,75 @@ test('a phone gets less mail at once, and the older ones when somebody wants the
   } finally {
     await one.stop()
   }
+})
+
+test('a mailbox of one’s own shows what it was made for', async () => {
+  const one = await start([
+    { from: ['Nora', 'nora@shop.com'], subject: 'Your invoice', text: 'Hi', at: ago(50) },
+    { from: ['Shop', 'news@shop.com'], subject: 'Winter sale', text: 'Hi', at: ago(40) },
+    {
+      from: ['Tim', 'tim@example.com'],
+      subject: 'Lunch',
+      text: 'The receipt is in here',
+      at: ago(30),
+      flags: ['\\Seen'],
+    },
+    { from: ['Eve', 'eve@notshop.com'], subject: 'Hello', text: 'Hi', at: ago(20) },
+    { from: ['Ida', 'ida@example.com'], subject: 'Old', text: 'Hi', at: ago(60 * 24 * 40) },
+  ])
+  const shows = (want: Partial<Wanted>) =>
+    one.api
+      .threads(one.id, { kind: 'custom', want: { ...ANY, ...want } }, 50)
+      .rows.map((row) => row.subject)
+      .sort()
+  try {
+    await until(() => shows({ from: 'example.com' }).length === 2, 'all of it is here')
+    await until(() => shows({ words: 'receipt' }).length === 1, 'the words are here')
+    assert.deepEqual(shows({}), [], 'without a wish it shows nothing')
+    assert.deepEqual(shows({ from: '@shop.com' }), ['Winter sale', 'Your invoice'])
+    assert.deepEqual(shows({ from: 'nora@shop.com, tim@example.com' }), ['Lunch', 'Your invoice'])
+    assert.deepEqual(shows({ words: 'invoice, receipt' }), ['Lunch', 'Your invoice'])
+    assert.deepEqual(shows({ from: '@shop.com', words: 'invoice' }), ['Your invoice'])
+    assert.deepEqual(shows({ all: false, from: 'eve', words: 'invoice' }), [
+      'Hello',
+      'Your invoice',
+    ])
+    assert.deepEqual(shows({ from: '@shop.com', never: 'sale' }), ['Your invoice'])
+    assert.deepEqual(shows({ from: '@shop.com', never: 'nora' }), ['Winter sale'])
+    assert.deepEqual(shows({ from: '@example.com', days: 30 }), ['Lunch'])
+    assert.deepEqual(shows({ from: '@example.com', unread: true }), ['Old'])
+    assert.deepEqual(shows({ words: '") OR (x' }), [], 'nothing breaks out of the search')
+    const view = { kind: 'custom' as const, want: { ...ANY, from: '@shop.com' } }
+    assert.equal(one.api.unreadIn(one.id, view), 2)
+    assert.equal(one.api.readAll(one.id, view), 2)
+    assert.equal(one.api.unreadIn(0, view), 0)
+  } finally {
+    await one.stop()
+  }
+})
+
+test('the page sees the same mails in it as the engine', () => {
+  const mail = {
+    from: 'Nora',
+    address: 'nora@shop.com',
+    to: 'me@example.com',
+    subject: 'Your invoice',
+    text: 'Hi',
+    kind: 'important' as const,
+    label: 2,
+    unread: true,
+    starred: false,
+    files: false,
+    at: Date.now(),
+  }
+  const fits = (want: Partial<Wanted>) => fitsWanted({ ...ANY, ...want }, mail)
+  assert.ok(!fits({}))
+  assert.ok(fits({ from: '@shop.com' }))
+  assert.ok(!fits({ from: '@op.com' }))
+  assert.ok(!fits({ from: 'ora@shop.com' }))
+  assert.ok(fits({ from: 'nor', words: 'bill, invoice', label: 2, unread: true }))
+  assert.ok(!fits({ from: 'nor', starred: true }))
+  assert.ok(fits({ all: false, from: 'nor', starred: true }))
+  assert.ok(!fits({ kinds: ['news', 'other'] }))
+  assert.ok(!fits({ from: 'nor', never: 'invoice' }))
 })

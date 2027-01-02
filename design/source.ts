@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import type { Wanted } from '../src/shared/custom.ts'
 import type { Answer } from '../src/shared/invite.ts'
 import type {
   Address,
@@ -64,6 +65,8 @@ export type Source = {
   address: (mail: Mail) => string
   /** More from the same sender. */
   others: (mail: Mail, mails: Mail[]) => Mail[]
+  /** What a mailbox would show that somebody is making: how many, and the newest of them. */
+  peek: (want: Wanted, most?: number) => Promise<{ total: number; mails: Mail[] }>
   /** Everybody who sends newsletters, those who write the most first. */
   newsletters: (account: string) => Promise<Newsletter[]>
   /** Tells one of them to stop. It says by itself what there is still to do, if that isn’t all. */

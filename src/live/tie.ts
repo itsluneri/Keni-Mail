@@ -129,6 +129,7 @@ function put(patch: Partial<Settings>) {
 const LOOK = [
   'layout',
   'row',
+  'customs',
   'accountIcons',
   'attached',
   'top',
