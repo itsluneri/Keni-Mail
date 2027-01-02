@@ -224,6 +224,23 @@ test("after paying the key is there, with as many computers as were paid for", a
   assert.equal((await call("GET", "/api/order?id=../../orders")).status, 400);
 });
 
+test("somebody who used a payment link from Polar sees the key too", async () => {
+  // Such a checkout isn't made here, so it says nothing about what was bought
+  const id = randomUUID();
+  db.checkouts[id] = { id, status: "open", organization_id: ORG, metadata: {} };
+  const order = pay(db.checkouts[id], LICENSE);
+  const { data } = await call("GET", `/api/order?id=${id}`);
+  const [key] = Object.values(db.keys);
+  assert.deepEqual(data, { state: "ready", key: key.key, computers: 2, people: 1 });
+  assert.equal((await tell("order.paid", { id: order.id })).status, 202);
+  assert.equal(key.limit_activations, 2);
+  // Another product isn't a license just because it says nothing
+  const other = randomUUID();
+  db.checkouts[other] = { id: other, status: "open", organization_id: ORG, metadata: {} };
+  pay(db.checkouts[other], COMPUTERS);
+  assert.deepEqual((await call("GET", `/api/order?id=${other}`)).data, { state: "waiting" });
+});
+
 test("each of several people gets a key, and the buyer the first one", async () => {
   await call("POST", "/api/checkout", { people: 3, computers: 3 });
   const { prices, seats, id } = last();
@@ -304,6 +321,7 @@ test("only Polar can say that something was paid", async () => {
 
 test("receipts and keys are on Polar's page", async () => {
   assert.equal((await call("GET", "/api/portal")).to, "https://polar.sh/keni/portal");
-  delete env.POLAR_SLUG;
-  assert.equal((await call("GET", "/api/portal")).to, "https://keni.app/license");
+  // While nothing is sold none of it is set, and somebody who has bought before still needs the page
+  env = { SITE };
+  assert.equal((await call("GET", "/api/portal")).to, "https://polar.sh/keni/portal");
 });
