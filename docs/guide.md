@@ -248,6 +248,8 @@ You decide what it may do. Each ability is **Off**, **Ask** or **Allow**:
 - With **Ask**, Keni Mail shows you exactly what would happen, and nothing happens until you press the button.
 - What an AI app changes shows up at the bottom with **Undo**.
 - The same list says who uses your mail right now. **Disconnect** takes Keni Mail out of that app's settings again.
+- Deleting for good always asks you, also when **Delete mail** is set to Allow.
+- When an AI app moves mail, it only hears “done” for what your mail server has really taken. What the server refuses goes back to its place, and the app is told. It can look again later, also after it was closed.
 - You can hide accounts from AI apps. They can never see passwords, add or remove accounts, or change these permissions.
 - Mail is written by strangers and can try to trick an AI. Keep **Send mail** on Ask unless you have a good reason.
 - What an AI app reads goes to the company behind it.

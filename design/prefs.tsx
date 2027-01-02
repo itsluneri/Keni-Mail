@@ -1629,7 +1629,7 @@ const Allowed = ({ open, turn }: Page) => {
       turn={() => turn('may')}
     >
       {ABILITIES.map(([name, label]) => (
-        <Line key={name} label={label}>
+        <Line key={name} label={label} note={name === 'delete' && 'For good always asks you'}>
           <Choice
             label={label}
             value={may[name]}

@@ -26,7 +26,7 @@ export type Question = Pick<Ask, 'title' | 'lines' | 'yes'> & {
 }
 
 type Open = { ask: Ask; caller: Caller; say(yes: boolean | null): void }
-type Job = { caller: number; result: Promise<unknown> }
+type Job = { caller: number; result: Promise<unknown>; yes: boolean }
 
 const WAIT = 45_000
 const KEEP = 10 * 60_000
@@ -79,6 +79,12 @@ export function createGate({
     } finally {
       clearTimeout(timer)
     }
+    if (job.yes)
+      return {
+        status: 'in_progress',
+        request_id: id,
+        next: 'The user said yes, and Keni Mail is doing it. Call check_request with this request_id to get the result. Do not do it again with another call.',
+      }
     return {
       status: 'waiting_for_the_user',
       request_id: id,
@@ -150,13 +156,15 @@ export function createGate({
         if (yes === null) throw new Refused('Nobody answered, so nothing happened.')
         if (!yes)
           throw new Refused('The user said no. Do not try it again or another way unless they ask.')
+        const job = jobs.get(id)
+        if (job) job.yes = true
         need(ability)
         if (same && !same())
           throw new Refused('It changed while the user was deciding, so nothing happened.')
         return work()
       })
       result.catch(() => {})
-      jobs.set(id, { caller: caller.id, result })
+      jobs.set(id, { caller: caller.id, result, yes: false })
       return answerOf(id, caller.patient)
     },
   }

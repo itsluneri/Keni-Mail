@@ -33,6 +33,8 @@ import { readQuery } from '../shared/search.ts'
 import { decodeText, htmlToText, plainHtml, unflow } from './text.ts'
 
 const PAGE = 200
+/** So many mails are moved in one go. */
+const AT_ONCE = 100
 const BODY_BATCH = 20
 const MAX_TEXT = 2_000_000
 const BACKFILL: Partial<Record<Role, number>> = { inbox: 5000, sent: 1000, archive: 1000 }
@@ -1035,11 +1037,16 @@ export class AccountSync {
             const some = list.filter((row) => row[column] !== row[server] && row[column] === value)
             if (!some.length) continue
             const range = some.map((row) => row.srv_uid).join(',')
-            took(
+            const fine = took(
               value
                 ? await client.messageFlagsAdd(range, [flag], { uid: true })
                 : await client.messageFlagsRemove(range, [flag], { uid: true }),
             )
+            if (!fine && column !== 'answered')
+              this.#store.refusedFlags(
+                some.map((row) => row.id),
+                column === 'seen' ? ['read', 'unread'] : ['star', 'unstar'],
+              )
             this.#store.pushedFlags(
               some.map((row) => row.id),
               column,
@@ -1051,7 +1058,14 @@ export class AccountSync {
           list.filter((row) => row.folder_id !== row.srv_folder_id),
           (row) => row.folder_id,
         )
-        for (const [targetId, some] of moving) {
+        // Not too many at once. If the server says no or the line breaks, that only concerns this part.
+        const parts = [...moving].flatMap(([targetId, list]) =>
+          Array.from(
+            { length: Math.ceil(list.length / AT_ONCE) },
+            (_, n) => [targetId, list.slice(n * AT_ONCE, (n + 1) * AT_ONCE)] as const,
+          ),
+        )
+        for (const [targetId, some] of parts) {
           const range = some.map((row) => row.srv_uid).join(',')
           const giveBack = (where: string) => {
             this.#store.putBack(some.map((row) => row.id))

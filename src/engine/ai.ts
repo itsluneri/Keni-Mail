@@ -16,7 +16,9 @@ export type AiPlace = { app: string; desktop: string; downloads: string; bases?:
 export { joinJson as joinDesktop }
 
 const SOME = 'An AI app'
-const UNDOS = 50
+const UNDOS = 200
+/** How long a change waits for the server before it says that it isn’t through yet. */
+const HOLD = 12_000
 const PLUGS = 24
 /** How long a connection may stay without a single word. */
 const SILENT = 60_000
@@ -155,7 +157,7 @@ export function createAi({
     ...(wait === undefined ? {} : { wait }),
   })
   const plugs = new Map<Socket, { caller: Guest; refresh: Set<() => void>; close(): void }>()
-  const undos = new Map<number, { caller: number; text: string; run(): void }>()
+  const undos = new Map<number, { caller: number; text: string; run(): unknown }>()
   let door: Server | null = null
   let turn = Promise.resolve()
   let next = 1
@@ -170,6 +172,7 @@ export function createAi({
     whole,
     file,
     busy: (id) => !!id && id === writing,
+    hold: HOLD,
     did(caller, text, { undo, draftId = '', wait: hold = 0 } = {}) {
       const key = undo ? next++ : 0
       if (undo) {
@@ -183,8 +186,8 @@ export function createAi({
       const last = [...undos].findLast(([, one]) => one.caller === caller.id)
       if (!last) throw new Refused('There is nothing left to undo.')
       undos.delete(last[0])
-      last[1].run()
-      return last[1].text
+      const missed = last[1].run()
+      return { text: last[1].text, missed: typeof missed === 'number' ? missed : 0 }
     },
   }
 
