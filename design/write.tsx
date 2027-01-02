@@ -1036,7 +1036,7 @@ function People(props: {
         { scale: [0.86, 1] },
         {
           duration: 230,
-          easing: 'cubic-bezier(0.2, 1.5, 0.4, 1)',
+          easing: 'cubic-bezier(0.2, 1.2, 0.4, 1)',
         },
       )
     }
@@ -1106,8 +1106,8 @@ function People(props: {
                 }}
               >
                 <Sign name="from" size={16} />
-                <span>{match(one.name, list.query)}</span>
-                {list.query && !one.name.toLowerCase().includes(list.query) ? (
+                <span>{match(one.name || one.address, list.query)}</span>
+                {!one.name ? null : list.query && !one.name.toLowerCase().includes(list.query) ? (
                   <small style={{ color: 'inherit' }}>{match(one.address, list.query)}</small>
                 ) : (
                   <small>{one.address}</small>

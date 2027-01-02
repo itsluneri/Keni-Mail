@@ -1099,7 +1099,19 @@ export const live: Source = {
       .map((mail) => ({ mail, what: mail.task?.why || mail.subject }))
   },
   people: () => [...people.values()],
-  find: async (words) => meet(await engine.contacts(0, words)),
+  async find(words) {
+    const found = meet(await engine.contacts(0, words))
+    const word = words.trim().toLowerCase()
+    // One can write to oneself too, and then that one is meant.
+    const mine = settings
+      .get()
+      .owners.flatMap(({ address, name, others }) =>
+        [address, ...others].map((one) => ({ name, address: one })),
+      )
+      .filter((one) => word && one.address.toLowerCase().includes(word))
+    const own = new Set(mine.map((one) => one.address.toLowerCase()))
+    return [...mine, ...found.filter((one) => !own.has(one.address.toLowerCase()))].slice(0, 6)
+  },
   draft: (mail) => local.get(mail.id) ?? far.get(mail.id),
   keep,
   drop,
