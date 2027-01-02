@@ -67,6 +67,7 @@ import {
 } from './menus.ts'
 import { FADE, MOVE, still } from './motion.ts'
 import { print } from './paper.ts'
+import { written, writes } from './room.ts'
 import { moveTo } from './rules.ts'
 import { brief } from './prefs.tsx'
 import { homeOf, senderOf, senders as mySenders, settings, type Settings } from './settings.ts'
@@ -411,13 +412,14 @@ export function List(props: {
   /** How much room the writing takes. What the bar says goes up with the box that opens below it. */
   const tall = (px: number) => {
     const it = room.current!
-    const was = Number.parseFloat(it.style.getPropertyValue('--writing')) || 0
+    const was = written()
     const bar = it.querySelector('.bar:not([data-gone])')
     const from = bar?.getBoundingClientRect().top ?? 0
-    it.style.setProperty('--writing', `${px}px`)
+    writes(px)
     if (!bar || !!was === !!px || still()) return
     bar.animate({ translate: [`0 ${from - bar.getBoundingClientRect().top}px`, '0 0'] }, MOVE)
   }
+  useLayoutEffect(() => () => void writes(0), [])
   const toggleBeside = () => {
     const next = beside ? 'hover' : 'open'
     localStorage.setItem(BESIDE, next)

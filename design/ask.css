@@ -27,7 +27,22 @@
     --open-list: calc(100vw - 24px - var(--ask-width) - 196px);
   }
 
-  .card[data-ai] .list[data-place='full'] .mail-what {
+  /* What is too much goes into a column of its own, next to the words. As a width in cqw it would do the same, but
+     then the browser works out the look of every mail again with every picture. 62px is what the list and a mail
+     keep free at their sides. */
+  .card[data-ai] .list[data-place='full']:not([data-slim]) .mail:not(.sketch) {
+    grid-template-columns:
+      166px minmax(0, 1fr) minmax(0, max(0px, 100% + 62px - var(--open-list)))
+      auto auto;
+
+    > .mail-side {
+      grid-column: 4;
+      /* The gap in front of that column. */
+      margin-left: -16px;
+    }
+  }
+
+  .card[data-ai] .list[data-place='full'][data-slim] .mail-what {
     width: max(0px, 100% - max(0px, 100cqw - var(--open-list)));
   }
 }
