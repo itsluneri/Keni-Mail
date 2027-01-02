@@ -43,7 +43,6 @@ import {
   boxOf,
   folderMenu,
   moreMenu,
-  ROW,
   viewMenu,
 } from './menus.ts'
 import { GREETED, TOUCH } from './motion.ts'
@@ -75,18 +74,6 @@ type Open = {
 const without = (names: string[], name: string) => names.filter((one) => one !== name)
 const FEW = [NEEDS, 'Inbox', 'Important', 'Drafts']
 
-/** The order somebody has dragged the mailboxes into, remembered in this browser. */
-function remembered() {
-  try {
-    const names: unknown = JSON.parse(localStorage.getItem('keni mailboxes') ?? '')
-    if (Array.isArray(names) && names.length && new Set(names).size === names.length)
-      return names as string[]
-  } catch {
-    // Nothing remembered yet.
-  }
-  return ROW
-}
-
 /** A window that only shows this one mail. */
 let own: string | undefined
 
@@ -109,11 +96,10 @@ function Page() {
   const [box, setBox] = useState('Inbox')
   const [synced, setSynced] = useState('')
   const [syncs, setSyncs] = useState(0)
-  const [chosen, setBoxes] = useState(remembered)
-  useEffect(() => localStorage.setItem('keni mailboxes', JSON.stringify(chosen)), [chosen])
+  const setBoxes = (row: string[]) => settings.save({ row })
   const isReal = (name: string) =>
     BOXES.includes(name) || folders.some((folder) => folder.name === name)
-  const boxes = chosen.filter(isReal)
+  const boxes = now.row.filter(isReal)
   // Somebody has taken the account out, or the folder one is in.
   if (!accounts.includes(account)) setAccount('All')
   if (!isReal(box)) setBox('Inbox')

@@ -106,6 +106,7 @@ export const moreMenu = (o: {
     head: true,
     sheet: [...o.boxes.map(line), ...o.folders.map(({ name }) => line(name))],
     base: [
+      { label: 'Customize the row', icon: 'sliders', run: () => openSettings('view', 'row') },
       { label: 'Settings', icon: 'settings', hint: hintOf('settings'), run: () => openSettings() },
       ...about,
     ],
@@ -261,6 +262,7 @@ export const boxMenu = (
     ...(o.hide
       ? [{ label: o.down ? 'Put it below' : 'Hide', icon: 'hide' as const, run: o.hide }]
       : []),
+    { label: 'Customize', icon: 'sliders' as const, run: () => openSettings('view', 'row') },
     ...(o.folder
       ? [
           {

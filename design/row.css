@@ -1,0 +1,119 @@
+/* The mailboxes as cards, the ones in the row above and all others below. */
+.row-pane {
+  margin: 2px 20px 12px;
+  padding: 12px 14px 14px;
+  border-radius: 20px;
+  background: var(--soft-1);
+}
+
+.row-says {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.box-cards + .row-says {
+  margin-top: 14px;
+}
+
+.row-says > small {
+  flex: 1;
+  color: var(--ink-5);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.box-cards {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 32px;
+}
+
+.box-card {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  border-radius: 16px;
+  background: var(--button);
+  box-shadow: inset 0 0 0 1px var(--button-rim);
+  color: var(--ink);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: background-color var(--fade);
+}
+
+.box-card:hover {
+  background: var(--button-2);
+}
+
+.box-card > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 12px 0 10px;
+  border-radius: inherit;
+  cursor: inherit;
+}
+
+.box-card > button:not(:only-child):first-child {
+  padding-right: 4px;
+}
+
+.box-card .sign {
+  color: var(--ink-4);
+}
+
+.box-off {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background-color var(--fade);
+}
+
+.box-off:hover {
+  background: var(--soft-5);
+}
+
+.box-card[data-held] {
+  position: relative;
+  z-index: 2;
+  background: var(--button-2);
+  box-shadow:
+    inset 0 0 0 1px var(--button-rim),
+    0 6px 16px rgb(0 0 0 / 18%);
+  cursor: grabbing;
+}
+
+.box-card[data-rest] {
+  gap: 7px;
+  padding: 0 10px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--hair-3);
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.box-card[data-rest]:hover {
+  background: var(--soft-3);
+  color: var(--ink);
+}
+
+.row-says > .link {
+  font-weight: 500;
+}
