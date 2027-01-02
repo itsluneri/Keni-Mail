@@ -1,0 +1,39 @@
+# Installs the app on a fresh Windows and lets it update itself. Nothing is published.
+# Start it on GitHub under Actions, Try updates, Run workflow, or push to the branch try-release.
+name: Try updates
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [try-release]
+
+permissions:
+  contents: read
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      # Without this key the real release would only fail at its very last step.
+      - env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
+        run: test "$(gh api repos/itsluneri/Keni-Mail-Downloads --jq .permissions.push)" = true
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: node scripts/try-update.js
+        timeout-minutes: 25
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pictures
+          path: try/*.png
