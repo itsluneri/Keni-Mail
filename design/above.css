@@ -7,8 +7,8 @@
   margin: 0 12px 10px;
   padding: 0 5px 0 15px;
   border-radius: 20px;
-  background: #f4f4f5;
-  color: #52525b;
+  background: var(--soft-2);
+  color: var(--ink-3);
 }
 
 .strip > span {
@@ -21,23 +21,23 @@
 
 .strip > .sign {
   flex: none;
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 .strip > .tab {
-  color: #171717;
+  color: var(--ink);
 }
 
 .strip > .tab[data-red] {
-  color: #c4281b;
+  color: var(--red-word);
 }
 
 .strip > .tab::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 .strip > .tab[data-red]::before {
-  background: #fbdcd9;
+  background: var(--red-soft-2);
 }
 
 /* Who sends newsletters. */
@@ -55,7 +55,7 @@
   height: 58px;
   padding: 0 14px 0 15px;
   border-radius: 20px;
-  box-shadow: 0 0 0 1px #e4e4e7;
+  box-shadow: 0 0 0 1px var(--hair-2);
 }
 
 .senders .logo,
@@ -69,8 +69,8 @@
   width: 28px;
   height: 28px;
   border-radius: 40%;
-  background: #ededf0;
-  color: #52525b;
+  background: var(--soft-3);
+  color: var(--ink-3);
   font-weight: 600;
 }
 
@@ -83,14 +83,14 @@
 
 .senders b {
   overflow: hidden;
-  color: #171717;
+  color: var(--ink);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .senders small {
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
   line-height: 18px;
 }
@@ -109,6 +109,6 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
 }

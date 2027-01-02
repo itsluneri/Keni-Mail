@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { IconName } from '../src/web/icons.tsx'
 import { SOLID } from '../src/web/solid.ts'
 import { still } from './motion.ts'
+import { useDark } from './theme.ts'
 
 const GAP = 5
 const [WIDE, HIGH] = [460, 240]
@@ -34,14 +35,18 @@ async function shapeOf(icon: IconName) {
     mouse, and a click sends a ring through them. As soon as all is quiet nothing is drawn any more. */
 export function Dots({ icon }: { icon: IconName }) {
   const box = useRef<HTMLCanvasElement>(null)
+  const dark = useDark()
   useEffect(() => {
     const canvas = box.current!
     const pen = canvas.getContext('2d')!
     const scale = Math.min(3, devicePixelRatio || 1)
     canvas.width = WIDE * scale
     canvas.height = HIGH * scale
-    const style = getComputedStyle(canvas)
-    const colors = ['--faint', '--text', '--blue'].map((name) => style.getPropertyValue(name))
+    // A color can have a light and a dark side. Only as the color of something it turns into one of them.
+    const colors = ['--faint', '--text', '--blue'].map((name) => {
+      canvas.style.color = `var(${name})`
+      return getComputedStyle(canvas).color
+    })
     const mouse = { x: 0, y: 0, near: 0, there: false }
     let shape: Float32Array | undefined
     let rings: { x: number; y: number; at: number }[] = []
@@ -151,6 +156,6 @@ export function Dots({ icon }: { icon: IconName }) {
       canvas.removeEventListener('pointerleave', out)
       canvas.removeEventListener('pointerdown', press)
     }
-  }, [icon])
+  }, [icon, dark])
   return <canvas ref={box} style={{ width: WIDE, height: HIGH }} aria-hidden />
 }

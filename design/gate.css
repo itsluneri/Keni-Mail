@@ -18,7 +18,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #71717a;
+  color: var(--ink-4);
 }
 
 .ask-note > header small {
@@ -27,7 +27,7 @@
 
 .ask-note > p {
   margin: 0;
-  color: #52525b;
+  color: var(--ink-3);
 }
 
 .ask-note > blockquote {
@@ -36,7 +36,7 @@
   padding: 10px 12px;
   overflow: auto;
   border-radius: 12px;
-  background: #f4f4f5;
+  background: var(--soft-2);
   white-space: pre-wrap;
 }
 
@@ -56,7 +56,7 @@
 }
 
 .link:hover {
-  color: #171717;
+  color: var(--ink);
 }
 
 .link + .link {
@@ -115,7 +115,7 @@
 }
 
 .strip[data-red] {
-  color: #b42318;
+  color: var(--red-word);
 }
 
 /* A mail in its own window has no accounts, but one still moves and closes that window. */

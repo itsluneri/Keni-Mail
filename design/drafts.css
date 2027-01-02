@@ -7,16 +7,16 @@
 }
 
 .mail.sketch {
-  --card: #f7f7f8;
+  --card: var(--soft-1);
   display: flex;
   flex-direction: column;
   align-items: stretch;
   height: 206px;
   padding: 14px 14px 12px 18px;
   border-radius: var(--round-menu);
-  background: #ffffff;
-  box-shadow: 0 0 0 1px #e4e4e7;
-  color: #171717;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--hair-2);
+  color: var(--ink);
   content-visibility: visible;
 }
 
@@ -30,8 +30,8 @@
 }
 
 .mail.sketch[aria-selected='true'] {
-  --card: #eceffb;
-  box-shadow: 0 0 0 1px #b8c3f3;
+  --card: var(--blue-soft);
+  box-shadow: 0 0 0 1px var(--blue-rim);
 }
 
 .mail.sketch[aria-selected='true']::before {
@@ -45,7 +45,7 @@
   gap: 10px;
   height: 20px;
   padding-left: 26px;
-  color: #6b6b73;
+  color: var(--ink-4);
   font-size: 13px;
 }
 
@@ -59,7 +59,7 @@
 
 .sketch time {
   flex: none;
-  color: #9a9aa3;
+  color: var(--ink-6);
   font-variant-numeric: tabular-nums;
 }
 
@@ -73,7 +73,7 @@
   position: absolute;
   top: calc(50% - 8px);
   left: 14px;
-  color: #a1a1a8;
+  color: var(--ink-7);
   transition: opacity var(--fade);
 }
 
@@ -89,7 +89,7 @@
 .sketch > h3 {
   margin: 12px 0 3px;
   overflow: hidden;
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 15px;
   font-weight: 600;
   line-height: 20px;
@@ -99,7 +99,7 @@
 
 .sketch > h3[data-none],
 .mail.sketch i {
-  color: #a1a1a8;
+  color: var(--ink-7);
   font-style: normal;
 }
 
@@ -108,7 +108,7 @@
   min-height: 0;
   margin: 0;
   overflow: hidden;
-  color: #6b6b73;
+  color: var(--ink-4);
   font-weight: 400;
   line-height: 21px;
   mask-image: linear-gradient(to bottom, #000 58%, transparent 96%);
@@ -127,7 +127,7 @@
   gap: 5px;
   min-width: 0;
   overflow: hidden;
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -139,16 +139,18 @@
 
 .sketch .pill:not([data-main]) {
   padding: 0 13px;
-  background: #ffffff;
+  background: var(--button);
 }
 
 .sketch .tab::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 .sketch .tab {
   opacity: 0;
-  transition: opacity var(--fade), var(--press);
+  transition:
+    opacity var(--fade),
+    var(--press);
 }
 
 .sketch:is(:hover, [data-on]) .tab {

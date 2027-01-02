@@ -135,6 +135,7 @@ function fromKept(now: Kept): Partial<Settings> {
   const { undoSeconds: undo, followDays: follow } = now
   return {
     ...look,
+    theme: now.theme,
     pictures: now.images === 'always',
     undo: ([0, 6, 15, 30] as const).findLast((one) => one <= undo) ?? 6,
     follow: ([0, 2, 3, 7] as const).findLast((one) => one <= follow) ?? 3,
@@ -442,6 +443,7 @@ function toKept(was: Settings, now: Settings): Partial<Kept> {
   const out: Partial<Kept> = {}
   const { settings: old } = known
   const is = (name: keyof Settings) => was[name] !== now[name]
+  if (is('theme')) out.theme = now.theme
   if (is('pictures')) out.images = now.pictures ? 'always' : 'ask'
   if (is('undo')) out.undoSeconds = now.undo
   if (is('follow')) out.followDays = now.follow

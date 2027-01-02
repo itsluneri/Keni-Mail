@@ -623,6 +623,22 @@ function View() {
   return (
     <>
       <Sample />
+      <Part>Colors</Part>
+      <Line
+        label="Light or dark"
+        note={now.theme === 'system' && 'Changes together with your computer'}
+      >
+        <Choice
+          label="Light or dark"
+          value={now.theme}
+          of={[
+            ['light', 'Light'],
+            ['dark', 'Dark'],
+            ['system', 'Automatic'],
+          ]}
+          change={(theme) => settings.save({ theme })}
+        />
+      </Line>
       <Part>In the list</Part>
       <Line label="Preview of the text">
         <Choice

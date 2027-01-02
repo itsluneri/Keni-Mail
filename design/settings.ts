@@ -67,6 +67,8 @@ const label = (id: number, kind: string, name: string, color: Color): Label => (
 export type Server = { id: number; name: string; at: string; on: boolean }
 
 export type Settings = {
+  /** Light, dark, or whatever the computer does. */
+  theme: 'system' | 'light' | 'dark'
   servers: Server[]
   /** The mailboxes stand on top or on the side. */
   layout: 'top' | 'side'
@@ -120,6 +122,7 @@ export type Settings = {
 }
 
 const FIRST: Settings = {
+  theme: 'system',
   servers: [],
   layout: 'top',
   links: true,

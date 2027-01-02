@@ -26,7 +26,7 @@
 .topic {
   margin: 0;
   padding: 22px 20px 5px;
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
   font-weight: 500;
   line-height: 18px;
@@ -40,7 +40,7 @@
   display: block;
   max-width: 60ch;
   padding-top: 2px;
-  color: #a1a1a8;
+  color: var(--ink-7);
   font-size: 13px;
   font-weight: 400;
   text-wrap: pretty;
@@ -68,8 +68,8 @@
   height: 26px;
   padding: 0 11px;
   border-radius: 11px;
-  background: #171717;
-  color: #ffffff;
+  background: var(--main);
+  color: var(--on-main);
   font-size: 13px;
   opacity: 0;
   translate: 6px 0;
@@ -86,7 +86,7 @@
 }
 
 .secret > button:hover {
-  background: #3a3a40;
+  background: var(--main-2);
 }
 
 /* A license key is longer than the others. */
@@ -112,8 +112,8 @@
   height: 30px;
   padding: 0 6px 0 12px;
   border-radius: 15px;
-  background: #ededf0;
-  color: #171717;
+  background: var(--soft-3);
+  color: var(--ink);
   font-size: 13px;
 }
 
@@ -123,12 +123,12 @@
   width: 18px;
   height: 18px;
   border-radius: 9px;
-  color: #83838c;
+  color: var(--ink-5);
 }
 
 .chip > button:hover {
-  background: #dcdce0;
-  color: #171717;
+  background: var(--soft-5);
+  color: var(--ink);
 }
 
 .who-new {
@@ -147,7 +147,7 @@
   position: absolute;
   inset: 0 12px;
   overflow: clip;
-  color: #a1a1a8;
+  color: var(--ink-7);
   line-height: 30px;
   white-space: pre;
   pointer-events: none;
@@ -197,13 +197,13 @@
 
 .prefs-base > small {
   padding-left: 4px;
-  color: #a1a1a8;
+  color: var(--ink-7);
   font-size: 12px;
 }
 
 /* Only there when there is something to take back. */
 .prefs-undo {
-  background: #ffffff;
+  background: var(--button);
   opacity: 0;
   translate: 0 4px;
   transition:
@@ -233,14 +233,14 @@
   margin: 0 20px 10px;
   padding: 10px 16px;
   border-radius: 20px;
-  background: #f7f7f8;
+  background: var(--soft-1);
   font-size: 13px;
 }
 
 .sample > b {
   display: block;
   padding-bottom: 3px;
-  color: #171717;
+  color: var(--ink);
   font-weight: 600;
   line-height: 22px;
 }
@@ -252,7 +252,7 @@
   gap: 10px;
   height: 28px;
   margin: 0;
-  color: #52525b;
+  color: var(--ink-3);
   white-space: nowrap;
 }
 
@@ -273,16 +273,16 @@
   height: 6px;
   border-radius: 3px;
   corner-shape: round;
-  background: #1332d3;
+  background: var(--blue-line);
 }
 
 .sample > p > b {
-  color: #171717;
+  color: var(--ink);
   font-weight: 500;
 }
 
 .sample small {
-  color: #9a9aa3;
+  color: var(--ink-6);
   font-size: inherit;
   font-weight: 400;
 }
@@ -327,7 +327,7 @@
 }
 
 .name > .input:is(:hover, :focus) {
-  background: #f4f4f5;
+  background: var(--soft-2);
 }
 
 .name > .only-icon {
@@ -362,7 +362,7 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: #f4f4f5;
+  background: var(--soft-2);
   opacity: 0;
   scale: 0.99 0.9;
   transition:
@@ -383,7 +383,7 @@
 .name-line > span {
   min-width: 0;
   overflow: hidden;
-  color: #9a9aa3;
+  color: var(--ink-6);
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -416,12 +416,12 @@
 }
 
 .name > p[data-off] {
-  color: #a1a1a8;
+  color: var(--ink-7);
 }
 
 .name > p > small {
   display: block;
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
 }
 
@@ -432,14 +432,14 @@
   margin: 4px 0;
   padding: 12px;
   border-radius: 20px;
-  background: #f4f4f5;
+  background: var(--soft-2);
   /* Not below the title, and not in what is blurred. */
   scroll-margin: 64px 0 56px;
 }
 
 .draws .input,
 .draws .input:focus {
-  background: #ffffff;
+  background: var(--button);
 }
 
 .draws .pref {
@@ -447,15 +447,15 @@
 }
 
 .draws .deeds > .pill:not([data-main]) {
-  background: #ffffff;
+  background: var(--button);
 }
 
 .draws .deeds > .tab::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 .draws .deeds > .tab[data-red]::before {
-  background: #fbdcd9;
+  background: var(--red-soft-2);
 }
 
 /* In a small window the pages get a line of their own, and go to the side with the finger. */

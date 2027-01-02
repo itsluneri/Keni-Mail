@@ -31,14 +31,14 @@
   inset: 0;
   overflow: clip;
   border-radius: 15px;
-  background: #fff;
-  box-shadow: inset 0 0 0 1px #e4e4e7;
+  background: var(--button);
+  box-shadow: inset 0 0 0 1px var(--plain-rim);
   opacity: calc(1 - var(--lens));
   transition: background-color var(--fade);
 }
 
 .find[data-kept] .find-origin:hover {
-  background: #e4e4e7;
+  background: light-dark(#e4e4e7, #313132);
   transition-delay: var(--late);
 }
 
@@ -77,8 +77,8 @@
   position: absolute;
   inset: 0;
   border-radius: var(--search-radius);
-  background: #fff;
-  border: 1px solid #e4e4e7;
+  background: var(--raised);
+  border: 1px solid var(--hair-2);
   box-shadow: var(--float);
   opacity: var(--surface, 1);
   pointer-events: none;
@@ -98,7 +98,7 @@
 .find :is(.find-origin, .find-face) > .tab {
   position: absolute;
   z-index: 2;
-  color: #171717;
+  color: var(--ink);
 }
 
 .find-origin > .tab:first-child {
@@ -115,7 +115,7 @@
 }
 
 .find-origin > .tab::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 .find[data-full] .find-origin > .tab:first-child::before,
@@ -129,7 +129,7 @@
   width: 24px;
   height: 24px;
   border-radius: 12px;
-  color: #6b6b6b;
+  color: var(--ink-4);
   opacity: 0;
   visibility: hidden;
   transition:
@@ -154,7 +154,7 @@
 }
 
 .find .find-clear::before {
-  background: #d9d9dd;
+  background: var(--soft-5);
 }
 
 .find-line {
@@ -177,13 +177,13 @@
   border: 0;
   outline: 0;
   background: none;
-  color: #171717;
+  color: var(--ink);
   font: inherit;
   letter-spacing: inherit;
 }
 
 .find-line > input::placeholder {
-  color: #6b6b6b;
+  color: var(--ink-4);
   opacity: 1;
 }
 
@@ -200,7 +200,7 @@
   display: block;
   height: 2px;
   margin: 0 12px;
-  background: #e7e7ea;
+  background: var(--hair);
   opacity: var(--surface, 1);
 }
 
@@ -230,7 +230,7 @@
   isolation: isolate;
   display: flex;
   align-items: center;
-  color: #171717;
+  color: var(--ink);
   white-space: nowrap;
 }
 
@@ -238,7 +238,9 @@
   height: 30px;
   padding: 0 9px;
   border-radius: 15px;
-  transition: background-color var(--fade), var(--press, filter 0ms);
+  transition:
+    background-color var(--fade),
+    var(--press, filter 0ms);
 }
 
 .find-rows button {
@@ -256,7 +258,7 @@
 
 /* On, like the mailbox you are in. */
 .find-grid button[data-picked] {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 /* Our hover card: it fades in and grows the last bit. */
@@ -267,7 +269,7 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: #e4e4e7;
+  background: var(--soft-4);
   opacity: 0;
   scale: 0.9;
   transition:
@@ -276,18 +278,18 @@
 }
 
 .find-lists button::before {
-  background: #f4f4f5;
+  background: var(--soft-2);
 }
 
 /* Gray like in the menus. */
 .find-lists .sign,
 .tag .sign {
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 .find-grid button[data-picked]::before,
 .tag::before {
-  background: #d9d9dd;
+  background: var(--soft-5);
 }
 
 .find-lists button[data-on]::before,
@@ -300,14 +302,14 @@
   overflow: hidden;
   margin-left: auto;
   padding-left: 16px;
-  color: #6b6b6b;
+  color: var(--ink-4);
   text-overflow: ellipsis;
 }
 
 .find-rows p {
   margin: 0;
   padding: 9px 12px;
-  color: #6b6b6b;
+  color: var(--ink-4);
 }
 
 .tag {
@@ -323,12 +325,12 @@
   inset: 0;
   z-index: -2;
   border-radius: inherit;
-  background: #ececee;
+  background: var(--soft-3);
   transform-origin: 0 50%;
 }
 
 .tag i {
-  color: #6b6b6b;
+  color: var(--ink-4);
 }
 
 /* In a very small window the open card goes over Write too, from one edge to the other. */

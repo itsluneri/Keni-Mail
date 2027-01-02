@@ -44,7 +44,7 @@ export function play(sheet: HTMLElement, before: Map<HTMLElement, DOMRect>) {
 
 /** Its card is blue for a moment, so one sees which mail is new here, or came back. */
 function glow(mail: HTMLElement) {
-  const blue = { backgroundColor: '#eceffb', scale: 1 }
+  const blue = { backgroundColor: 'var(--blue-soft)', scale: 1 }
   const run = mail.animate(
     [
       { ...blue, opacity: 1 },
@@ -116,7 +116,7 @@ export function goesTo(list: HTMLElement, from: Place, to: Place, wide: number) 
       visibility: 'visible',
       width: `${wide}px`,
       zIndex: 5,
-      boxShadow: '1px 0 0 #e4e4e7, 0 16px 40px rgb(0 0 0 / 13%)',
+      boxShadow: '1px 0 0 var(--hair-2), 0 16px 40px rgb(0 0 0 / 13%)',
     }
     list.animate(
       [

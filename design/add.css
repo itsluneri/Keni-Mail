@@ -17,7 +17,7 @@
 }
 
 .help[data-bad] {
-  color: #c4281b;
+  color: var(--red-word);
 }
 
 /* Who it is at: the ones people have most, and any other one. Their logos stand on cards like on a phone. */
@@ -40,7 +40,7 @@
   gap: 8px;
   padding: 13px 4px 10px;
   border-radius: 20px;
-  color: #171717;
+  color: var(--ink);
   font-size: 13px;
   line-height: 18px;
   outline: 0;
@@ -54,7 +54,7 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: #f4f4f5;
+  background: var(--soft-2);
   box-shadow: inset 0 0 0 1.5px transparent;
   opacity: 0;
   transition:
@@ -68,7 +68,7 @@
 }
 
 .kinds > [aria-checked='true']::before {
-  background: #ededf0;
+  background: var(--soft-3);
 }
 
 .maker-any {
@@ -96,7 +96,7 @@
 .add-head > h2 {
   flex: 1;
   margin: 0;
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 17px;
   font-weight: 600;
   line-height: 30px;
@@ -112,18 +112,18 @@
 
 .add-head > .add-back {
   margin-right: 8px;
-  color: #52525b;
+  color: var(--ink-3);
 }
 
 /* On a card of its own, so one sees that it is a button. */
 .add-back::before {
-  background: #f1f1f3;
+  background: var(--soft-3);
   opacity: 1;
   scale: 1;
 }
 
 .add-back:hover::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 .account-form .add-head {
@@ -189,12 +189,12 @@
 .guide {
   padding: 13px 16px 14px;
   border-radius: 20px;
-  background: #f7f7f8;
+  background: var(--soft-1);
 }
 
 .guide > h3 {
   margin: 0 0 9px;
-  color: #171717;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
@@ -213,7 +213,7 @@
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr);
   gap: 10px;
-  color: #52525b;
+  color: var(--ink-3);
   font-size: 13px;
   font-weight: 400;
   line-height: 19px;
@@ -229,9 +229,9 @@
   height: 20px;
   border-radius: 10px;
   corner-shape: round;
-  background: #ffffff;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 9%);
-  color: #171717;
+  background: var(--button);
+  box-shadow: 0 0 0 1px var(--brim-2);
+  color: var(--ink);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -246,7 +246,7 @@
   align-items: center;
   gap: 7px;
   padding-left: 11px;
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
 }
 
@@ -331,7 +331,7 @@
 .joined-words > p {
   margin: 0;
   padding: 12px 16px 13px;
-  color: #52525b;
+  color: var(--ink-3);
   font-size: 13px;
   font-weight: 400;
   line-height: 20px;
@@ -340,7 +340,7 @@
 }
 
 .joined-words b {
-  color: #171717;
+  color: var(--ink);
   font-weight: 500;
 }
 
@@ -356,7 +356,7 @@
   height: 28px;
   padding: 0 8px 0 11px;
   border-radius: 14px;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 8%);
+  box-shadow: 0 0 0 1px var(--brim-2);
   font-size: 13px;
 }
 
@@ -376,13 +376,15 @@
   gap: 8px;
   height: 44px;
   border-radius: 20px;
-  color: #6b6b73;
+  color: var(--ink-4);
   outline: 0;
-  transition: color var(--fade), var(--press);
+  transition:
+    color var(--fade),
+    var(--press);
 }
 
 .deals > button:is(:hover, :focus-visible, [aria-checked='true']) {
-  color: #171717;
+  color: var(--ink);
 }
 
 .add-in .deeds > .help {
@@ -461,12 +463,12 @@
   align-items: center;
   gap: 11px;
   height: 34px;
-  color: #a1a1a8;
+  color: var(--ink-7);
   transition: color var(--fade);
 }
 
 .steps > li:is([data-now], [data-done]) {
-  color: #171717;
+  color: var(--ink);
 }
 
 .steps i {
@@ -482,7 +484,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  border: 2px solid #e4e4e7;
+  border: 2px solid var(--hair-2);
   border-radius: 11px;
   corner-shape: round;
   transition:
@@ -492,7 +494,7 @@
 }
 
 .steps i::after {
-  border-color: #171717 transparent transparent;
+  border-color: var(--ink) transparent transparent;
   opacity: 0;
 }
 
@@ -502,13 +504,13 @@
 }
 
 .steps [data-done] i::before {
-  border-color: #171717;
-  background: #171717;
+  border-color: var(--main);
+  background: var(--main);
 }
 
 .steps .sign {
   z-index: 1;
-  color: #ffffff;
+  color: var(--on-main);
   opacity: 0;
   scale: 0.4;
   transition:

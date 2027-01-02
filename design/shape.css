@@ -114,9 +114,13 @@
   --think: 1100ms;
 
   /* What floats above the page has one edge and one shadow. Small labels have a smaller one. */
-  --rim: #d9d9dd;
-  --float: 0 2px 6px rgb(0 0 0 / 4%), 0 16px 40px rgb(0 0 0 / 13%);
-  --lift: 0 2px 5px rgb(0 0 0 / 5%), 0 6px 16px rgb(0 0 0 / 9%);
+  --rim: light-dark(#d9d9dd, #2a2a2b);
+  --float:
+    0 2px 6px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 12%)),
+    0 16px 40px light-dark(rgb(0 0 0 / 13%), rgb(0 0 0 / 20%));
+  --lift:
+    0 2px 5px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 12%)),
+    0 6px 16px light-dark(rgb(0 0 0 / 9%), rgb(0 0 0 / 18%));
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,56 +1,56 @@
 /* The colors of labels and files: a light ground, a dark word and a dot of the same color. */
 [data-color] {
-  --tint: #ededf0;
-  --hue: #52525b;
-  --dot: #a1a1a8;
+  --tint: var(--soft-3);
+  --hue: var(--ink-3);
+  --dot: var(--ink-7);
 }
 
 [data-color='red'] {
-  --tint: #fdeae8;
-  --hue: #c4281b;
-  --dot: #e5484d;
+  --tint: var(--red-soft);
+  --hue: var(--red-word);
+  --dot: light-dark(#e5484d, #f06a63);
 }
 
 [data-color='orange'] {
-  --tint: #fdeedd;
-  --hue: #b0500a;
-  --dot: #f08c2e;
+  --tint: light-dark(#fdeedd, #38230f);
+  --hue: light-dark(#b0500a, #ffb26b);
+  --dot: light-dark(#f08c2e, #f5964a);
 }
 
 [data-color='yellow'] {
-  --tint: #fbf1cc;
-  --hue: #856000;
-  --dot: #e2b203;
+  --tint: light-dark(#fbf1cc, #352c0c);
+  --hue: light-dark(#856000, #f0d060);
+  --dot: light-dark(#e2b203, #e8bd20);
 }
 
 [data-color='green'] {
-  --tint: #e3f5e8;
-  --hue: #1a7839;
-  --dot: #30a46c;
+  --tint: light-dark(#e3f5e8, #13301d);
+  --hue: var(--green-word);
+  --dot: light-dark(#30a46c, #3fb37c);
 }
 
 [data-color='teal'] {
-  --tint: #ddf4f0;
-  --hue: #0b7468;
-  --dot: #12a594;
+  --tint: light-dark(#ddf4f0, #0d302c);
+  --hue: light-dark(#0b7468, #63d6c6);
+  --dot: light-dark(#12a594, #1fb5a3);
 }
 
 [data-color='blue'] {
-  --tint: #e6ebfd;
-  --hue: #1332d3;
-  --dot: #3b5bfd;
+  --tint: light-dark(#e6ebfd, #1b2347);
+  --hue: var(--blue-word);
+  --dot: light-dark(#3b5bfd, #6483ff);
 }
 
 [data-color='purple'] {
-  --tint: #efe9fd;
-  --hue: #683cce;
-  --dot: #8e6bf0;
+  --tint: light-dark(#efe9fd, #2a2047);
+  --hue: light-dark(#683cce, #bda4ff);
+  --dot: light-dark(#8e6bf0, #9a7bf5);
 }
 
 [data-color='pink'] {
-  --tint: #fde8f1;
-  --hue: #b8286d;
-  --dot: #e5559b;
+  --tint: light-dark(#fde8f1, #371a29);
+  --hue: light-dark(#b8286d, #ff93bf);
+  --dot: light-dark(#e5559b, #ec6fab);
 }
 
 .grow {
@@ -60,23 +60,24 @@
 /* The one thing to do is dark, like in the app. What takes a bad mail away is red. */
 .pill:is([data-main], [data-red]) {
   box-shadow: none;
-  color: #ffffff;
+  color: var(--on-main);
 }
 
 .pill[data-main] {
-  background: #171717;
+  background: var(--main);
 }
 
 .pill[data-main]::before {
-  background: #3a3a40;
+  background: var(--main-2);
 }
 
 .pill[data-red] {
-  background: #dc2626;
+  background: var(--red-fill);
+  color: #ffffff;
 }
 
 .pill[data-red]::before {
-  background: #b91c1c;
+  background: var(--red-fill-2);
 }
 
 /* The list has three places while a mail is open: below it, next to it, or over its edge for as long as
@@ -97,7 +98,7 @@
 .list[data-place='near'] {
   z-index: 5;
   box-shadow:
-    1px 0 0 #e4e4e7,
+    1px 0 0 var(--hair-2),
     var(--float);
 }
 /* The way to the list: a small grip at the edge. */
@@ -115,7 +116,7 @@
   height: 36px;
   margin-left: 6px;
   border-radius: 2px;
-  background: #dcdce0;
+  background: var(--soft-5);
   transition:
     height var(--touch),
     background-color var(--fade);
@@ -123,7 +124,7 @@
 
 .edge:hover > i {
   height: 52px;
-  background: #a1a1a8;
+  background: var(--soft-7);
 }
 
 /* While the list is there it isn't needed, and it comes back once the list has gone. */
@@ -151,8 +152,8 @@
   /* Ends where the cards of the mails end. */
   left: calc(var(--beside) - 38px);
   z-index: 6;
-  background: #ffffff;
-  box-shadow: inset 0 0 0 1px #e4e4e7;
+  background: var(--button);
+  box-shadow: inset 0 0 0 1px var(--plain-rim);
   opacity: 0;
   visibility: hidden;
   transition:
@@ -239,7 +240,7 @@
   inset: 0 0 0 var(--left);
   z-index: 4;
   container: letter / inline-size;
-  background: #ffffff;
+  background: var(--paper);
 }
 
 /* A list that lay over its edge isn't covered by it on the way out. */
@@ -248,7 +249,7 @@
 }
 
 .list[data-place='docked'] ~ .letter {
-  box-shadow: -1px 0 0 #ececef;
+  box-shadow: -1px 0 0 var(--hair);
 }
 
 .letter-page {
@@ -272,11 +273,11 @@
 }
 
 .letter-page:hover::-webkit-scrollbar-thumb {
-  background: #d4d4d8 padding-box;
+  background: var(--soft-6) padding-box;
 }
 
 .letter-page::-webkit-scrollbar-thumb:is(:hover, :active) {
-  background: #a1a1a8 padding-box;
+  background: var(--soft-7) padding-box;
 }
 
 .letter-sheet {
@@ -298,27 +299,27 @@
   /* The icons stand on the lines, not their cards. */
   margin: 0 -6px;
   padding: 2px 0 10px;
-  background: linear-gradient(#ffffff 38px, rgb(255 255 255 / 0));
+  background: linear-gradient(var(--paper) 38px, transparent);
 }
 
-/* The last mail fades on top of the next one. It is white behind it, so the two never mix into something paler. */
+/* The last mail fades on top of the next one. It has paper behind it, so the two never mix into something paler. */
 .letter-gone {
   position: absolute;
   z-index: 2;
   width: 100%;
   overflow-y: clip;
-  background: #ffffff;
+  background: var(--paper);
 }
 
 .letter-bar > .tab:disabled {
-  color: #cfcfd5;
+  color: var(--ink-8);
   pointer-events: none;
 }
 
 .letter-nth {
   flex: none;
   padding: 0 4px 0 10px;
-  color: #83838c;
+  color: var(--ink-5);
   font-variant-numeric: tabular-nums;
 }
 
@@ -332,7 +333,7 @@
   min-width: 0;
   padding: 0 14px;
   overflow: hidden;
-  color: #171717;
+  color: var(--ink);
   font-weight: 600;
   text-align: center;
   text-overflow: ellipsis;
@@ -359,7 +360,7 @@
 
 .letter h1 {
   margin: 0 4px 0 0;
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 22px;
   font-weight: 600;
   line-height: 28px;
@@ -399,8 +400,8 @@
 .part {
   position: relative;
   border-radius: var(--round-menu);
-  background: #f4f4f5;
-  box-shadow: 0 0 0 1px #e4e4e7;
+  background: var(--soft-2);
+  box-shadow: 0 0 0 1px var(--hair-2);
   overflow: clip;
 }
 
@@ -412,13 +413,13 @@
 
 .part-sheet {
   position: relative;
-  background: #ffffff;
+  background: var(--paper);
 }
 
 .part[data-base] > .part-sheet {
   border-radius: 0 0 20px 20px;
   box-shadow:
-    0 0 0 1px rgb(0 0 0 / 5%),
+    0 0 0 1px var(--brim),
     0 1px 3px rgb(0 0 0 / 4%);
   overflow: clip;
 }
@@ -436,7 +437,7 @@
   width: 100%;
   height: 44px;
   padding: 0 18px;
-  background: #ffffff;
+  background: var(--paper);
   text-align: left;
   transition: background-color var(--fade);
 }
@@ -446,20 +447,20 @@
 }
 
 .part-line:is(:hover, :focus-visible) {
-  background: #f7f7f8;
+  background: var(--soft-1);
   outline: 0;
 }
 
 .part-line > span:not(.logo) {
   overflow: hidden;
-  color: #9a9aa3;
+  color: var(--ink-6);
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .part-line > time {
-  color: #9a9aa3;
+  color: var(--ink-6);
   font-variant-numeric: tabular-nums;
 }
 
@@ -471,7 +472,7 @@
   width: calc(100% - 28px);
   height: 26px;
   margin: 0 14px;
-  color: #6b6b6b;
+  color: var(--ink-4);
   font-size: 13px;
   transition: color var(--fade);
 }
@@ -482,7 +483,7 @@
   position: absolute;
   inset: 8px 0 auto;
   height: 1px;
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 .pile::after {
@@ -493,12 +494,12 @@
   z-index: 1;
   height: 26px;
   padding: 0 14px;
-  background: #ffffff;
+  background: var(--paper);
   line-height: 26px;
 }
 
 .pile:hover {
-  color: #171717;
+  color: var(--ink);
 }
 
 .part-head {
@@ -536,13 +537,13 @@
 }
 
 .part-name > b {
-  color: #0a0a0a;
+  color: var(--head);
   font-weight: 600;
 }
 
 .part-name > span {
   overflow: hidden;
-  color: #83838c;
+  color: var(--ink-5);
   text-overflow: ellipsis;
 }
 
@@ -552,7 +553,7 @@
   inset: -4px -9px;
   z-index: -1;
   border-radius: 14px;
-  background: #f4f4f5;
+  background: var(--soft-2);
   opacity: 0;
   scale: 0.96;
   transition:
@@ -574,7 +575,7 @@
   align-items: center;
   gap: 3px;
   min-height: 18px;
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
   line-height: 18px;
   transition: color var(--fade);
@@ -592,12 +593,12 @@
 }
 
 .part-to:is(:hover, :focus-visible) {
-  color: #171717;
+  color: var(--ink);
 }
 
 .part-head > time {
   flex: none;
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
   line-height: 22px;
   font-variant-numeric: tabular-nums;
@@ -617,7 +618,7 @@
 }
 
 .part-left {
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
   line-height: 22px;
 }
@@ -629,13 +630,13 @@
   margin: 0 20px 14px;
   padding: 12px 16px;
   border-radius: 16px;
-  background: #f7f7f8;
+  background: var(--soft-1);
   font-size: 13px;
   line-height: 19px;
 }
 
 .details > dt {
-  color: #83838c;
+  color: var(--ink-5);
 }
 
 .details > dd {
@@ -650,9 +651,9 @@
   gap: 8px;
   height: 38px;
   padding: 0 12px 0 20px;
-  border-block: 1px solid #ececef;
-  background: #f7f7f8;
-  color: #6b6b6b;
+  border-block: 1px solid var(--hair);
+  background: var(--soft-1);
+  color: var(--ink-4);
 }
 
 .shades > span {
@@ -665,11 +666,11 @@
 }
 
 .shades > .tab:first-of-type {
-  color: #171717;
+  color: var(--ink);
 }
 
 .shades > .tab::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 /* A mail with a look of its own. It is as wide as the paper. */
@@ -678,13 +679,13 @@
   width: 100%;
   height: 60px;
   border: 0;
-  background: #ffffff;
+  background: var(--paper);
 }
 
 .prose {
   max-width: 700px;
   padding: 2px 20px 20px;
-  color: #232326;
+  color: var(--ink);
   font-size: 15px;
   font-weight: 400;
   line-height: 24px;
@@ -698,8 +699,8 @@
 }
 
 .prose a {
-  color: #1332d3;
-  text-decoration-color: rgb(19 50 211 / 32%);
+  color: var(--blue-word);
+  text-decoration-color: light-dark(rgb(19 50 211 / 32%), rgb(147 169 255 / 45%));
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -716,7 +717,7 @@
 
 .prose :is(h1, h2, h3) {
   margin: 14px 0 6px;
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 18px;
   font-weight: 600;
   line-height: 26px;
@@ -726,8 +727,8 @@
 .quoted {
   margin: 8px 0;
   padding-left: 14px;
-  border-left: 2px solid #e4e4e7;
-  color: #71717a;
+  border-left: 2px solid var(--hair-2);
+  color: var(--ink-4);
 }
 
 .quoted {
@@ -737,7 +738,7 @@
 
 .prose :is(code, pre) {
   border-radius: 6px;
-  background: #f4f4f5;
+  background: var(--soft-2);
   font:
     13px/20px ui-monospace,
     Menlo,
@@ -758,7 +759,7 @@
 
 .prose .signed {
   margin-top: 16px;
-  color: #a1a1a8;
+  color: var(--ink-7);
 }
 
 /* Three dots for everything that was only copied from before. */
@@ -770,7 +771,7 @@
   margin: 0 0 18px 20px;
   padding: 0 8px;
   border-radius: 7px;
-  background: #e9e9ec;
+  background: var(--soft-4);
   transition: background-color var(--fade);
 }
 
@@ -779,7 +780,7 @@
 }
 
 .earlier:is(:hover, [aria-expanded='true']) {
-  background: #d9d9dd;
+  background: var(--soft-5);
 }
 
 .earlier > i {
@@ -787,7 +788,7 @@
   height: 3px;
   border-radius: 2px;
   corner-shape: round;
-  background: #6b6b6b;
+  background: var(--soft-7);
 }
 
 /* An old mail that is just being fetched. */
@@ -801,7 +802,8 @@
   width: 72%;
   height: 12px;
   border-radius: 6px;
-  background: linear-gradient(90deg, #f0f0f2 40%, #fafafa 50%, #f0f0f2 60%) 100% 0 / 250% 100%;
+  background: linear-gradient(90deg, var(--soft-3) 40%, var(--soft-1) 50%, var(--soft-3) 60%) 100%
+    0 / 250% 100%;
   animation: sheen var(--think) linear infinite;
 }
 
@@ -821,11 +823,11 @@
 
 /* The warning lies on top of the mail, which stays covered until somebody wants to see it. */
 .part:is([data-verdict='danger'], [data-verdict='spam']) {
-  box-shadow: 0 0 0 1px #f1b3af;
+  box-shadow: 0 0 0 1px var(--red-rim);
 }
 
 .warning {
-  --mark: #dc2626;
+  --mark: var(--red);
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
   gap: 0 14px;
@@ -833,11 +835,11 @@
 }
 
 .part[data-verdict='maybe'] .warning {
-  --mark: #c2620a;
+  --mark: var(--orange);
 }
 
 .part[data-verdict='junk'] .warning {
-  --mark: #71717a;
+  --mark: var(--ink-4);
 }
 
 .warning > .sign {
@@ -847,7 +849,7 @@
 
 .warning h2 {
   margin: 0 0 4px;
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
@@ -855,13 +857,13 @@
 
 .warning p {
   margin: 0;
-  color: #52525b;
+  color: var(--ink-3);
   font-weight: 400;
   line-height: 22px;
 }
 
 .warning p > b {
-  color: #171717;
+  color: var(--ink);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -892,7 +894,7 @@
 }
 
 .part[data-verdict] .part-in {
-  border-top: 1px solid #ececef;
+  border-top: 1px solid var(--hair);
 }
 
 /* An event, with everything one needs to answer. */
@@ -903,7 +905,7 @@
   margin: 2px 12px 14px;
   padding: 16px;
   border-radius: 18px;
-  background: #f4f4f5;
+  background: var(--soft-2);
 }
 
 .invite-day {
@@ -912,19 +914,19 @@
   justify-items: center;
   height: 54px;
   border-radius: 16px;
-  background: #ffffff;
-  box-shadow: 0 0 0 1px #e4e4e7;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--hair-2);
 }
 
 .invite-day > small {
-  color: #dc2626;
+  color: var(--red);
   font-size: 11px;
   font-weight: 600;
   line-height: 14px;
 }
 
 .invite-day > b {
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 20px;
   font-weight: 600;
   line-height: 24px;
@@ -932,7 +934,7 @@
 
 .invite h2 {
   margin: 0;
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 15px;
   font-weight: 600;
   line-height: 20px;
@@ -940,12 +942,12 @@
 
 .invite p {
   margin: 0;
-  color: #6b6b6b;
+  color: var(--ink-4);
   line-height: 20px;
 }
 
 .invite h2 + p {
-  color: #171717;
+  color: var(--ink);
 }
 
 .invite-do {
@@ -957,11 +959,11 @@
 }
 
 .invite-do > .tab::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 .invite-do > .pill:not([data-main]) {
-  background: #ffffff;
+  background: var(--button);
 }
 
 .invite-said {
@@ -976,7 +978,7 @@
   margin-bottom: 8px;
   padding: 12px 10px 15px 20px;
   border-radius: var(--round-menu);
-  background: #f4f4f5;
+  background: var(--soft-2);
 }
 
 .short > h2 {
@@ -984,14 +986,14 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  color: #171717;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 600;
   line-height: 30px;
 }
 
 .short > h2 > .sign {
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 .short > h2 > .tab {
@@ -999,12 +1001,12 @@
 }
 
 .short > h2 > .tab::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 .short > :is(ul, p) {
   margin: 2px 10px 0 0;
-  color: #3f3f46;
+  color: var(--ink-2);
   font-weight: 400;
   line-height: 22px;
   user-select: text;
@@ -1017,7 +1019,7 @@
 }
 
 .short li::marker {
-  color: #a1a1a8;
+  color: var(--ink-7);
 }
 
 .short > .body-waits {
@@ -1025,7 +1027,7 @@
 }
 
 .short > .body-waits > i {
-  background-image: linear-gradient(90deg, #e4e4e7 40%, #f4f4f5 50%, #e4e4e7 60%);
+  background-image: linear-gradient(90deg, var(--soft-4) 40%, var(--soft-2) 50%, var(--soft-4) 60%);
 }
 
 /* A reminder that only has to be sent. */
@@ -1033,7 +1035,7 @@
   margin-top: 8px;
   padding: 16px 20px 14px;
   border-radius: var(--round-menu);
-  background: #f4f4f5;
+  background: var(--soft-2);
 }
 
 .follow > h2 {
@@ -1041,19 +1043,19 @@
   align-items: center;
   gap: 8px;
   margin: 0 0 8px;
-  color: #171717;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
 }
 
 .follow > h2 > .sign {
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 .follow > p {
   margin: 0;
-  color: #52525b;
+  color: var(--ink-3);
   font-weight: 400;
   line-height: 22px;
   white-space: pre-line;
@@ -1068,11 +1070,11 @@
 
 .follow .pill {
   margin-right: 4px;
-  background: #ffffff;
+  background: var(--button);
 }
 
 .follow .tab::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 /* Other mails of the same sender. Its title is a title: black, bigger, and further away from what is above it. */
@@ -1090,18 +1092,18 @@
 
 .related h2 {
   margin: 0;
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 17px;
   font-weight: 600;
   line-height: 24px;
 }
 
 .related > header > .tab {
-  color: #83838c;
+  color: var(--ink-5);
 }
 
 .related > header > .tab:hover {
-  color: #171717;
+  color: var(--ink);
 }
 
 .related-line {
@@ -1114,7 +1116,7 @@
   width: 100%;
   height: 40px;
   padding: 0 20px;
-  color: #3f3f46;
+  color: var(--ink-2);
   text-align: left;
   outline: 0;
 }
@@ -1125,7 +1127,7 @@
   inset: 0;
   z-index: -1;
   border-radius: 20px;
-  background: #f4f4f5;
+  background: var(--soft-2);
   opacity: 0;
   scale: 0.995 0.92;
   transition:
@@ -1139,19 +1141,19 @@
 }
 
 .related-line[data-new] > b {
-  color: #0a0a0a;
+  color: var(--head);
 }
 
 .related-line > span {
   overflow: hidden;
-  color: #9a9aa3;
+  color: var(--ink-6);
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .related-line > time {
-  color: #9a9aa3;
+  color: var(--ink-6);
 }
 
 /* Where a link goes, for as long as the mouse is on it. */
@@ -1164,11 +1166,11 @@
   height: 26px;
   padding: 0 11px;
   border-radius: 13px;
-  background: #ffffff;
+  background: var(--raised);
   box-shadow:
     0 0 0 1px var(--rim),
     var(--lift);
-  color: #52525b;
+  color: var(--ink-3);
   font-size: 12px;
   line-height: 26px;
   overflow: hidden;
@@ -1187,7 +1189,7 @@
 /* In the list the shield stands where the logo would. */
 .mail-risk {
   border-radius: 0;
-  color: #dc2626;
+  color: var(--red);
   overflow: visible;
 }
 

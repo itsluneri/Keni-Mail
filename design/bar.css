@@ -172,7 +172,7 @@
   --q: 19.6px;
   display: grid;
   place-items: center;
-  background: #ffffff;
+  background: var(--raised);
 }
 
 .bar-in {
@@ -219,7 +219,7 @@
 }
 
 .bar .tab {
-  color: #171717;
+  color: var(--ink);
 }
 
 .bar-word {
@@ -239,7 +239,7 @@
 
 .bar-in > .sign {
   margin-left: 12px;
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 .bar-in > .sign + .bar-text {
@@ -248,7 +248,7 @@
 
 .bar kbd {
   margin-left: 1px;
-  color: #a1a1a8;
+  color: var(--ink-7);
   font: inherit;
   font-size: 12px;
 }
@@ -256,23 +256,23 @@
 /* Answering is what one opens a mail for, so it is the dark one. */
 .bar .bar-main {
   margin-right: 2px;
-  color: #ffffff;
+  color: var(--on-main);
 }
 
 .bar .bar-main::before {
-  background: #171717;
+  background: var(--main);
   opacity: 1;
   scale: 1;
 }
 
 .bar .bar-main:hover::before {
-  background: #3a3a40;
+  background: var(--main-2);
 }
 
 .bar .bar-more {
   width: 24px;
   margin-left: -5px;
-  color: #83838c;
+  color: var(--ink-5);
 }
 
 .bar .bar-more > .sign {
@@ -290,18 +290,19 @@
 
 .bar-note {
   padding: 0 12px 0 8px;
-  color: #83838c;
+  color: var(--ink-5);
 }
 
 /* Something is being thought about. */
 .bar .tab[data-busy] {
-  background: linear-gradient(90deg, #83838c 38%, #dcdce0 50%, #83838c 62%) 100% 0 / 260% 100% text;
+  background: linear-gradient(90deg, var(--ink-5) 38%, var(--soft-5) 50%, var(--ink-5) 62%) 100% 0 /
+    260% 100% text;
   color: transparent;
   animation: sheen var(--think) linear infinite;
 }
 
 .bar .tab[data-busy] > .sign {
-  color: #83838c;
+  color: var(--ink-5);
 }
 
 .bar .divider {

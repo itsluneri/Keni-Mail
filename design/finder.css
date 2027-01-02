@@ -7,7 +7,7 @@
   z-index: 16;
   width: var(--wide);
   border-radius: var(--round-menu);
-  background: #ffffff;
+  background: var(--raised);
   box-shadow:
     0 0 0 1px var(--rim),
     var(--float);
@@ -46,11 +46,11 @@
   gap: 11px;
   height: 50px;
   padding: 0 20px;
-  border-bottom: 1px solid #f0f0f2;
+  border-bottom: 1px solid var(--hair);
 }
 
 .finder > label > .sign {
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 .finder input {
@@ -61,14 +61,14 @@
   border: 0;
   outline: 0;
   background: none;
-  color: #171717;
+  color: var(--ink);
   font: inherit;
   font-size: 15px;
   letter-spacing: inherit;
 }
 
 .finder input::placeholder {
-  color: #a1a1a8;
+  color: var(--ink-7);
   opacity: 1;
 }
 
@@ -77,7 +77,7 @@
   padding: 6px;
   overflow: hidden auto;
   scrollbar-width: thin;
-  scrollbar-color: #d4d4d8 transparent;
+  scrollbar-color: var(--soft-6) transparent;
 }
 
 .finder-list > button {
@@ -90,7 +90,7 @@
   height: 36px;
   padding: 0 14px;
   border-radius: 18px;
-  color: #171717;
+  color: var(--ink);
   text-align: left;
   scroll-margin: 6px;
 }
@@ -102,7 +102,7 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: #f4f4f5;
+  background: var(--soft-2);
   opacity: 0;
   scale: 0.98 0.9;
   transition:
@@ -116,7 +116,7 @@
 }
 
 .finder-list .sign {
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 .finder-list span {
@@ -128,12 +128,12 @@
 }
 
 .finder-list small {
-  color: #85858e;
+  color: var(--ink-5);
   font-size: 13px;
 }
 
 .finder-list > p {
   margin: 0;
   padding: 9px 14px;
-  color: #6b6b6b;
+  color: var(--ink-4);
 }

@@ -14,23 +14,23 @@
 }
 
 .files > header > b {
-  color: #171717;
+  color: var(--ink);
   font-weight: 600;
 }
 
 .files > header > small {
-  color: #83838c;
+  color: var(--ink-5);
 }
 
 .files > header > .tab {
   height: 26px;
   margin-left: auto;
-  color: #171717;
+  color: var(--ink);
 }
 
 .files > header > .tab::before,
 .file-card > .tab::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 /* Pictures are shown, all of them in the same size. */
@@ -54,13 +54,13 @@
   width: 100%;
   height: 100%;
   border-radius: 14px;
-  background: #e4e4e7;
+  background: var(--soft-4);
   overflow: clip;
   cursor: zoom-in;
 }
 
 .shot > button:first-child:focus-visible {
-  outline: 2px solid #1332d3;
+  outline: 2px solid var(--blue-line);
   outline-offset: 2px;
 }
 
@@ -83,10 +83,12 @@
   width: 26px;
   height: 26px;
   border-radius: 13px;
-  background: #ffffff;
-  color: #171717;
+  background: var(--button);
+  color: var(--ink);
   opacity: 0;
-  transition: opacity var(--fade), var(--press);
+  transition:
+    opacity var(--fade),
+    var(--press);
 }
 
 .shot:hover > .tab,
@@ -107,13 +109,13 @@
   align-items: center;
   height: 54px;
   border-radius: 18px;
-  background: #ffffff;
-  box-shadow: 0 0 0 1px #e4e4e7;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--hair-2);
   transition: background-color var(--fade);
 }
 
 .file-card:has(button.file-open):hover {
-  background: #f7f7f8;
+  background: var(--soft-1);
 }
 
 .file-open {
@@ -129,7 +131,7 @@
 }
 
 .file-open:focus-visible {
-  outline: 2px solid #1332d3;
+  outline: 2px solid var(--blue-line);
   outline-offset: 1px;
 }
 
@@ -156,7 +158,7 @@
 
 .file-name > b {
   display: flex;
-  color: #171717;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
@@ -168,16 +170,16 @@
 }
 
 .file-name > small {
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 12px;
 }
 
 .file-card[data-bad] {
-  box-shadow: 0 0 0 1px #f1b3af;
+  box-shadow: 0 0 0 1px var(--red-rim);
 }
 
 .file-card[data-bad] small {
-  color: #c4281b;
+  color: var(--red-word);
 }
 
 /* One file, as big as the window allows, on the gray of the page. */
@@ -196,11 +198,11 @@
   outline: 0;
   overflow: hidden;
   background: none;
-  color: #171717;
+  color: var(--ink);
 }
 
 .viewer::backdrop {
-  background: #f4f4f5;
+  background: var(--page);
   transition: opacity var(--fade);
 }
 
@@ -230,7 +232,7 @@
 }
 
 .viewer > header > .sign {
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 .viewer > header > b {
@@ -244,7 +246,7 @@
 .viewer > header > small {
   flex: none;
   margin-left: 4px;
-  color: #83838c;
+  color: var(--ink-5);
   font-size: inherit;
 }
 
@@ -266,15 +268,15 @@
 }
 
 .viewer > header > .tab::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 .viewer > header > .tab[data-done] {
-  color: #1a7839;
+  color: var(--green-word);
 }
 
 .viewer > header > .tab:disabled {
-  color: #cfcfd5;
+  color: var(--ink-8);
   pointer-events: none;
 }
 
@@ -304,7 +306,7 @@
   overflow: auto;
   place-items: start center;
   scrollbar-width: thin;
-  scrollbar-color: #c4c4ca transparent;
+  scrollbar-color: var(--ink-8) transparent;
 }
 
 .viewer-room[data-near] > .viewer-what {
@@ -317,7 +319,7 @@
   position: relative;
   width: min(100%, 900px);
   height: calc(100cqh - 24px);
-  background: #ffffff;
+  background: var(--paper);
   overflow: clip;
   cursor: auto;
 }
@@ -361,7 +363,7 @@
 }
 
 .viewer > nav > [aria-current] {
-  outline-color: #171717;
+  outline-color: var(--ink);
 }
 
 .viewer > nav img {
