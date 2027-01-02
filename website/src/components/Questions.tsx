@@ -12,7 +12,7 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
   {
     question: "What does it run on?",
     answer:
-      "Mac, Windows and Linux. The app for iPhone and Android is coming soon. Every license covers two computers and one phone, and you can add more computers.",
+      "Windows and Android right now. Mac and Linux come next, and iPhone after that. Every license covers two computers and one phone, and you can add more computers.",
   },
   {
     question: `Is it really just ${FACTS.price}?`,

@@ -109,6 +109,31 @@ export const START: Doc[] = [
                 </Steps>
               }
             />
+            <p>
+              On an <strong>Android phone</strong> there are a few warnings
+              more, because Keni doesn’t come from Google Play:
+            </p>
+            <Steps>
+              {[
+                <>
+                  If your browser says that the file could be harmful, tap{" "}
+                  <strong>Download anyway</strong>.
+                </>,
+                <>
+                  Open the file, allow your browser to install apps, and go
+                  back.
+                </>,
+                <>
+                  If Google Play Protect doesn’t know Keni, let it scan the app.
+                  Then tap <strong>Install</strong>.
+                </>,
+                <>
+                  If Auto Blocker stops it on a Samsung phone, turn that off in
+                  the settings under <strong>Security and privacy</strong>.
+                  Install Keni, and turn it on again.
+                </>,
+              ]}
+            </Steps>
             <Note>
               Only do this with the file from our download page. If you got Keni
               from somewhere else, delete it.

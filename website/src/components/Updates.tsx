@@ -11,7 +11,7 @@ const UPDATES = [
   {
     day: FACTS.launch,
     title: "Keni is here",
-    text: "The very first version, for Mac, Windows and Linux.",
+    text: "The very first version, for Windows and Android. Mac and Linux come next.",
     picture: <LaunchPicture />,
   },
 ];
