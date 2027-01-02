@@ -441,6 +441,14 @@ export const LETTERS: Record<string, Letter> = {
       'http://203.0.113.9/renew',
     ),
   },
+  'DMCA#335583520: Latest post': {
+    html: scam(
+      'Your latest post',
+      'We have reviewed your latest post in detail and determined that it does not align with our standards. If you need to provide an explanation, you can review the case details.',
+      'Examine the case',
+      'https://policyviolation-x.example/case',
+    ),
+  },
   'Your package is waiting': {
     html: scam(
       'Your package is waiting',

@@ -21,6 +21,9 @@ import { download, downloads } from "./downloads.mjs";
 import { isFromPolar, polar, ShopError } from "./polar.mjs";
 
 const HOUR = 3_600_000;
+// Our name at Polar. It isn't secret, and the page with somebody's orders has to work even while
+// nothing is sold.
+const SLUG = "keni";
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const say = (data, status = 200) =>
@@ -194,9 +197,12 @@ async function keysOf(env, order) {
 /** Whoever buys for several people gets the first seat right away. The others are invited by the
     buyer, on Polar's page. */
 async function seatBuyer(env, order) {
-  if (!(order.metadata.people > 1)) return;
+  if (!(about(env, order).people > 1)) return;
   const { ask, must } = polar(env);
-  const { seats } = await must("GET", `/v1/customer-seats?order_id=${order.id}`);
+  const { seats } = await must(
+    "GET",
+    `/v1/customer-seats?order_id=${order.id}`,
+  );
   const mine = order.customer.email.toLowerCase();
   if (
     seats.some(
@@ -220,9 +226,16 @@ async function seatBuyer(env, order) {
   }
 }
 
+/** What an order is about. Our own checkout writes that into it. One that came from a payment link at
+    Polar doesn't say anything, and is a license like everybody gets. */
+const about = (env, { metadata = {}, product_id, seats }) =>
+  metadata.kind || product_id !== env.POLAR_LICENSE
+    ? metadata
+    : { kind: "license", people: seats ?? 1, computers: INCLUDED };
+
 /** Makes sure that somebody has everything an order is about. It can run as often as it wants. */
 async function settle(env, order) {
-  const { kind, computers, license_key_id, base } = order.metadata;
+  const { kind, computers, license_key_id, base } = about(env, order);
   if (kind === "computers" && ID.test(license_key_id))
     return [await limitFor(env, license_key_id, Number(base))];
   if (kind !== "license") return [];
@@ -254,7 +267,7 @@ async function order(env, request) {
     return say({ state: "old" });
   if (found.status === "refunded") return say({ state: "old" });
 
-  const { kind, people } = found.metadata;
+  const { kind, people } = about(env, found);
   const keys = await settle(env, found);
   if (kind === "computers")
     return say({ state: "added", computers: keys[0].limit_activations });
@@ -290,8 +303,9 @@ async function hear(env, request) {
   if (type === "benefit_grant.created" && data.order_id) {
     const license = data.properties?.license_key_id;
     const paid = await must("GET", `/v1/orders/${data.order_id}`);
-    if (license && paid.metadata.kind === "license")
-      await limitFor(env, license, Number(paid.metadata.computers));
+    const { kind, computers } = about(env, paid);
+    if (license && kind === "license")
+      await limitFor(env, license, Number(computers));
   }
   return new Response(null, { status: 202 });
 }
@@ -311,10 +325,7 @@ export async function shop(request, env) {
       const site = env.POLAR_API?.includes("sandbox")
         ? "https://sandbox.polar.sh"
         : "https://polar.sh";
-      return Response.redirect(
-        env.POLAR_SLUG ? `${site}/${env.POLAR_SLUG}/portal` : `${origin}/license`,
-        302,
-      );
+      return Response.redirect(`${site}/${env.POLAR_SLUG || SLUG}/portal`, 302);
     }
     if (route === "POST /api/polar") return await hear(env, request);
     if (route === "GET /api/downloads") return await downloads();

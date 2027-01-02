@@ -5,6 +5,7 @@ import sky from "@/assets/sky.webp";
 import { Closing } from "@/components/Closing";
 import { FACTS } from "@/components/facts";
 import { Rule, SheetLines } from "@/components/GuideLines";
+import { PostJsonLd } from "@/components/JsonLd";
 import { pageMetadata } from "@/components/metadata";
 import { WordBand } from "@/components/post/WordBand";
 import { longDay, WHY } from "@/components/posts";
@@ -14,7 +15,13 @@ import { SiteHeader } from "@/components/SiteHeader";
 
 export const metadata = pageMetadata(
   { title: WHY.title, description: WHY.text },
-  WHY,
+  {
+    day: WHY.day,
+    search: {
+      description:
+        "Other email clients were slow, ugly, too expensive or did far too much. So I made Keni, a private mail app for Mac, Windows and Linux.",
+    },
+  },
 );
 
 const PROBLEMS = [
@@ -51,6 +58,7 @@ const PROBLEMS = [
 export default function Why() {
   return (
     <>
+      <PostJsonLd {...WHY} />
       <SiteHeader back={{ name: "Blog", href: "/blog" }} />
       <main className="flex flex-1 flex-col">
         <article>

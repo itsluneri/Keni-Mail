@@ -496,7 +496,7 @@ test('spam goes to Spam by itself, and what I decide sticks', async () => {
     await until(() => list('inbox').length === 2, 'warn keeps it in the inbox')
     await until(() => list('inbox')[0]?.verdict === 'spam', 'warned')
     const thread = one.api.thread(account, list('inbox')[0]!.id)
-    assert.match(thread?.messages[0]?.why[0] ?? '', /paypa1\.com looks like paypal/)
+    assert.match(thread?.messages[0]?.why[0] ?? '', /paypa1\.com looks like PayPal/)
 
     one.api.setSettings({ spam: 'move' })
     await one.imap.deliver({
