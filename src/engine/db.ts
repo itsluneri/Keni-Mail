@@ -33,7 +33,7 @@ import type {
   Verdict,
   View,
 } from '../shared/types.ts'
-import { FREE, hostOf, isRole, isSilent, siteOf } from '../shared/domain.ts'
+import { FREE, hostOf, isMadeUp, isRole, isSilent, siteOf } from '../shared/domain.ts'
 import { honest } from '../shared/files.ts'
 import type { Answer, Invite } from '../shared/invite.ts'
 import { isAway, readAway, type Away } from '../shared/away.ts'
@@ -1002,14 +1002,14 @@ export class Store {
 
   contacts(accountId: number, query: string, everyone = false): Address[] {
     const like = `%${query.toLowerCase().replace(/[%_\\]/g, '\\$&')}%`
-    return this.#all<Address>(
-      `SELECT name, address FROM contacts
+    return this.#all<Address & { sent: number }>(
+      `SELECT name, address, MAX(sent) AS sent FROM contacts
        WHERE (? = 0 OR account_id = ?) AND (LOWER(name) LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\')
          AND (sent > 0 OR ((? OR address NOT LIKE '%reply%') AND EXISTS (
            SELECT 1 FROM messages m WHERE m.account_id = contacts.account_id
              AND m.from_addr = contacts.address AND m.verdict IN ('', 'ok')
              AND (? <> '%%' OR m.category IN ('important', 'other')))))
-       GROUP BY address ORDER BY MAX(sent) DESC, MAX(received) DESC, MAX(last) DESC LIMIT 6`,
+       GROUP BY address ORDER BY MAX(sent) DESC, MAX(received) DESC, MAX(last) DESC LIMIT 200`,
       accountId,
       accountId,
       like,
@@ -1017,6 +1017,9 @@ export class Store {
       everyone ? 1 : 0,
       like,
     )
+      .filter((one) => one.sent > 0 || !isMadeUp(one.address))
+      .slice(0, 6)
+      .map(({ name, address }) => ({ name, address }))
   }
 
   knows(accountId: number, address: string) {
