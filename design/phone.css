@@ -125,14 +125,37 @@ button.store:hover {
   letter-spacing: -0.01em;
 }
 
-.sync {
+.sync-in {
   display: grid;
   justify-items: center;
+  align-content: center;
   gap: 14px;
+  min-height: 322px;
   padding: 6px 24px 22px;
 }
 
-.sync > p {
+.sync-turns {
+  position: relative;
+}
+
+/* On its way out it stays where it was. */
+.sync-in[data-goes] {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+
+.sync-in > h3 {
+  margin: 0 0 -6px;
+  color: var(--head);
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.sync-in > p {
   margin: 0;
   color: var(--ink-3);
   font-weight: 400;
@@ -140,10 +163,30 @@ button.store:hover {
   text-wrap: balance;
 }
 
+.sync-sign {
+  display: grid;
+  color: var(--ink);
+}
+
+.sync-in > .deeds {
+  margin-top: 6px;
+}
+
+/* Always dark on white, or many phones can't read it. The edge around it belongs to the code. */
 .code {
-  position: relative;
   display: grid;
   place-items: center;
+  min-width: 228px;
+  min-height: 228px;
+  padding: 16px;
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / 8%), transparent);
+}
+
+.code[data-empty] {
+  background: var(--soft-1);
+  box-shadow: none;
 }
 
 .code > :is(svg, img) {
@@ -151,15 +194,13 @@ button.store:hover {
 }
 
 .code > svg {
-  width: 100%;
-  height: 100%;
-  fill: #171717;
+  fill: #111113;
 }
 
 .code-dots {
   fill: none;
-  stroke: #171717;
-  stroke-width: 0.84;
+  stroke: #111113;
+  stroke-width: 0.9;
   stroke-linecap: round;
 }
 
@@ -172,32 +213,8 @@ button.store:hover {
   border-radius: 28%;
 }
 
-.code-dots,
-.digits > b {
+.code > :is(svg, img) {
   animation: code-comes 260ms ease backwards;
-}
-
-.digits {
-  display: flex;
-  gap: 5px;
-}
-
-.digits > b {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 40px;
-  border-radius: 12px;
-  background: #f3f3f5;
-  color: #0a0a0a;
-  font-size: 19px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  animation-delay: calc(var(--nth) * 35ms);
-}
-
-.digits > b:nth-child(3) {
-  margin-right: 9px;
 }
 
 @keyframes code-comes {

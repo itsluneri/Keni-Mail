@@ -49,6 +49,7 @@ import { findLogo } from './logos.ts'
 import type { createMate } from './mate.ts'
 import type { Servers } from './servers.ts'
 import { ENDPOINTS, GRAPH_SEND, refresh, signIn, type OAuthSecret } from './oauth.ts'
+import { waitForPhone, type PhoneSync } from './phone.ts'
 import { discover, lookAt } from './providers.ts'
 import { createAddresses, type CloudPlace } from './addresses.ts'
 import {
@@ -89,6 +90,8 @@ export type EngineDeps = {
   ollama?: { base?: string; rest?: number }
   /** How long the mail servers wait at the start, so your mail is on the screen first. */
   calm?: number
+  /** Where a phone finds this computer, for tests. */
+  hosts?: string[]
   /** How much mail it gets at once. Without it, as much as is good for a computer. */
   pace?: Pace
   clouds?: Partial<Record<Cloud, string>>
@@ -170,6 +173,27 @@ const SEALED = 'sealed:'
 const MCP = 'mcp-'
 const DOOR = new Set(['ai', 'aiMay', 'aiHidden'])
 const MIND = new Set(['ai', 'aiFrom', 'aiModel', 'aiCloud', 'aiAhead', 'aiAheadCloud', 'aiHidden'])
+/** The settings that mean the same on a phone. Nothing about the AI or the license is in here. */
+const CARRIED = [
+  'theme',
+  'images',
+  'notify',
+  'notifyFor',
+  'spam',
+  'logos',
+  'sort',
+  'preview',
+  'headings',
+  'senders',
+  'undoSeconds',
+  'followDays',
+  'parcels',
+  'sound',
+  'soundFor',
+  'googleClientId',
+  'microsoftClientId',
+] as const satisfies (keyof Settings)[]
+
 const ALWAYS = new Set<EngineMethod>([
   'license',
   'activateLicense',
@@ -1120,7 +1144,72 @@ export async function createEngine(deps: EngineDeps) {
     return store.thread(accountId, threadId)
   }
 
+  let phone: PhoneSync | null = null
+  let allow: ((yes: boolean) => void) | null = null
+  const tellPhone = (state: 'asks' | 'left' | 'synced' | 'over', device = '') =>
+    deps.emit({ type: 'phone', state, device })
+
+  function closePhone() {
+    allow?.(false)
+    phone?.close()
+    phone = null
+  }
+
+  /** What a phone needs to get the mail by itself. */
+  async function forPhone() {
+    // Their mail is in the Cloudflare account of the user, and a phone can’t look in there yet.
+    const rows = store.accounts().filter((one) => one.provider !== 'cloudflare')
+    const accounts = await Promise.all(
+      rows.map(async (row) => ({
+        email: row.email,
+        name: row.name,
+        provider: row.provider,
+        auth: row.auth,
+        username: row.username,
+        signature: row.signature,
+        aliases: row.aliases.map((one) => (one.by ? { ...one, by: 'nobody' as const } : one)),
+        imap: row.imap,
+        smtp: row.smtp,
+        secret: await secretOf(row.id),
+      })),
+    )
+    const all = store.settings()
+    const settings = {
+      ...Object.fromEntries(CARRIED.map((name) => [name, all[name]])),
+      googleClientSecret: await clientSecret(),
+    }
+    return { v: 1, accounts, settings }
+  }
+
   const api: EngineApi = {
+    async phoneCode() {
+      closePhone()
+      if (!store.accounts().length) throw new Error('Add an account first.')
+      const mine: PhoneSync = await waitForPhone({
+        ...(deps.hosts ? { hosts: deps.hosts } : {}),
+        async give(device, gone) {
+          const yes = await new Promise<boolean | null>((answer) => {
+            allow = answer
+            gone.addEventListener('abort', () => answer(null))
+            tellPhone('asks', device)
+          })
+          allow = null
+          if (yes) return forPhone()
+          if (yes === null) tellPhone('left', device)
+          if (yes === null) throw new Error('The phone is gone.')
+          return null
+        },
+        done(device) {
+          if (phone === mine) phone = null
+          tellPhone(device === null ? 'over' : 'synced', device ?? '')
+        },
+      })
+      if (closed) mine.close()
+      phone = mine
+      return { link: mine.link, until: mine.until }
+    },
+    answerPhone: (yes) => allow?.(yes),
+    closePhone,
     license: () => {
       void license.count().catch(() => {})
       return license.info()
@@ -2007,6 +2096,7 @@ export async function createEngine(deps: EngineDeps) {
       clearTimeout(patience)
       closed = true
       clearTimeout(timer)
+      closePhone()
       await addresses.close()
       for (const one of pending.values()) clearTimeout(one)
       await Promise.all([...syncs.values()].map((sync) => sync.stop()))

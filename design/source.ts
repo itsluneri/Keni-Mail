@@ -154,7 +154,19 @@ export type Source = {
   /** Does something with the text the mouse is on. */
   text?: (what: 'cut' | 'copy' | 'paste' | 'all' | { word: string }) => void
   update?: () => void
+  /** Waits for a phone to read a code, and gives it the accounts once one has said yes. */
+  phone?: {
+    code: () => Promise<{ link: string; until: number }>
+    answer: (yes: boolean) => void
+    close: () => void
+  }
 }
+
+/** What the phone that read the code is doing. */
+export const phone = store<{ state: '' | 'asks' | 'left' | 'synced' | 'over'; device: string }>({
+  state: '',
+  device: '',
+})
 
 /** Somebody who sends newsletters. */
 export type Newsletter = {
