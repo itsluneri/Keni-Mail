@@ -7,7 +7,7 @@
   --paper: light-dark(#ffffff, #101011);
   --raised: light-dark(#ffffff, #171718);
   /* The gray part below a raised paper: in a menu, a dialog, or what one writes in. */
-  --base: light-dark(#efeff1, #0f0f10);
+  --base: light-dark(#efeff1, #131314);
   /* A button that lies on gray, and the card of a switch with words. */
   --button: light-dark(#ffffff, #262626);
   --button-2: light-dark(#ededf0, #313132);

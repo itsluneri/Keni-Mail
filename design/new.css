@@ -272,8 +272,8 @@ button:enabled:active:not([aria-disabled='true']) {
 
 .syncing span {
   opacity: 0;
-  filter: blur(4px);
-  translate: 8px 0;
+  filter: blur(2px);
+  translate: 5px 0;
   transition:
     opacity var(--fade),
     filter var(--clear),
@@ -300,7 +300,7 @@ button:enabled:active:not([aria-disabled='true']) {
 
   .syncing[data-on] span {
     opacity: 0;
-    filter: blur(4px);
+    filter: blur(2px);
     translate: 8px 0;
   }
 }
@@ -455,7 +455,6 @@ button:enabled:active:not([aria-disabled='true']) {
 
 .tab:hover::before,
 .tab[aria-expanded='true']::before,
-.end .tab[aria-pressed='true']::before,
 .pill:hover::before {
   opacity: 1;
   scale: 1;

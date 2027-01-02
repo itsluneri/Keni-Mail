@@ -155,15 +155,15 @@
 
 .add-comes {
   animation:
-    add-comes 380ms cubic-bezier(0.306, 0.168, 0.1, 1) backwards,
-    add-clears 560ms cubic-bezier(0.2, 0.2, 0.2, 1) backwards;
+    add-comes 300ms cubic-bezier(0.306, 0.168, 0.1, 1) backwards,
+    add-clears 400ms cubic-bezier(0.2, 0.2, 0.2, 1) backwards;
 }
 
 /* It is solid long before it is in focus. */
 @keyframes add-comes {
   from {
     opacity: 0;
-    translate: 0 8px;
+    translate: 0 5px;
   }
 
   33% {
@@ -173,7 +173,7 @@
 
 @keyframes add-clears {
   from {
-    filter: blur(3px);
+    filter: blur(2px);
   }
 }
 
@@ -376,7 +376,7 @@
   font-weight: 400;
   line-height: 20px;
   text-wrap: pretty;
-  animation: add-comes 260ms cubic-bezier(0.306, 0.168, 0.1, 1) backwards;
+  animation: add-comes 220ms cubic-bezier(0.306, 0.168, 0.1, 1) backwards;
 }
 
 .joined-words b {
@@ -593,7 +593,8 @@
   background: none;
 }
 
-.add-window > .add-left-foot {
+/* It must never take any room, or the window gets higher by as much for a moment. */
+.add-window > .dialog-base.add-left-foot {
   position: absolute;
 }
 
@@ -625,6 +626,8 @@
 
 .add-window .add-base {
   position: relative;
+  /* The same in every step, whatever stands in it. */
+  height: 49px;
   padding: 9px 26px;
 }
 

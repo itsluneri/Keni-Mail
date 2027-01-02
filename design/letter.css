@@ -152,8 +152,8 @@
   /* Ends where the cards of the mails end. */
   left: calc(var(--beside) - 38px);
   z-index: 6;
-  background: var(--button);
-  box-shadow: inset 0 0 0 1px var(--plain-rim);
+  /* Only the color of the paper, so what is scrolled below it doesn't shine through. */
+  background: var(--paper);
   opacity: 0;
   visibility: hidden;
   transition:
