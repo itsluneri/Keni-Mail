@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { Answer } from '../src/shared/invite.ts'
 import type {
   Address,
@@ -18,6 +19,7 @@ import type {
 } from '../src/shared/types.ts'
 import type { Mail, Query } from './mails.ts'
 import type { Sort } from './sorting.ts'
+import { settings } from './settings.ts'
 import { store } from './store.ts'
 
 /** What the list should show. */
@@ -62,6 +64,10 @@ export type Source = {
   address: (mail: Mail) => string
   /** More from the same sender. */
   others: (mail: Mail, mails: Mail[]) => Mail[]
+  /** Everybody who sends newsletters, those who write the most first. */
+  newsletters: (account: string) => Promise<Newsletter[]>
+  /** Tells one of them to stop. It says by itself what there is still to do, if that isn’t all. */
+  leave: (one: Newsletter) => Promise<void>
   /** Who waits for an answer, and what for. */
   waits: () => { mail: Mail; what: string }[]
 
@@ -150,6 +156,20 @@ export type Source = {
   update?: () => void
 }
 
+/** Somebody who sends newsletters. */
+export type Newsletter = {
+  /** The account they write to. */
+  account: string
+  who: string
+  address: string
+  site: string
+  /** How many came in the last three months, and how many there are. */
+  recent: number
+  total: number
+  last: number
+  left: boolean
+}
+
 export type Joining = {
   discover: (address: string, as: string) => Promise<Discovery>
   join: (o: { address: string; name: string; password: string; found: Discovery }) => Promise<void>
@@ -181,6 +201,26 @@ export const mind = store<Omit<LocalInfo, 'from' | 'keys'>>({
   fits: '',
   problem: '',
 })
+
+const THOUGHT = 'keni thinks'
+/** Whether there is a model that can answer inside the app. With AI turned on only for other apps, over MCP, there is
+    none, and then nothing in here offers it. Until it is known, it is as it was the last time. */
+export function thinks() {
+  const { ai, brain, keys } = settings.get()
+  const { state } = mind.get()
+  if (!ai) return false
+  if (state === 'looking') return localStorage.getItem(THOUGHT) === 'yes'
+  return brain === 'local' ? state === 'ready' : keys[brain]
+}
+export function useThinks() {
+  settings.use()
+  mind.use()
+  const now = thinks()
+  useEffect(() => {
+    if (mind.get().state !== 'looking') localStorage.setItem(THOUGHT, now ? 'yes' : 'no')
+  }, [now])
+  return now
+}
 
 /** The AI apps on this computer that can use Keni Mail. */
 export const aiApps = store<{ all: AiAppInfo[] }>({ all: [] })

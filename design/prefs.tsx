@@ -32,7 +32,7 @@ import {
   type Settings,
 } from './settings.ts'
 import { Sign, type SignName } from './signs.tsx'
-import { aiApps, mind, source } from './source.ts'
+import { aiApps, mind, source, useThinks } from './source.ts'
 import { addressOf } from './threads.ts'
 import { Countdown, endSaid } from './trial.tsx'
 import { VERSION } from './version.ts'
@@ -1443,6 +1443,7 @@ function Ai(page: Page) {
   const { all: apps } = aiApps.use()
   const cloud = brain === 'local' ? undefined : CLOUDS[brain]
   const asksKey = cloud && !keys[brain as 'claude']
+  const ready = useThinks()
   const use = (
     <Line key="use" label="Use AI" note="Off means there is no AI anywhere in the app">
       <Switch label="Use AI" on={ai} change={(on) => settings.save({ ai: on })} />
@@ -1536,28 +1537,32 @@ function Ai(page: Page) {
           />
         </div>
       )}
-      <Line
-        key="sorts"
-        label="Sort new mail with AI"
-        note={
-          cloud ? `Then every new mail goes to ${cloud.company}` : 'It never leaves this computer'
-        }
-      >
-        <Switch
+      {ready && (
+        <Line
+          key="sorts"
           label="Sort new mail with AI"
-          on={now.sorts}
-          change={(sorts) => settings.save({ sorts })}
-        />
-      </Line>
-      <Way
-        key="servers"
-        label="Other tools it can use"
-        note={now.servers.length || 'MCP servers'}
-        open={open === 'servers'}
-        turn={() => turn('servers')}
-      >
-        <Servers />
-      </Way>
+          note={
+            cloud ? `Then every new mail goes to ${cloud.company}` : 'It never leaves this computer'
+          }
+        >
+          <Switch
+            label="Sort new mail with AI"
+            on={now.sorts}
+            change={(sorts) => settings.save({ sorts })}
+          />
+        </Line>
+      )}
+      {ready && (
+        <Way
+          key="servers"
+          label="Other tools it can use"
+          note={now.servers.length || 'MCP servers'}
+          open={open === 'servers'}
+          turn={() => turn('servers')}
+        >
+          <Servers />
+        </Way>
+      )}
       <Part
         key="there"
         note="Ask Claude about your mail, or let it sort and write drafts. It works over MCP with the plan you already have, without a key."

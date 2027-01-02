@@ -24,7 +24,7 @@ import type { Draft, Message } from '../src/shared/types.ts'
 import { quotable } from '../src/web/html.ts'
 import type { IconName } from '../src/web/icons.tsx'
 import { Above } from './above.tsx'
-import { Bar, Roll } from './bar.tsx'
+import { Bar, Roll, Over } from './bar.tsx'
 import { FootBlur } from './controls.tsx'
 import { desk, opened, ui } from './desk.ts'
 import { Sketch } from './drafts.tsx'
@@ -72,8 +72,9 @@ import { moveTo } from './rules.ts'
 import { brief } from './prefs.tsx'
 import { homeOf, senderOf, senders as mySenders, settings, type Settings } from './settings.ts'
 import { Sign, type SignName } from './signs.tsx'
-import { headOf, NEEDS, type Sort } from './sorting.ts'
-import { source } from './source.ts'
+import { Newsletters } from './newsletters.tsx'
+import { headOf, LETTERS, NEEDS, type Sort } from './sorting.ts'
+import { source, useThinks } from './source.ts'
 import { sweep } from './sweep.ts'
 import { addressOf, person, sentBy, threadOf, verdictOf, wordsOf } from './threads.ts'
 import { isEmpty, SUPPORT, TOPICS, Write, type How, type Writing } from './write.tsx'
@@ -196,7 +197,8 @@ const NARROW = 768
     they come, not only once they are there. So everything goes to its new place in one movement. */
 function useRoom(own: boolean) {
   const { asks } = ui.use()
-  const { ai, layout } = settings.use()
+  const { layout } = settings.use()
+  const ai = useThinks()
   return useSyncExternalStore(onSize, () => {
     const side = layout === 'top' || own ? 0 : innerWidth > 820 ? 196 : 48
     const wide = innerWidth - 16 - side - (asks && ai && innerWidth > 860 ? 368 : 0)
@@ -243,6 +245,7 @@ export function List(props: {
 }) {
   const { mails, rows, box, view, words, sort } = props
   const decided = settings.use()
+  const ai = useThinks()
   /** The one you are on, and the ones that are picked. */
   const [at, setAt] = useState<string>()
   const [picked, setPicked] = useState<string[]>([])
@@ -979,7 +982,7 @@ export function List(props: {
       reply: () => write('reply'),
       everyone: () => write(answersTo(thread).several ? 'all' : 'reply'),
       forward: () => write('forward'),
-      suggest: () => decided.ai && !thread.messages.at(-1)!.mine && suggest(),
+      suggest: () => ai && !thread.messages.at(-1)!.mine && suggest(),
       archive: () => act(putAway([mail]), ids),
       trash: () => act('trash', ids),
       star: () => act(mail.starred ? 'unstar' : 'star', ids),
@@ -1159,8 +1162,16 @@ export function List(props: {
   // Another name for every other set of buttons, so the bar changes from one into the other.
   const replies =
     reply &&
-    `reply ${reply.several} ${!!reply.note} ${thread.messages.at(-1)!.mine} ${reply.wary} ${decided.ai}`
+    `reply ${reply.several} ${!!reply.note} ${thread.messages.at(-1)!.mine} ${reply.wary} ${ai}`
   const note = picked.length ? 'picked' : said?.text
+  // Where it stands is decided when it is said. It doesn't change its place while one reads it.
+  const { panel } = ui.use()
+  const above = useRef(false)
+  const lastNote = useRef<string>(undefined)
+  if (note !== lastNote.current) {
+    if (note) above.current = !!panel && !picked.length
+    lastNote.current = note
+  }
   const hush = useCallback(() => setSaid(undefined), [])
 
   const place = !reading ? 'full' : docked ? 'docked' : side ? 'near' : 'away'
@@ -1179,7 +1190,7 @@ export function List(props: {
       menu: asked?.away ? undefined : asked?.kind,
       menuOf: asked?.message?.id,
       sending,
-      short: decided.ai ? shorts[mail.id] : undefined,
+      short: ai ? shorts[mail.id] : undefined,
       related: decided.related,
       does,
     }
@@ -1208,6 +1219,7 @@ export function List(props: {
     >
       <Moves of={layout} calm={!!words || grows} slim={slim} place={place} shape={shape}>
         {!words && <Above box={box} rows={rows} account={props.account} />}
+        {box === LETTERS && !words && <Newsletters key={props.account} account={props.account} />}
         {box === 'Drafts' && !words && rows.length > 0 && (
           <div className="sketches">
             {rows.map((mail) => (
@@ -1239,7 +1251,7 @@ export function List(props: {
               ))}
             </section>
           ))}
-        {!rows.length && (
+        {!rows.length && (box !== LETTERS || words) && (
           <div className="list-empty">
             <Dots icon={words ? 'search' : (EMPTY[box] ?? 'folder')} />
             <p>
@@ -1332,74 +1344,76 @@ export function List(props: {
           <Answers
             thread={thread}
             kept={!!half}
-            ai={decided.ai}
+            ai={ai}
             busy={busy === reading}
             open={asked?.away ? undefined : asked?.kind}
             does={does}
           />
         )}
       </Bar>
-      <Bar
-        name={note}
-        high={!!reading}
-        left={docked ? SIDE : 0}
-        gone={said && !picked.length ? hush : undefined}
-        again={said}
-        stay={said?.stay}
-      >
-        {picked.length ? (
-          <>
-            <span className="bar-text">
-              <Roll n={shown.length} /> selected
-            </span>
-            <BarButton what={putAway(shown)} act={(what) => act(what, picked)} />
-            <BarButton what="trash" act={(what) => act(what, picked)} />
-            {/* Last, because its words change. The room for the longer ones is less noticeable here. */}
-            <BarButton
-              what={shown.some((mail) => mail.unread) ? 'read' : 'unread'}
-              act={(what) => act(what, picked)}
-            />
-            <span className="divider" />
-            <button
-              type="button"
-              className="tab only-icon"
-              data-icon="close"
-              aria-label="Select nothing"
-              onClick={() => setPicked([])}
-            >
-              <Sign name="close" size={16} />
-            </button>
-          </>
-        ) : said ? (
-          <>
-            {said.icon && <Sign name={said.icon} size={16} />}
-            <span className="bar-text">
-              {said.before ? (
-                <>
-                  {said.before.length > 1 ? <Roll n={said.before.length} /> : 'Mail'}
-                  {`${said.before.length > 1 ? ' mails' : ''} ${said.text}`}
-                </>
-              ) : (
-                said.text
-              )}
-            </span>
-            {(said.before || said.label) && (
+      <Over there={above.current}>
+        <Bar
+          name={note}
+          high={!!reading && !above.current}
+          left={docked ? SIDE : 0}
+          gone={said && !picked.length ? hush : undefined}
+          again={said}
+          stay={said?.stay}
+        >
+          {picked.length ? (
+            <>
+              <span className="bar-text">
+                <Roll n={shown.length} /> selected
+              </span>
+              <BarButton what={putAway(shown)} act={(what) => act(what, picked)} />
+              <BarButton what="trash" act={(what) => act(what, picked)} />
+              {/* Last, because its words change. The room for the longer ones is less noticeable here. */}
+              <BarButton
+                what={shown.some((mail) => mail.unread) ? 'read' : 'unread'}
+                act={(what) => act(what, picked)}
+              />
+              <span className="divider" />
               <button
                 type="button"
-                className="tab"
-                onClick={() => {
-                  if (said.before || said.label === 'Undo') return undo()
-                  setSaid(undefined)
-                  said.run?.()
-                }}
+                className="tab only-icon"
+                data-icon="close"
+                aria-label="Select nothing"
+                onClick={() => setPicked([])}
               >
-                {(said.before || said.label === 'Undo') && <Sign name="undo" size={16} />}
-                {said.before ? 'Undo' : said.label}
+                <Sign name="close" size={16} />
               </button>
-            )}
-          </>
-        ) : null}
-      </Bar>
+            </>
+          ) : said ? (
+            <>
+              {said.icon && <Sign name={said.icon} size={16} />}
+              <span className="bar-text">
+                {said.before ? (
+                  <>
+                    {said.before.length > 1 ? <Roll n={said.before.length} /> : 'Mail'}
+                    {`${said.before.length > 1 ? ' mails' : ''} ${said.text}`}
+                  </>
+                ) : (
+                  said.text
+                )}
+              </span>
+              {(said.before || said.label) && (
+                <button
+                  type="button"
+                  className="tab"
+                  onClick={() => {
+                    if (said.before || said.label === 'Undo') return undo()
+                    setSaid(undefined)
+                    said.run?.()
+                  }}
+                >
+                  {(said.before || said.label === 'Undo') && <Sign name="undo" size={16} />}
+                  {said.before ? 'Undo' : said.label}
+                </button>
+              )}
+            </>
+          ) : null}
+        </Bar>
+      </Over>
 
       {asked && (
         <Menu

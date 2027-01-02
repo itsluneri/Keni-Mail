@@ -47,8 +47,7 @@
 }
 
 /* Our hover card. The one that is chosen keeps it, a little darker. */
-.kinds > button::before,
-.lands > button::before {
+.kinds > button::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -274,44 +273,77 @@
 }
 
 /* The chosen card and the words about it are one gray shape: the card runs down into them, and where the two meet
-   the corner is round on the inside. All of it glides along when one picks another. */
+   the corner is round on the inside. It is drawn in one line around both. So when the card glides into a corner, the
+   round parts there get smaller bit by bit, and nothing sticks out on the way. */
+@property --at {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --broad {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 .joined {
-  --gray: #f0f0f2;
+  --gray: var(--soft-3);
   position: relative;
-  overflow: clip;
-  border-radius: 20px;
+  container-type: inline-size;
 }
 
 .joined > .glider {
+  --at: var(--on-left, 0px);
+  --broad: var(--on-wide, 0px);
   padding-bottom: 8px;
 }
 
-.joined > .glider::before {
-  height: calc(var(--on-tall, 0px) + 34px);
-  border-radius: 20px;
-  background: var(--gray);
-}
-
-.joined > .glider::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  z-index: -1;
-  width: calc(var(--on-wide, 0px) + 24px);
-  height: 12px;
-  background:
-    radial-gradient(circle 12px at 0 0, transparent 11.5px, var(--gray) 12px) 0 0 / 12px 12px
-      no-repeat,
-    radial-gradient(circle 12px at 100% 0, transparent 11.5px, var(--gray) 12px) 100% 0 / 12px 12px
-      no-repeat;
-  translate: calc(var(--on-left, 0px) - 12px) 0;
-}
-
-.joined > .glider[data-there]::after {
+.joined > .glider[data-there] {
   transition:
-    translate var(--move),
-    width var(--move);
+    --at var(--move),
+    --broad var(--move);
+}
+
+.joined > .glider::before,
+.joined > .glider[data-there]::before {
+  /* Right of the card, and how much room there is next to it on both sides. */
+  --far: calc(var(--at) + var(--broad));
+  --rest: max(0px, 100cqw - var(--far));
+  --floor: calc(100% - 20px);
+  /* The round corners on the left: of the words, and the one on the inside. Then the same on the right. */
+  --a: min(20px, var(--at) * 0.62);
+  --b: min(12px, var(--at) * 0.38);
+  --c: min(12px, var(--rest) * 0.38);
+  --d: min(20px, var(--rest) * 0.62);
+  width: 100%;
+  height: calc(100% + 20px);
+  border-radius: 0;
+  background: var(--gray);
+  translate: none;
+  transition: opacity var(--fade);
+  clip-path: shape(
+    from calc(var(--at) + 20px) 0px,
+    line to calc(var(--far) - 20px) 0px,
+    curve to var(--far) 20px with calc(var(--far) - 2.4px) 0px / var(--far) 2.4px,
+    line to var(--far) calc(var(--floor) - var(--c)),
+    curve to calc(var(--far) + var(--c)) var(--floor) with var(--far)
+      calc(var(--floor) - var(--c) * 0.12) / calc(var(--far) + var(--c) * 0.12) var(--floor),
+    line to calc(100cqw - var(--d)) var(--floor),
+    curve to 100cqw calc(var(--floor) + var(--d)) with calc(100cqw - var(--d) * 0.12) var(--floor) /
+      100cqw calc(var(--floor) + var(--d) * 0.12),
+    line to 100cqw 100%,
+    line to 0px 100%,
+    line to 0px calc(var(--floor) + var(--a)),
+    curve to var(--a) var(--floor) with 0px calc(var(--floor) + var(--a) * 0.12) /
+      calc(var(--a) * 0.12) var(--floor),
+    line to calc(var(--at) - var(--b)) var(--floor),
+    curve to var(--at) calc(var(--floor) - var(--b)) with calc(var(--at) - var(--b) * 0.12)
+      var(--floor) / var(--at) calc(var(--floor) - var(--b) * 0.12),
+    line to var(--at) 20px,
+    curve to calc(var(--at) + 20px) 0px with var(--at) 2.4px / calc(var(--at) + 2.4px) 0px,
+    close
+  );
 }
 
 .joined > .kinds > button::before {
@@ -322,10 +354,11 @@
   opacity: 0;
 }
 
+/* Its first 20px belong to the shape above. */
 .joined-words {
   position: relative;
-  border-radius: 20px;
-  background: var(--gray);
+  border-radius: 0 0 20px 20px;
+  background: linear-gradient(var(--gray), var(--gray)) 0 19px / 100% calc(100% - 19px) no-repeat;
 }
 
 .joined-words > p {
@@ -389,64 +422,6 @@
 
 .add-in .deeds > .help {
   margin-left: 6px;
-}
-
-/* Where the mail of a new address goes. */
-.lands {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.lands > button {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: start;
-  gap: 3px 9px;
-  padding: 13px 14px 14px;
-  border-radius: 20px;
-  color: #171717;
-  text-align: left;
-  outline: 0;
-}
-
-/* These two always have their edge, so one sees that there is something to choose. */
-.lands > button::before {
-  background: #ffffff;
-  box-shadow: inset 0 0 0 1px #e4e4e7;
-  opacity: 1;
-}
-
-.lands > button:is(:hover, :focus-visible)::before {
-  background: #f7f7f8;
-}
-
-.lands > [aria-checked='true']::before {
-  background: #ededf0;
-  box-shadow: none;
-}
-
-.lands .sign {
-  color: #6b6b73;
-}
-
-.lands > [aria-checked='true'] .sign {
-  color: #171717;
-}
-
-.lands b {
-  font-weight: 600;
-}
-
-.lands small {
-  grid-column: 1 / -1;
-  color: #83838c;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 18px;
-  text-wrap: pretty;
 }
 
 /* What happens one after the other, each with its check once it is done. */
@@ -528,10 +503,6 @@
   .kinds[data-five] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .lands {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -544,4 +515,148 @@
 .help.add-why {
   margin: -4px 20px 14px;
   text-wrap: pretty;
+}
+
+/* ---- the window, in the look of the first start: thin lines with small rings where they meet, a big headline of two
+   colors, and the blue button */
+.dialog:has(.add-window) {
+  background: var(--raised);
+}
+
+.add-window {
+  --thin: light-dark(#e4e9f2, #262627);
+  --ring: light-dark(rgb(38 98 235 / 45%), rgb(120 148 255 / 55%));
+  --post: 20px;
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The two upright ones, all the way down. */
+.add-window::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--post);
+  z-index: 4;
+  border-inline: 1px solid var(--thin);
+  pointer-events: none;
+}
+
+.add-window > .paper {
+  border-radius: var(--round-card) var(--round-card) 0 0;
+  background: none;
+  box-shadow: none;
+}
+
+.add-line {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 5;
+  height: 1px;
+  background: var(--thin);
+  pointer-events: none;
+}
+
+.add-line > i {
+  position: absolute;
+  top: -3px;
+  left: calc(var(--post) - 3px);
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  corner-shape: round;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+.add-line > i:last-child {
+  right: calc(var(--post) - 3px);
+  left: auto;
+}
+
+.add-window .dialog-head {
+  padding: 16px 30px 15px 36px;
+  background: var(--raised);
+}
+
+/* The next title already stands below the one that goes. */
+.add-window .add-left > .dialog-head {
+  background: none;
+}
+
+.add-window > .add-left-foot {
+  position: absolute;
+}
+
+.add-window .dialog-head > h2:not(.add-title) {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.add-window .add-title {
+  padding: 8px 0 4px;
+  font-size: 27px;
+  font-weight: 450;
+  line-height: 1.18;
+  letter-spacing: -0.008em;
+}
+
+.add-title > span {
+  display: block;
+  color: light-dark(#7d8494, #8c8c90);
+}
+
+.add-window .dialog-head:has(.add-title) {
+  align-items: flex-start;
+}
+
+.add-window .add-form {
+  padding: 16px 36px 20px;
+}
+
+.add-window .add-base {
+  position: relative;
+  padding: 9px 26px;
+}
+
+.add-window .add-base > .add-line {
+  inset: 0 0 auto;
+}
+
+.add-window .add-base > .tab::before {
+  background: var(--soft-2);
+}
+
+.add-window .help.add-why {
+  margin: 16px 36px 0;
+}
+
+.add-window .pill[data-main] {
+  border-radius: 8px;
+  corner-shape: round;
+}
+
+.add-window .pill[data-main]:not(:disabled) {
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.add-window .pill[data-main]:not(:disabled)::before {
+  background: var(--blue-2);
+}
+
+@media (max-width: 460px) {
+  .add-window {
+    --post: 10px;
+  }
+
+  .add-window .add-form {
+    padding-inline: 20px;
+  }
+
+  .add-window .dialog-head {
+    padding-inline: 22px 14px;
+  }
 }

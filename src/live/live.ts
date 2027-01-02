@@ -6,6 +6,7 @@ import { logos } from '../../design/logo.tsx'
 import { DAYS, post, type Mail, type Query } from '../../design/mails.ts'
 import { ownerOf, settings } from '../../design/settings.ts'
 import { arrange, isHere, NEEDS } from '../../design/sorting.ts'
+import { hasLeft } from '../shared/leave.ts'
 import { aiApps, mind, type Source, type Where } from '../../design/source.ts'
 import { blank, wordsOf } from '../../design/threads.ts'
 import { nameOf } from '../shared/domain.ts'
@@ -797,9 +798,13 @@ function changed(before: Mail[], after: Mail[]) {
 }
 
 /** Tells a newsletter to stop, in whatever way it offers. */
-async function leave({ accountId = 0, address = '', who }: Mail) {
+async function leave(one: Pick<Mail, 'accountId' | 'address' | 'who'>, says = false) {
+  const { accountId = 0, address = '', who } = one
   const { how, url } = await engine.leaveList(accountId, address)
-  if (how === 'done') return
+  if (how === 'done') {
+    if (says) desk.say({ text: `Unsubscribed from ${who}`, icon: 'check' })
+    return
+  }
   if (how === 'mail') return desk.say({ text: `${who} gets a mail that says stop`, icon: 'check' })
   if (how === 'page') {
     bridge.openExternal(url)
@@ -1025,6 +1030,19 @@ export const live: Source = {
     })
   },
   changed,
+  async newsletters(account) {
+    const found = await engine.subscriptions(idOf(account))
+    for (const one of found.slice(0, 60)) if (one.logo) logo(one.logo)
+    return found.map(({ accountId, name, logo: site, left, ...one }) => ({
+      ...one,
+      account: addressAt(accountId),
+      who: name,
+      site,
+      left: hasLeft(left, one.last),
+    }))
+  },
+  leave: ({ account, address, who }) =>
+    leave({ accountId: idOf(account), address, who }, true).catch(fails),
   ready,
   thread,
   verdict(mail) {

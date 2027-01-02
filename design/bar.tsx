@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { FADE, MOVE, still } from './motion.ts'
 import { useRoom } from './room.ts'
 
@@ -119,6 +120,10 @@ export function Bar(props: {
     </div>
   )
 }
+
+/** While a dialog is open the page behind it is blurred, and a message in there couldn't be read. So it stands on top. */
+export const Over = ({ there, children }: { there: boolean; children: ReactNode }) =>
+  there ? createPortal(<div className="bar-over">{children}</div>, document.body) : children
 
 /** A number. When it changes, the old one leaves to one side and the new one comes from the other. */
 export function Roll({ n }: { n: number }) {

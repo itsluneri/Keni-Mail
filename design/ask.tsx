@@ -14,7 +14,7 @@ import { BRAINS, modelNow, modelsOf, pickModel } from './prefs.tsx'
 import { settings } from './settings.ts'
 import { Sign, type SignName } from './signs.tsx'
 import { NEEDS } from './sorting.ts'
-import { source } from './source.ts'
+import { source, useThinks } from './source.ts'
 
 /** Shows links as words only: they come from mail that nobody checked. */
 const said = (text: string) => markdownToHtml(text).replace(/<\/?(a|img)\b[^>]*>/gi, '')
@@ -23,7 +23,7 @@ const said = (text: string) => markdownToHtml(text).replace(/<\/?(a|img)\b[^>]*>
     anything. */
 export function Ask() {
   const { asks } = ui.use()
-  const { ai } = settings.use()
+  const ai = useThinks()
   return (
     <Drawer open={asks && ai} className="asks-drawer">
       <Talk />

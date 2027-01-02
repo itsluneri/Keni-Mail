@@ -38,6 +38,17 @@ const imap = (name: string, site: string): Pick_<Kind> => ({
 })
 type Pick_<T> = Omit<T, 'name' | 'hint'>
 
+/** Yahoo and AOL are one company, and both do it the same way. */
+const yahoo = (name: string, site: string): Pick_<Kind> => ({
+  title: `Get an app password from ${name}`,
+  guide: [
+    ['Open Account Security and sign in there.', 'Open it', site],
+    'Under “External connections”, press Create app password and type “Keni Mail” as the name.',
+    'Copy the password and paste it below, not your normal one.',
+  ],
+  asks: 'App password',
+})
+
 const KINDS: Kind[] = [
   {
     name: 'Gmail',
@@ -79,6 +90,80 @@ const KINDS: Kind[] = [
       'Copy the password with the dashes and paste it below.',
     ],
     asks: 'App password',
+  },
+  {
+    name: 'Yahoo',
+    hint: 'you@yahoo.com',
+    ...yahoo('Yahoo', 'https://login.yahoo.com/account/security'),
+  },
+  {
+    name: 'AOL',
+    hint: 'you@aol.com',
+    ...yahoo('AOL', 'https://login.aol.com/account/security'),
+  },
+  {
+    name: 'Zoho',
+    hint: 'you@zohomail.com',
+    title: 'Let Keni Mail in first',
+    guide: [
+      [
+        'In Zoho Mail, open Settings, then Mail Accounts, and turn on IMAP Access. New free accounts don’t have it, for those you need a paid plan.',
+        'Open Zoho Mail',
+        'https://mail.zoho.com',
+      ],
+      'Come back and type your password. With two-factor sign-in, make an app password in your Zoho account under Security and use that one.',
+    ],
+  },
+  {
+    name: 'Yandex',
+    hint: 'you@yandex.com',
+    title: 'Get an app password from Yandex',
+    guide: [
+      [
+        'In the settings of Yandex Mail, open Email clients. Turn on IMAP and “App passwords and OAuth tokens”.',
+        'Open Yandex Mail',
+        'https://mail.yandex.com',
+      ],
+      [
+        'Open App passwords and make one for Mail.',
+        'Open App passwords',
+        'https://id.yandex.com/security/app-passwords',
+      ],
+      'Copy it and paste it below, not your normal password.',
+    ],
+    asks: 'App password',
+  },
+  {
+    name: 'mail.com',
+    hint: 'you@mail.com',
+    title: 'Let Keni Mail in first',
+    guide: [
+      [
+        'Open mail.com, go to Settings, then POP3 & IMAP, and allow access. It needs their Premium plan.',
+        'Open mail.com',
+        'https://www.mail.com',
+      ],
+      'Come back and type your password. With two-factor sign-in, make an app password there and use that one.',
+    ],
+  },
+  {
+    name: 'T-Online',
+    hint: 'you@t-online.de',
+    title: 'Telekom has its own password for mail apps',
+    guide: [
+      [
+        'Set the “Passwort für E-Mail-Programme”. You find it in the E-Mail Center under settings, then passwords.',
+        'See how',
+        'https://www.telekom.de/hilfe/apps-dienste/e-mail/programme/passwort',
+      ],
+      'Type that one below, not the password you sign in to Telekom with.',
+    ],
+    asks: 'Mail password',
+  },
+  {
+    name: 'IONOS',
+    hint: 'you@yourname.com',
+    guide: ['Use the password of this mailbox, not the one of your IONOS customer account.'],
   },
   {
     name: 'Proton',
@@ -127,8 +212,7 @@ const KINDS: Kind[] = [
     hint: 'you@yourname.com',
     title: 'Get an API key from Resend',
     guide: [
-      ['Open API Keys and press Create API Key.', 'Open API Keys', 'https://resend.com/api-keys'],
-      'As the permission take “Full access”. With “Sending access” no mail can come in.',
+      ['Create an API key with “Full access”.', 'Open API Keys', 'https://resend.com/api-keys'],
       'Copy the key and paste it below. Resend only shows it once.',
     ],
     asks: 'API key',
@@ -140,9 +224,21 @@ const KINDS: Kind[] = [
   },
 ]
 const kindOf = (name: Name) => KINDS.find((one) => one.name === name)!
-/** The ones most people have. All others wait behind “More”. */
-const FIRST: Maker[] = ['Gmail', 'Outlook', 'iCloud', 'Proton', 'GMX', 'WEB.DE', 'Fastmail']
-const MORE: Maker[] = ['Resend', 'Migadu', 'Spacemail', 'Cloudflare']
+/** The ones most people have, the biggest first. All others wait behind “More”, in the same order. */
+const FIRST: Maker[] = ['Gmail', 'iCloud', 'Outlook', 'Yahoo', 'Proton', 'GMX', 'WEB.DE']
+const MORE: Maker[] = [
+  'AOL',
+  'Zoho',
+  'mail.com',
+  'T-Online',
+  'IONOS',
+  'Fastmail',
+  'Spacemail',
+  'Migadu',
+  'Resend',
+  'Cloudflare',
+  'Yandex',
+]
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Where one is: picking, signing in at one of them, or making a new address. */
@@ -250,7 +346,9 @@ const Head = ({ step, back }: { step: Step; back: () => void }) => (
       <Sign name="back" size={18} />
     </button>
     {step === 'new' ? (
-      <MakerLogo of="Cloudflare" size={30} card />
+      <span className="maker-any" data-small>
+        <Sign name="globe" size={16} />
+      </span>
     ) : step === 'Other' || step === 'pick' ? (
       <span className="maker-any" data-small>
         <Sign name="at-sign" size={16} />
@@ -308,18 +406,21 @@ export function Add(props: {
   )
   const { step, turn } = it
   return (
-    <>
+    <div className="add-window">
       <Glides className="paper" of={step} swaps pace={GROW}>
         <div key={step} ref={it.page}>
           <header className="dialog-head add-head">
             {step === 'pick' ? (
-              <h2>Add account</h2>
+              <h2 className="add-title">
+                Keep the address <span>you already have.</span>
+              </h2>
             ) : (
               <Head step={step} back={() => turn('pick')} />
             )}
             <button type="button" className="tab only-icon" aria-label="Close" onClick={leave}>
               <Sign name="close" size={16} />
             </button>
+            <Line />
           </header>
           {step === 'pick' && at.why && <Why of={at.why} />}
           {step === 'pick' ? (
@@ -338,6 +439,7 @@ export function Add(props: {
         </div>
       </Glides>
       <footer className="dialog-base add-base">
+        <Line />
         {step === 'pick' ? (
           <button type="button" className="tab" onClick={() => turn('new')}>
             <Sign name="globe" size={16} />
@@ -347,14 +449,22 @@ export function Add(props: {
           <small>
             <Sign name="lock" size={14} />
             {step === 'new'
-              ? 'Everything is made in your own account'
+              ? 'Keys and passwords are only kept on this computer'
               : 'Your password is only kept on this computer'}
           </small>
         )}
       </footer>
-    </>
+    </div>
   )
 }
+
+/** A line across the window, with a small ring where it meets the upright ones. */
+const Line = () => (
+  <span className="add-line" aria-hidden>
+    <i />
+    <i />
+  </span>
+)
 
 /** The same two steps without a dialog around them, for the first start. */
 export function AddSteps({ leave }: { leave: () => void }) {
@@ -468,6 +578,9 @@ export function Guide({ title, of }: { title?: string | undefined; of: Todo[] })
   )
 }
 
+/** How long the steps are there at least. */
+const settle = () => new Promise((done) => setTimeout(done, 500))
+
 const GETS = ['Signing in', 'Finding your mailboxes', 'Getting your mail']
 
 /** What happens one after the other. */
@@ -577,6 +690,7 @@ function SignIn(props: {
       setWrong(why)
     }
     setStep(0)
+    const moment = settle()
     try {
       if (page) {
         if (asksId && client.id.trim())
@@ -611,6 +725,7 @@ function SignIn(props: {
       desk.account(mail)
       then?.()
     } catch (error) {
+      await moment
       fails(error instanceof Error ? error.message : 'Something went wrong.')
     }
   }
@@ -784,15 +899,26 @@ function SignIn(props: {
   )
 }
 
-const THEN = 'Get it there, then add it here like any account.'
-/** Where an address on one's own domain can live, and the page of those that make a mailbox themselves. */
-const HOMES: [name: Maker, note: string, site?: string][] = [
+/** Where an address on one's own domain can live. All but Cloudflare have a mailbox of their own: one makes it there,
+    and lets Keni in right here. */
+const HOMES: [name: Maker, note: string, first?: Todo][] = [
   ['Cloudflare', 'Your domain has to be at Cloudflare for this.'],
-  ['Spacemail', `A real mailbox of its own. ${THEN}`, 'https://www.spacemail.com'],
-  ['Fastmail', `A real mailbox of its own. ${THEN}`, 'https://www.fastmail.com'],
-  ['Migadu', `A real mailbox, and as many addresses as you like. ${THEN}`, 'https://migadu.com'],
-  ['Resend', `Made for sending a lot. ${THEN}`, 'https://resend.com'],
+  ['Spacemail', 'A real mailbox of its own.', made('Spacemail', 'https://www.spacemail.com')],
+  ['Fastmail', 'A real mailbox of its own.', made('Fastmail', 'https://www.fastmail.com')],
+  [
+    'Migadu',
+    'A real mailbox, and as many addresses as you like.',
+    made('Migadu', 'https://migadu.com'),
+  ],
+  [
+    'Resend',
+    'Gets and sends mail. It works with an API key.',
+    ['Make an inbox for this address there.', 'Open Inboxes', 'https://resend.com/inboxes'],
+  ],
 ]
+function made(name: Maker, site: string): Todo {
+  return ['Make a mailbox for this address there.', `Open ${name}`, site]
+}
 
 /** A few things to choose from, and what there is to say about the chosen one. Its card reaches down into the words,
     so one sees that they belong together. */
@@ -833,15 +959,16 @@ function Joined<T extends string>(props: {
 }
 
 /** A new address like hello@your-domain.com. */
-function Own({ leave }: { leave: () => void }) {
-  const { owners } = settings.use()
-  const [address, setAddress] = useState('')
+function Own({ leave, start = '' }: { leave: () => void; start?: string | undefined }) {
+  const all = settings.use().owners
+  // These only hold their own mail.
+  const owners = all.filter((one) => !['resend', 'cloudflare'].includes(one.provider ?? ''))
+  const [address, setAddress] = useState(start)
   const [home, setHome] = useState<Maker>('Cloudflare')
   // At Cloudflare its mail either goes to an account one has, or into a mailbox of its own. That one is made out
   // of two things Cloudflare has: a small program that takes the mail in, and storage it puts it into.
   const { accounts } = source
   const canOwn = !accounts || !!accounts.makeOwn
-  // The ones at Resend can't take in mail for others.
   const some = owners.length > 0
   const [own, setOwn] = useState(canOwn)
   const [lands, setLands] = useState(owners[0]?.address ?? '')
@@ -854,13 +981,45 @@ function Own({ leave }: { leave: () => void }) {
   const [step, setStep] = useState(-1)
   const mail = address.trim().toLowerCase()
   const ready = ADDRESS.test(mail)
-  const [, note, site] = HOMES.find(([name]) => name === home)!
+  /** It is there already and its mail goes to an account. */
+  const moves = all.find((one) => (one.aliases ?? []).some((it) => it.by && it.address === mail))
+  const [, note, first] = HOMES.find(([name]) => name === home)!
+  const kind = kindOf(home === 'Cloudflare' ? 'Other' : home)
   const makes = step >= 0
-  const steps = [
-    'Making the address',
-    ...(own ? ['Setting up its mailbox', 'Letting new mail in'] : [`Sending its mail to ${lands}`]),
-    ...(!own && sends ? ['Letting you write from it'] : []),
-  ]
+  const steps = first
+    ? GETS
+    : [
+        'Making the address',
+        ...(own
+          ? ['Setting up its mailbox', 'Letting new mail in']
+          : [`Sending its mail to ${lands}`]),
+        ...(!own && sends ? ['Letting you write from it'] : []),
+      ]
+  /** It has its mailbox already, and only has to come in here. */
+  const join = async () => {
+    if (settings.get().owners.some((one) => one.address === mail))
+      return setWrong('You have this one already.')
+    setWrong('')
+    setStep(0)
+    if (!accounts) return
+    const moment = settle()
+    try {
+      const found = await accounts.discover(mail, AS[home] ?? '')
+      if (found.cloud || found.source === 'none')
+        throw new Error(
+          `The domain doesn’t send its mail to ${home} yet. Set that up there first, then try again.`,
+        )
+      await accounts.join({ address: mail, name: '', password: key.trim(), found })
+      setKey('')
+      leave()
+      desk.account(mail)
+      desk.say({ text: `${mail} is in, for getting and writing mail`, icon: 'check' })
+    } catch (error) {
+      await moment
+      setStep(-1)
+      setWrong(error instanceof Error ? error.message : 'Something went wrong.')
+    }
+  }
   const make = async () => {
     if (!accounts) return
     setWrong('')
@@ -903,15 +1062,16 @@ function Own({ leave }: { leave: () => void }) {
     if (!makes || accounts) return
     const next = setTimeout(() => {
       if (step < steps.length) return setStep(step + 1)
-      if (own) settings.save({ owners: [...settings.get().owners, owner(mail)] })
+      const whole = own || !!first
+      if (whole) settings.save({ owners: [...settings.get().owners, owner(mail)] })
       else {
         const { others } = settings.get().owners.find((one) => one.address === lands)!
         saveOwner(lands, { others: [...new Set([...others, mail])] })
       }
       leave()
-      if (own) desk.account(mail)
+      if (whole) desk.account(mail)
       desk.say({
-        text: own ? `${mail} has its own mailbox now` : `Mail to ${mail} lands in ${lands} now`,
+        text: whole ? `${mail} has its own mailbox now` : `Mail to ${mail} lands in ${lands} now`,
         icon: 'check',
       })
     }, 700)
@@ -925,14 +1085,14 @@ function Own({ leave }: { leave: () => void }) {
       onSubmit={(e) => {
         e.preventDefault()
         if (!ready || makes) return
-        if (site) return source.open(site)
+        if (first) return void join()
         if (accounts) return void make()
         setStep(0)
       }}
     >
       <Glides
         className="add-in"
-        data-own={!makes || undefined}
+        data-own={(!makes && !asksKey) || undefined}
         of={[home, own, makes, !!wrong, asksKey].join()}
       >
         {makes ? (
@@ -950,43 +1110,70 @@ function Own({ leave }: { leave: () => void }) {
                 onChange={(e) => setAddress(e.target.value)}
               />
             </Field>,
-            <Joined
-              key="homes"
-              label="Where it lives"
-              className="kinds"
-              five
-              value={home}
-              of={HOMES.map(([name]) => [
-                name,
-                <Fragment key={name}>
-                  <MakerLogo of={name} size={38} card />
-                  {name}
-                </Fragment>,
-              ])}
-              change={setHome}
-            >
-              {note}
-            </Joined>,
-            !site && canOwn && some && (
-              <div key="lands" className="lands" role="radiogroup" aria-label="Where its mail goes">
-                <button type="button" role="radio" aria-checked={own} onClick={() => setOwn(true)}>
-                  <Sign name="mailbox" />
-                  <b>Its own mailbox</b>
-                  <small>Kept in your own Cloudflare account. The first 10 GB are free.</small>
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={!own}
-                  onClick={() => setOwn(false)}
-                >
-                  <Sign name="read" />
-                  <b>Lands in an account</b>
-                  <small>Its mail comes in where you read your other mail.</small>
-                </button>
-              </div>
+            !asksKey && (
+              <Joined
+                key="homes"
+                label="Where it lives"
+                className="kinds"
+                five
+                value={home}
+                of={HOMES.map(([name]) => [
+                  name,
+                  <Fragment key={name}>
+                    <MakerLogo of={name} size={38} card />
+                    {name}
+                  </Fragment>,
+                ])}
+                change={(next) => {
+                  setHome(next)
+                  setKey('')
+                  setWrong('')
+                  setAsksKey(false)
+                }}
+              >
+                {note}
+              </Joined>
             ),
-            !site && !own && some && (
+            !first && !asksKey && canOwn && (
+              <Joined
+                key="lands"
+                label="Where its mail goes"
+                className="deals"
+                value={own ? 'own' : 'lands'}
+                of={[
+                  [
+                    'own',
+                    <Fragment key="own">
+                      <Sign name="mailbox" />
+                      Its own mailbox
+                    </Fragment>,
+                  ],
+                  [
+                    'lands',
+                    <Fragment key="lands">
+                      <Sign name="read" />
+                      Into an account I have
+                    </Fragment>,
+                  ],
+                ]}
+                change={(where) => {
+                  setOwn(where === 'own')
+                  setAsksKey(false)
+                  setWrong('')
+                }}
+              >
+                {own ? (
+                  <>
+                    Kept in your own Cloudflare account, 1 GB is free. You read it in Keni, other
+                    mail apps can’t open it. Writing from it needs their paid plan, $5 a month.
+                    {moves && ` What you have so far stays in ${moves.address}.`}
+                  </>
+                ) : (
+                  'Its mail comes in where you read your other mail.'
+                )}
+              </Joined>
+            ),
+            !first && !asksKey && !own && some && (
               <Joined
                 key="sends"
                 label="What it can do"
@@ -1011,8 +1198,9 @@ function Own({ leave }: { leave: () => void }) {
                 change={(what) => setSends(what === 'both')}
               >
                 {sends
-                  ? 'You need their paid plan for this, $5 a month.'
-                  : 'That’s free, but you can’t write from it.'}
+                  ? 'You need their paid plan for this, $5 a month. '
+                  : 'That’s free, but you can’t write from it. '}
+                You read its mail in an account you have.
                 <span className="joined-kept">
                   Its mail is kept in
                   {owners.length > 1 ? (
@@ -1034,12 +1222,33 @@ function Own({ leave }: { leave: () => void }) {
                 </span>
               </Joined>
             ),
-            !site && !some && !own && (
+            !first && !some && !own && (
               <p key="plan" className="help">
                 Its mail has to land somewhere, so add another account first.
               </p>
             ),
-            !site && asksKey && (
+            first && (
+              <Guide
+                key={`guide ${home}`}
+                title={kind.title ?? `Let Keni Mail into ${home}`}
+                of={[first, ...kind.guide]}
+              />
+            ),
+            first && (
+              <Field key={`key ${home}`} label={kind.asks ?? 'Password'}>
+                <input
+                  type="password"
+                  className="input"
+                  autoComplete="off"
+                  value={key}
+                  onChange={(e) => {
+                    setKey(e.target.value)
+                    setWrong('')
+                  }}
+                />
+              </Field>
+            ),
+            !first && asksKey && (
               <Guide
                 key="guide"
                 title="Cloudflare wants a key for this domain"
@@ -1050,7 +1259,7 @@ function Own({ leave }: { leave: () => void }) {
                 ]}
               />
             ),
-            !site && asksKey && (
+            !first && asksKey && (
               <Field key="key" label="Cloudflare key">
                 <input
                   type="password"
@@ -1072,11 +1281,31 @@ function Own({ leave }: { leave: () => void }) {
                 type="submit"
                 className="pill"
                 data-main
-                disabled={!ready || (!site && !own && !some) || (asksKey && !key.trim())}
+                disabled={
+                  !ready || (!first && !own && !some) || ((!!first || asksKey) && !key.trim())
+                }
               >
-                {site ? `Get one at ${home}` : 'Connect Cloudflare'}
+                {first
+                  ? 'Add account'
+                  : own
+                    ? asksKey
+                      ? 'Build the mailbox'
+                      : 'Go on'
+                    : 'Connect Cloudflare'}
               </button>
-              {!asksKey && <span className="help">Opens in your browser</span>}
+              {!first && !own && !asksKey && <span className="help">Opens in your browser</span>}
+              {asksKey && (
+                <button
+                  type="button"
+                  className="tab"
+                  onClick={() => {
+                    setAsksKey(false)
+                    setWrong('')
+                  }}
+                >
+                  Back
+                </button>
+              )}
             </div>,
           ]
         )}

@@ -37,6 +37,14 @@
     opacity var(--fade);
 }
 
+/* Above the settings and everything else that lies over the page. */
+.bar-over {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  pointer-events: none;
+}
+
 /* Answering always stays in reach, so messages stand above that. */
 .bar[data-high] {
   bottom: calc(var(--low) + max(var(--writing, 0px), 50px));

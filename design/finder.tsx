@@ -8,7 +8,7 @@ import { hintOf, type Deed as Keyed } from './keymap.ts'
 import { boxesNow } from './menus.ts'
 import { accounts, settings } from './settings.ts'
 import { Sign, type SignName } from './signs.tsx'
-import { source } from './source.ts'
+import { source, thinks } from './source.ts'
 
 type Deed = {
   label: string
@@ -23,7 +23,7 @@ type Deed = {
 function deeds(): Deed[] {
   const mails = desk.mails()
   const one = mails.length === 1 ? mails[0] : undefined
-  const { ai } = settings.get()
+  const ai = thinks()
   const on = (label: string, icon: SignName, deed: Keyed, also = ''): Deed => ({
     label,
     icon,
@@ -195,7 +195,7 @@ function Field({ gone }: { gone: boolean }) {
         .filter((it) => it.score)
         .toSorted((a, b) => a.score - b.score)
         .map((it) => it.one),
-      ...(settings.get().ai
+      ...(thinks()
         ? [{ label: `Ask “${text.trim()}”`, icon: 'ask' as const, run: () => ask(text.trim()) }]
         : []),
     ]
