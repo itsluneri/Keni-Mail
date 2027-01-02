@@ -2,7 +2,7 @@ import './add.css'
 import { useEffect, useLayoutEffect, useRef, useState, Fragment, type ReactNode } from 'react'
 import { BOX_PAGE, KEY_PAGE } from '../src/shared/cloudflare.ts'
 import type { Discovery, Server } from '../src/shared/types.ts'
-import { appear, calm, come, GROW, leave } from './cascade.ts'
+import { appear, calm, come, freeze, GROW, leave } from './cascade.ts'
 import { Field, Pick, Track } from './controls.tsx'
 import { desk } from './desk.ts'
 import { Glides } from './glides.tsx'
@@ -260,14 +260,15 @@ function copyOf(page: HTMLElement, step: Step, from: Element | null): Left {
   if (logo) logo.dataset.flies = ''
   const copy = page.cloneNode(true) as HTMLElement
   if (logo) delete logo.dataset.flies
-  // What somebody has typed isn't copied along.
-  const typed = page.querySelectorAll('input')
-  copy.querySelectorAll('input').forEach((one, nth) => (one.value = typed[nth]!.value))
+  // Somebody can go on while it still comes in. Then it goes from there, instead of being all there first.
+  freeze(page, copy)
   copy.style.width = `${page.offsetWidth}px`
-  const foot = page.closest('.dialog')?.querySelector('.dialog-base')?.cloneNode(true)
+  const base = page.closest('.dialog')?.querySelector<HTMLElement>('.dialog-base')
+  const foot = base?.cloneNode(true) as HTMLElement | undefined
+  if (base && foot) freeze(base, foot)
   return {
     copy,
-    foot: foot as HTMLElement | undefined,
+    foot,
     logo: logo?.getBoundingClientRect(),
     line: page.querySelector('.add-line')?.getBoundingClientRect().top,
     step,

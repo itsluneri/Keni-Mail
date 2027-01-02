@@ -2,8 +2,14 @@ import { BACK, calm, come, freeze, GROW, leave, PAGE } from './cascade.ts'
 import { still } from './motion.ts'
 
 /** A card that has just made room for another one: where it was, and a copy of what stood on it. `foot` is how much
-    of the gray base one saw below its white paper. */
-type Last = { card: DOMRect; copy: HTMLElement; tops: [what: Element, top: number][]; foot: number }
+    of the gray base one saw below its white paper, and `color` is what that base looked like. */
+type Last = {
+  card: DOMRect
+  copy: HTMLElement
+  tops: [what: Element, top: number][]
+  foot: number
+  color: string
+}
 let last: Last | undefined
 
 /** What scrolls in a box goes on below the edge one sees, so there the box says where that is. */
@@ -29,10 +35,9 @@ export function handOver(card: Element, inside: HTMLElement) {
   inside.querySelectorAll('*').forEach(({ scrollTop }, nth) => {
     if (scrollTop) tops.push([copies[nth]!, scrollTop])
   })
-  // What was on its way out already doesn't come along, or it would stand there until the end.
-  for (const one of copy.querySelectorAll('[data-goes]')) one.remove()
   const at = card.getBoundingClientRect()
-  last = { card: at, copy, tops, foot: footOf(at, inside) }
+  const color = getComputedStyle(card).backgroundColor
+  last = { card: at, copy, tops, foot: footOf(at, inside), color }
   setTimeout(() => (last = undefined))
 }
 
@@ -109,6 +114,10 @@ export function morph(
       { ...GROW, fill: 'forwards' },
     )
   }
+  // Not every window has the same base, so that turns from one into the other as well.
+  const { backgroundColor } = getComputedStyle(box)
+  if (backgroundColor !== from.color)
+    box.animate({ backgroundColor: [from.color, backgroundColor] }, GROW)
   keep(inside)
   keep(copy)
   const shows = [cutOff(inside), cutOff(copy)]

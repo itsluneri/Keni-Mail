@@ -633,12 +633,7 @@ button:enabled:active:not([aria-disabled='true']) {
   width: 28px;
   height: 28px;
   background: var(--page);
-  clip-path: shape(
-    from 0px 0px,
-    curve to 28px 28px with 0px 20.86px / 7.14px 28px,
-    line to 0px 28px,
-    close
-  );
+  clip-path: shape(from 0 0, curve to 100% 100% with 0 74.5% / 25.5% 100%, line to 0 100%, close);
   pointer-events: none;
 }
 
@@ -661,19 +656,31 @@ button:enabled:active:not([aria-disabled='true']) {
   --foot: calc(16px / var(--zoom, 1) - var(--inset));
   padding: 0 var(--inset) var(--inset);
 
-  &:not(:has(> .side-drawer)) > .card {
+  /* They change along with a drawer that comes or goes, not when it is gone. */
+  & > .card {
+    transition: border-radius var(--move);
+  }
+
+  & > .card::before,
+  & > .card::after {
+    transition:
+      width var(--move),
+      height var(--move);
+  }
+
+  &:not(:has(> .side-drawer[data-open])) > .card {
     border-bottom-left-radius: var(--foot);
     corner-bottom-left-shape: round;
   }
 
-  &:not(:has(> .asks-drawer)) > .card,
+  &:not(:has(> .asks-drawer[data-open])) > .card,
   & > .asks-drawer > .asks {
     border-bottom-right-radius: var(--foot);
     corner-bottom-right-shape: round;
   }
 
-  &:not(:has(> .side-drawer)) > .card::before,
-  &:not(:has(> .asks-drawer)) > .card::after {
+  &:not(:has(> .side-drawer[data-open])) > .card::before,
+  &:not(:has(> .asks-drawer[data-open])) > .card::after {
     width: var(--foot);
     height: var(--foot);
     clip-path: shape(from 0 0, arc to 100% 100% of 100% ccw, line to 0 100%, close);

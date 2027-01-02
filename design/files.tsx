@@ -299,16 +299,19 @@ function Viewer(props: { files: Attachment[]; first: Attachment; gone: () => voi
     box.current!.dataset.gone = ''
     const it = what()
     // Somebody can close it while it still opens. Then it goes back from where it is.
-    const { translate, scale, clipPath } = getComputedStyle(it)
-    const now = clipPath === 'none' ? FULL : { translate, scale, clipPath }
+    const { opacity, translate, scale, clipPath } = getComputedStyle(it)
+    const now = clipPath === 'none' ? { ...FULL, translate, scale } : { translate, scale, clipPath }
     for (const run of it.getAnimations()) run.cancel()
     const end = near ? undefined : small()
     const last = { fill: 'forwards' } as const
-    it.animate(end ? [now, end] : { scale: [1, 0.96] }, {
+    it.animate(end ? [now, end] : { translate: [translate, translate], scale: [scale, '0.96'] }, {
       ...(end ? MOVE : FADE),
       ...last,
     }).onfinish = props.gone
-    if (!end || !picture) it.animate({ opacity: [1, 0] }, { ...(end ? LATE : FADE), ...last })
+    if (!end || !picture)
+      it.animate({ opacity: [opacity, '0'] }, { ...(end ? LATE : FADE), fill: 'both' })
+    // The next picture may still be coming in. It goes on with that on its way back.
+    else if (opacity !== '1') it.animate({ opacity: [opacity, '1'] }, FADE)
   }
   const go = (to: number) => {
     const next = files[to]

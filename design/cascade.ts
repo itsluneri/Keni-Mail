@@ -43,11 +43,16 @@ const QUICK = '.digits > *, .kinds > *'
 /** Doesn't move like words do. Thin lines only fade, or glide to their new place (add.tsx). */
 const STAYS = '.foot-blur, .paper-blur, .add-line, [data-goes]'
 
-/** The thin lines of a window come and go without moving and without a blur. */
-function lines(root: HTMLElement, seen: [number, number], time: KeyframeAnimationOptions) {
-  for (const one of root.querySelectorAll('.add-line')) one.animate({ opacity: seen }, time)
-  for (const one of root.querySelectorAll('.add-window'))
-    one.animate({ opacity: seen }, { ...time, pseudoElement: '::before' })
+/** The thin lines of a window come and go without moving and without a blur. They go from what one sees of them. */
+function lines(root: HTMLElement, to: 0 | 1, time: KeyframeAnimationOptions) {
+  const all = [
+    ...Array.from(root.querySelectorAll('.add-line'), (one) => [one, undefined] as const),
+    ...Array.from(root.querySelectorAll('.add-window'), (one) => [one, '::before'] as const),
+  ]
+  const from = all.map(([one, part]) => (to ? '0' : getComputedStyle(one, part).opacity))
+  all.forEach(([one, pseudoElement], nth) =>
+    one.animate({ opacity: [from[nth]!, `${to}`] }, { ...time, pseudoElement }),
+  )
 }
 
 /** Everything that moves for itself, in the order in which one reads it. */
@@ -69,10 +74,28 @@ const seen = (one: HTMLElement) => {
   return { opacity, filter, translate }
 }
 
+/** These come one by one, next to something that is there all the time (add.tsx). */
+const ALONE = '.add-head > *, [data-kind] > *, .dialog-base > *, .add-line'
+
+/** What was on its way out already, because somebody was quicker than that. */
+const going = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>('[data-goes]'))
+
 /** Gives a copy the look everything has right now, also halfway on its way. */
 export function freeze(from: HTMLElement, copy: HTMLElement) {
-  const now = pieces(from).map(seen)
-  pieces(copy).forEach((one, nth) => Object.assign(one.style, now[nth]))
+  const all = (root: HTMLElement) => [
+    ...pieces(root),
+    ...going(root).flatMap((one) => [one, ...pieces(one)]),
+    ...root.querySelectorAll<HTMLElement>(ALONE),
+  ]
+  const now = all(from).map(seen)
+  all(copy).forEach((one, nth) => Object.assign(one.style, now[nth]))
+  // The upright lines of a window only exist in the style (add.css).
+  const windows = copy.querySelectorAll<HTMLElement>('.add-window')
+  from
+    .querySelectorAll('.add-window')
+    .forEach((one, nth) =>
+      windows[nth]!.style.setProperty('--seen', getComputedStyle(one, '::before').opacity),
+    )
   // What somebody has typed isn't copied along.
   const typed = from.querySelectorAll<HTMLInputElement>('input, textarea')
   copy
@@ -88,7 +111,13 @@ export function leave(copy: HTMLElement, way: 1 | -1, pace = PAGE) {
   let end: Animation | undefined
   // First look at all of them, then move them. The other way round, every look would work out the page again.
   const before = all.map(seen)
-  lines(copy, [1, 0], { duration: pace.goes, fill: 'both' })
+  lines(copy, 0, { duration: pace.goes, fill: 'both' })
+  const goes = going(copy).map((one) => [one, seen(one).opacity] as const)
+  for (const [one, opacity] of goes)
+    one.animate(
+      { opacity: [opacity, '0'] },
+      { duration: pace.goes, easing: 'ease-in', fill: 'both' },
+    )
   all.forEach((one, nth) => {
     const was = before[nth]!
     const from = way > 0 ? nth : all.length - 1 - nth
@@ -112,7 +141,7 @@ export function come(
   but: (Element | null)[] = [],
 ) {
   if (still()) return
-  lines(root, [0, 1], { duration: pace.comes, delay: pace.first, fill: 'backwards' })
+  lines(root, 1, { duration: pace.comes, delay: pace.first, fill: 'backwards' })
   const room = (root.closest('.dialog, .menu, .paper') ?? root).getBoundingClientRect()
   const all = pieces(root).filter(
     (one) =>
