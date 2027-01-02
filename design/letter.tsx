@@ -718,8 +718,11 @@ function verdictTitle({ verdict, why: [first = ''] }: Message, junk: boolean) {
   const twin = /^You know (.+) as /.exec(first)?.[1]
   if (twin) return `This isn’t the ${twin} you know`
   const copied = / looks like (.+), but/.exec(first)?.[1]
+  // Mail that was judged before has it in small letters.
   if (copied)
-    return `This isn’t ${copied.length < 4 ? copied.toUpperCase() : copied[0]!.toUpperCase() + copied.slice(1)}`
+    return `This isn’t ${/[A-Z]/.test(copied) ? copied : copied[0]!.toUpperCase() + copied.slice(1)}`
+  const posed = /^It warns you in the name of (.+), but /.exec(first)?.[1]
+  if (posed) return `This isn’t ${posed}`
   if (first.includes('can run on your computer')) return 'The file in this mail is a program'
   const signed = /^It’s signed “(.+?)”/.exec(first)?.[1]
   if (signed) return `This doesn’t come from ${signed}`

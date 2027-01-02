@@ -209,6 +209,166 @@ test('spam and scams are caught', () => {
   for (const [name, , it] of bad) assert.ok(judge(it).why.length, `${name} has a reason`)
 })
 
+test('fake warnings about your posts and accounts are caught', () => {
+  // All of these pass every check: whoever makes them owns the address they come from.
+  const post =
+    'Hi Leni Sommer\n\nWe have reviewed your latest post in detail and determined that it does not align with our standards.\n\nIf you need to provide an explanation, you can review the case details.\n\nDelivered to X account.'
+  const list = head({ bulk: true })
+  const button = (to: string) => `<a href="${to}">Examine</a>`
+  const fakes: [string, Case][] = [
+    [
+      'X and a DMCA number',
+      mail('notify@mail.policyviolation-x.com', 'X', {
+        subject: 'DMCA#335583520: Latest post',
+        text: post,
+        html: button('https://policyviolation-x.com/case'),
+      }),
+    ],
+    [
+      'the same as a newsletter',
+      mail('notify@mail.policyviolation-x.com', 'X', { text: post, head: list }),
+    ],
+    [
+      'the same from an address that says nothing',
+      mail('no-reply@brightlane.example', 'X', {
+        subject: 'DMCA#335583520: Latest post',
+        text: post,
+      }),
+    ],
+    [
+      'the same as a newsletter from there',
+      mail('no-reply@brightlane.example', 'X', { text: post, head: list }),
+    ],
+    ['an X from another alphabet', mail('a@brightlane.example', 'Х', { text: post })],
+    ['an X from another font', mail('a@brightlane.example', '𝐗', { text: post })],
+    [
+      'only the end says who it is',
+      mail('case@rights-desk.example', 'Copyright Team', {
+        text: 'Your video has been reported for copyright infringement. Submit an appeal within 24 hours or your channel will be removed.\n\n© 2026 YouTube',
+        head: none,
+      }),
+    ],
+    [
+      'Instagram, with letters nobody sees between the others',
+      mail('help@igcase.example', 'Instagram Support', {
+        text: 'Your acc\u200bount viol\u200bates our comm\u200bunity guide\u200blines. File an appeal.',
+      }),
+    ],
+    [
+      'Meta, and a page anybody can make',
+      mail('noreply@pages-review.example', 'Meta Business Support', {
+        text: 'Your page violates our advertising policies and will be restricted. Request a review.',
+        html: button('https://meta-case-10293.vercel.app/'),
+      }),
+    ],
+    [
+      'an office that isn’t one',
+      mail('notice@copyright-appeal-center.net', 'Copyright Center', {
+        subject: 'Copyright notice #882199',
+        text: 'Your content infringes the copyright of a third party. Submit a counter notice.',
+      }),
+    ],
+    [
+      'TikTok in German',
+      mail('hinweis@kontohilfe.example', 'TikTok', {
+        text: 'Dein Video verstößt gegen unsere Gemeinschaftsstandards. Lege Einspruch ein, sonst wird dein Konto gesperrt.',
+      }),
+    ],
+    [
+      'Facebook in Spanish',
+      mail('aviso@revision.example', 'Facebook', {
+        text: 'Tu página infringe los derechos de autor. Puedes presentar un recurso.',
+      }),
+    ],
+    [
+      'Instagram in French',
+      mail('avis@revision.example', 'Instagram', {
+        text: 'Votre compte enfreint nos règles. Vous pouvez faire appel.',
+      }),
+    ],
+    [
+      'a locked Discord account',
+      mail('safety@trust-check.example', 'Discord', {
+        text: 'Your account has been limited. Verify your identity within 24 hours.',
+      }),
+    ],
+    [
+      'the name of the brand in the address',
+      mail('team@instagramhelpcenter.com', 'Help Center', { text: 'Please read our message.' }),
+    ],
+  ]
+  for (const [name, it] of fakes) {
+    const found = judge(it)
+    assert.ok(['danger', 'spam'].includes(found.verdict), `${name}: ${JSON.stringify(found)}`)
+    assert.ok(found.why.length, `${name} has a reason`)
+  }
+  assert.equal(verdict(fakes[0]![1]), 'spam', 'the one that was reported')
+})
+
+test('real warnings and mail about them are left alone', () => {
+  const post = 'Your post violates our rules and was removed. You can submit an appeal.'
+  const fine: [string, Case][] = [
+    ['X itself', mail('notify@x.com', 'X', { text: post, subject: 'Case #33558352' })],
+    ['X from its old address', mail('verify@twitter.com', 'X', { text: post })],
+    ['Instagram itself', mail('security@mail.instagram.com', 'Instagram', { text: post })],
+    ['Instagram from Facebook', mail('security@facebookmail.com', 'Instagram', { text: post })],
+    [
+      'YouTube itself',
+      mail('no-reply@youtube.com', 'YouTube', {
+        subject: 'Your video has a copyright claim',
+        text: 'A copyright claim was made on your video. You can dispute it.',
+      }),
+    ],
+    [
+      'a small forum that removed a post',
+      mail('mod@forum.example', 'Ferry Forum', {
+        text: `${post} Your account is limited for a day.`,
+      }),
+    ],
+    [
+      'a host that passes a notice on',
+      mail('abuse@host.example', 'Host Abuse Team', {
+        subject: 'DMCA notice #88213 for your website',
+        text: 'We received a complaint that your website infringes a copyright. Please send us a statement within 48 hours.',
+      }),
+    ],
+    [
+      'a newsletter about such things',
+      mail('hello@creators.example', 'Instagram Tips Weekly', {
+        head: head({ bulk: true }),
+        text: 'What to do when your post violates the community guidelines: how to appeal, step by step.',
+      }),
+    ],
+    [
+      'a lawyer',
+      mail('office@lawfirm.example', 'Falk & Partner', {
+        text: 'Attached is our answer about the copyright of your photos. Call me before you file the appeal.',
+      }),
+    ],
+    [
+      'a friend who lost an account',
+      mail('tim@example.com', 'Tim', {
+        text: 'Instagram says my account violates their guidelines, did your account get locked as well?',
+      }),
+    ],
+    [
+      'somebody who makes videos',
+      mail('tim.films@gmail.com', 'Tim Films YouTube', { text: 'Want to make a video with me?' }),
+    ],
+    ['two brands together', mail('news@shoes.example', 'Nike x Adidas', { text: 'New shoes.' })],
+    ['Malcolm X', mail('m@example.com', 'Malcolm X')],
+    ['a firm called X-Team', mail('jobs@x-team.com', 'X-Team', { text: 'We have a job for you.' })],
+    [
+      'a receipt with a phone number',
+      mail('orders@shop.example', 'Shop', {
+        text: 'Thanks for your order. Need a refund? Call us at (800) 555-0199.',
+      }),
+    ],
+  ]
+  for (const [name, it] of fine)
+    assert.equal(verdict(it), 'ok', `${name}: ${JSON.stringify(judge(it))}`)
+})
+
 test('someone I know is never moved, even when something is off', () => {
   const it = mail('jo@example.com', 'Jo Falk', { known: true, head: failed })
   assert.notEqual(verdict(it), 'spam')
@@ -225,6 +385,20 @@ test('look-alike domains are told apart from real ones', () => {
     'apples.example',
     'wiser.example',
     'steamship.example',
+    'x.com',
+    'help.x.com',
+    'x-team.com',
+    'xbox.com',
+    'patron.com',
+    'switch.com',
+    'credit.com',
+    'steamservice.example',
+    'chasecenter.com',
+    'metacritic.com',
+    'securityweek.com',
+    'copyright.gov',
+    'zoom.us',
+    'www.paypal.com.mcas.ms',
   ])
     assert.equal(imitates(one), '', one)
   for (const one of [
@@ -235,6 +409,17 @@ test('look-alike domains are told apart from real ones', () => {
     'netfIix.com'.toLowerCase(),
     'linkedln.com',
     'micros0ft.com',
+    'policyviolation-x.com',
+    'mail.policyviolation-x.com',
+    'x-copyright.net',
+    'xcopyrightcase.com',
+    'x.com-appeal.net',
+    'instagramhelpcenter.com',
+    'discord-support.net',
+    'metacopyright.com',
+    'paypal.com.login-check.net',
+    'tiktok.policyviolation.com',
+    'y0utube.com',
   ])
     assert.ok(imitates(one), one)
 })
