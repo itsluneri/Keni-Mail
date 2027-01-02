@@ -692,6 +692,10 @@ button:enabled:active:not([aria-disabled='true']) {
   -webkit-text-fill-color: transparent;
 }
 
+.tab[data-held] > .account-sign {
+  visibility: hidden;
+}
+
 .tab[data-held]::before,
 .boxes nav .tab[data-held]::before {
   opacity: 1;
@@ -717,6 +721,9 @@ button:enabled:active:not([aria-disabled='true']) {
 }
 
 .ghost {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   position: fixed;
   top: 0;
   left: 0;

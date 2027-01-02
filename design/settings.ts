@@ -83,6 +83,8 @@ export type Settings = {
   /** On how many computers it is used. */
   seats: string
   owners: Owner[]
+  /** The icon of an account by its address. Compact, only the icon stands on top. */
+  accountIcons: Record<string, { icon: string; compact: boolean }>
   pictures: boolean
   /** For so many seconds a mail can be taken back. */
   undo: 0 | 6 | 15 | 30
@@ -146,6 +148,7 @@ const FIRST: Settings = {
   license: '',
   seats: '1 of 2 computers',
   owners: [owner('hi@keni.app', 'Keni', 'Keni\nkeni.app'), owner('me@yourname.com')],
+  accountIcons: {},
   pictures: true,
   undo: 6,
   follow: 3,

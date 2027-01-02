@@ -1,0 +1,66 @@
+/* The icon of an account. Its place is always there and opens along with it, so the address glides aside. */
+.account-sign {
+  flex: none;
+  display: flex;
+  width: 0;
+  margin-right: -7px;
+  opacity: 0;
+  overflow: clip;
+  transition:
+    width var(--move),
+    margin var(--move),
+    opacity var(--fade);
+}
+
+.account-sign[data-on] {
+  width: 16px;
+  margin-right: 0;
+  opacity: 1;
+}
+
+/* In compact mode the address folds into its icon. */
+.account-name {
+  flex: none;
+  width: calc-size(max-content, size);
+  overflow: clip;
+  white-space: nowrap;
+  transition:
+    width var(--move),
+    margin var(--move),
+    opacity var(--fade);
+}
+
+.account-name[data-off] {
+  width: 0;
+  margin-left: -7px;
+  opacity: 0;
+}
+
+/* Picking one in the menu, which has its own idea of buttons. */
+.account-icons {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px 3px 3px;
+}
+
+.menu .account-icons > button {
+  justify-content: center;
+  width: auto;
+  height: 36px;
+  padding: 0;
+}
+
+.menu .account-icons > button > .sign {
+  transition: color var(--fade);
+}
+
+.menu .account-icons > button:is(:hover, [aria-checked='true']) > .sign {
+  color: var(--ink);
+}
+
+.menu .account-icons > [aria-checked='true']::before {
+  background: var(--soft-4);
+  opacity: 1;
+  scale: 1;
+}

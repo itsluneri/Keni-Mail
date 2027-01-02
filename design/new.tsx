@@ -16,6 +16,7 @@ import {
   type Ref,
 } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { AccountLabel, accountIcon, IconPick, setIcon } from './account-icon.tsx'
 import { Add } from './add.tsx'
 import { Ask } from './ask.tsx'
 import { Cards, tell, tells } from './cards.tsx'
@@ -65,7 +66,7 @@ const Welcome = lazy(async () => ({ default: (await import('./welcome.tsx')).Wel
 const Search = memo(Find)
 
 type Open = {
-  kind: 'more' | 'add' | 'folder' | 'view' | Kind
+  kind: 'more' | 'add' | 'folder' | 'view' | 'icon' | Kind
   name: string
   at: At
   away?: boolean
@@ -298,7 +299,7 @@ function Page() {
     e.preventDefault()
     setMenu({ kind, name, at: { left: e.clientX, top: e.clientY } })
   }
-  const contentOf = ({ kind, name }: Open): Content => {
+  const contentOf = ({ kind, name, at }: Open): Content => {
     if (kind === 'add') return addMenu
     if (kind === 'view') return viewMenu({ sort, sortBy: setSort })
     if (kind === 'folder')
@@ -318,6 +319,24 @@ function Page() {
         pickUp: pickUp('box', true),
         fresh,
       })
+    const instead = (kind: Open['kind']) => () => setMenu({ kind, name, at: { ...at } })
+    if (kind === 'icon')
+      return {
+        title: 'Icon',
+        back: instead('account'),
+        body: () => <IconPick address={name} />,
+        sheet: [],
+        // Always there, so the menu keeps its size while one tries them.
+        base: [
+          {
+            label: 'No icon',
+            icon: 'remove',
+            on: !accountIcon(name),
+            stays: true,
+            run: () => setIcon(name, undefined),
+          },
+        ],
+      }
     const names = kind === 'account' ? owners.map(({ address }) => address) : boxes
     const nth = names.indexOf(name)
     const moves = {
@@ -330,6 +349,7 @@ function Page() {
       return accountMenu({
         name,
         read: readAll((mail) => name === 'All' || mail.account === name, [name, 'Inbox']),
+        icon: instead('icon'),
         ...moves,
       })
     return boxMenu({
@@ -466,6 +486,7 @@ function Page() {
         <Tabs
           ref={accountRow}
           label="Accounts"
+          accounts
           names={accountTabs}
           on={account}
           held={held?.name}
@@ -595,6 +616,7 @@ function Page() {
               add: 'Add account',
               view: 'View',
               folder: 'New folder',
+              icon: `Icon for ${menu.name}`,
               account: menu.name,
               box: menu.name,
             }[menu.kind]
@@ -666,6 +688,8 @@ function Dialogs() {
 function Tabs(props: {
   ref?: Ref<HTMLElement>
   label: string
+  /** An account can have an icon, and in compact mode that is all one sees of it. */
+  accounts?: boolean
   names: string[]
   on: string
   /** The one that is being dragged leaves only its place in the row. */
@@ -682,6 +706,8 @@ function Tabs(props: {
           type="button"
           className="tab"
           data-name={name}
+          {...(props.accounts &&
+            accountIcon(name)?.compact && { 'data-tip': name, 'aria-label': name })}
           data-held={name === props.held || undefined}
           aria-current={name === props.on || undefined}
           onPointerDown={(e) => props.pickUp(name, e, e.currentTarget)}
@@ -696,7 +722,7 @@ function Tabs(props: {
           }}
         >
           {name === 'All' && <Sign name="layers" size={16} />}
-          {name}
+          {props.accounts && name !== 'All' ? <AccountLabel address={name} /> : name}
         </button>
       ))}
     </nav>
