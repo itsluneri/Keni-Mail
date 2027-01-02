@@ -154,8 +154,13 @@ const written = ({ text, tags }: Query) =>
   ]
     .join(' ')
     .trim()
+/** A mailbox somebody has made. */
+const customOf = (box: string) => settings.get().customs.find(({ name }) => name === box)
+/** One that wants something else now is another list. */
 const nameOfList = ({ account, box, query, sort }: Where) =>
-  query ? `${account}\n?${written(query)}` : `${account}\n${box}\n${sort}`
+  query
+    ? `${account}\n?${written(query)}`
+    : `${account}\n${box}\n${sort}\n${JSON.stringify(customOf(box)?.want ?? '')}`
 
 const VIEWS: Record<string, View> = {
   Inbox: { kind: 'role', role: 'inbox' },
@@ -192,6 +197,8 @@ function viewsOf({ account, box, query }: Where): [id: number, view: View][] {
     ]
   const view = VIEWS[box]
   if (view) return [[id, view]]
+  const own = customOf(box)
+  if (own) return [[id, { kind: 'custom', want: own.want }]]
   return foldersNamed(box)
     .filter(({ accountId }) => !id || accountId === id)
     .map(({ id: folder, accountId }) => [accountId, { kind: 'folder', id: folder }])
@@ -239,6 +246,10 @@ async function load(at: Where, limit = PAGE): Promise<boolean> {
       if (local.has(mail.id) && isIn(mail, at.account)) mails.push(mail)
   const had = lists.get(name)
   const ids = [...new Set(mails.map(({ id }) => id))]
+  // One that only shows unread mail would take it away from whoever is reading it.
+  const reads = opened.get().id
+  const nth = reads && customOf(at.box) && !at.query ? (had?.ids.indexOf(reads) ?? -1) : -1
+  if (reads && nth >= 0 && !ids.includes(reads) && all.has(reads)) ids.splice(nth, 0, reads)
   lists.delete(name)
   lists.set(name, {
     at,
@@ -299,12 +310,18 @@ function rows(at: Where, from: Mail[]) {
   const last = seen.get(list)
   if (last?.from === from) return last.mails
   const byId = new Map(from.map((mail) => [mail.id, mail]))
+  // The engine has looked at the whole mail, and here is only its beginning.
+  const own = customOf(at.box)
   const here = (mail: Mail) =>
     at.query
       ? mail.place !== 'trash' && mail.place !== 'spam'
       : at.box === NEEDS
         ? !!live.task(mail)
-        : isHere(mail, at.box)
+        : own
+          ? own.want.where === 'inbox'
+            ? mail.place === 'inbox'
+            : mail.place !== 'trash' && mail.place !== 'spam'
+          : isHere(mail, at.box)
   let mails = list.ids.flatMap((id) => byId.get(id) ?? []).filter(here)
   // They come out of more than one list of the engine.
   if (at.box === NEEDS || at.box === 'Drafts' || viewsOf(at).length > 1)
@@ -343,6 +360,12 @@ const counts = new Map<string, Counts>()
 let shownCounts = ''
 async function loadCounts(account: string) {
   const got = await engine.counts(idOf(account), onlyOf(account))
+  for (const { id, want } of settings.get().customs)
+    got.unread[`custom:${id}`] = await engine.unreadIn(
+      idOf(account),
+      { kind: 'custom', want },
+      onlyOf(account),
+    )
   counts.set(account, got)
   const next = JSON.stringify(got)
   if (next === shownCounts) return
@@ -366,6 +389,8 @@ function count(account: string, box: string, mails: Mail[]) {
   if (!it) return 0
   const key = KEYS[box]
   if (key) return it.unread[key] ?? 0
+  const own = customOf(box)
+  if (own) return it.unread[`custom:${own.id}`] ?? 0
   const id = idOf(account)
   return foldersNamed(box)
     .filter(({ accountId }) => !id || accountId === id)
@@ -1030,6 +1055,10 @@ export const live: Source = {
     })
   },
   changed,
+  async peek(want, most = 3) {
+    const { rows, total } = await engine.threads(0, { kind: 'custom', want }, most)
+    return { total, mails: rows.map(mailFrom) }
+  },
   async newsletters(account) {
     const found = await engine.subscriptions(idOf(account))
     for (const one of found.slice(0, 60)) if (one.logo) logo(one.logo)
@@ -1336,6 +1365,13 @@ async function lookApps() {
 }
 
 export function hear() {
+  let wants = settings.get().customs
+  settings.listen(() => {
+    const { customs } = settings.get()
+    if (customs === wants) return
+    wants = customs
+    refresh()
+  })
   onEngine((event: EngineEvent) => {
     // The main window says what happens. A single mail only keeps itself up to date.
     if (alone && ['did', 'notify', 'asks', 'signins', 'chat'].includes(event.type)) return

@@ -1,0 +1,142 @@
+/* A mailbox of one's own. Everything in it is a line like in the settings, with what one can change at the right. */
+.mk {
+  flex: 1;
+}
+
+/* As much room at the right as at the left. */
+.mk :is(.page > .pref, .inside) {
+  padding-right: 20px;
+}
+
+.mk .page > .pref::before {
+  right: 20px;
+}
+
+/* What is in More keeps the same steps as the lines above it. */
+.mk .inside {
+  padding-block: 0;
+}
+
+.mk :is(.inside, .inside-in) {
+  gap: 0;
+}
+
+.mk .inside .pref {
+  min-height: 48px;
+  padding-block: 8px;
+}
+
+.mk-in {
+  flex: 0 1 320px;
+  height: 32px;
+  border-radius: 16px;
+}
+
+/* The icon and the name are as wide together as every other field. */
+.mk-icon + .mk-in {
+  flex-basis: 280px;
+}
+
+.mk .mk-icon {
+  justify-content: center;
+  width: 32px;
+  margin: 0 -6px 0 0;
+  padding: 0;
+}
+
+.mk [data-bad] {
+  color: var(--red-word);
+}
+
+/* Every switch is as wide as a field, so they all start and end on the same two lines. */
+.mk .choice {
+  flex: 0 1 320px;
+  padding: 3px;
+  border-radius: 16px;
+}
+
+.mk .choice > button {
+  position: relative;
+  flex: 1 0 auto;
+  padding: 0 8px;
+}
+
+/* More than one can be on here, so every one has a card of its own. */
+.mk .choice > button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--knob);
+  box-shadow:
+    0 0 0 1px var(--brim),
+    0 1px 3px rgb(0 0 0 / 8%);
+  opacity: 0;
+  scale: 0.9;
+  transition:
+    opacity var(--fade),
+    scale var(--touch);
+}
+
+.mk .choice > button[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.mk .choice > button[aria-pressed='true']::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.mk .choice:not([role='radiogroup']) {
+  isolation: isolate;
+  gap: 2px;
+}
+
+/* The same card as the one in the settings that shows what a list looks like. */
+.mk-shows {
+  display: grid;
+  align-content: center;
+  height: 104px;
+  margin: 8px 20px 20px;
+}
+
+.mk-shows > p {
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+}
+
+.mk-shows > p > span:first-child {
+  display: block;
+}
+
+.mk-shows > p > span {
+  overflow: hidden;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mk-shows > p > span:first-child {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.mk-shows time,
+.mk-none {
+  color: var(--ink-5);
+}
+
+.mk-none {
+  justify-self: center;
+}
+
+/* Its last button ends where the fields do. */
+.mk-base {
+  padding: 10px 20px;
+}
+
+.mk-count {
+  color: var(--ink-5);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}

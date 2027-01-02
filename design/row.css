@@ -117,3 +117,20 @@
 .row-says > .link {
   font-weight: 500;
 }
+
+.row-makes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.row-makes > .pill {
+  flex: none;
+  margin: 0;
+}
+
+.row-makes > small {
+  color: var(--ink-5);
+  font-size: 13px;
+}

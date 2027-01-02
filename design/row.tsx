@@ -1,7 +1,8 @@
 import './row.css'
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Glides } from './glides.tsx'
+import { ui } from './desk.ts'
 import { BOXES, boxOf, ROW } from './menus.ts'
 import { still, TOUCH } from './motion.ts'
 import { settings } from './settings.ts'
@@ -21,10 +22,27 @@ function placeAt(box: HTMLElement, held: HTMLElement, x: number, y: number) {
   return at
 }
 
+/** One that somebody has made can be changed right from here. */
+const Edits = ({ of, name }: { of: number | undefined; name: string }) =>
+  of !== undefined && (
+    <button
+      type="button"
+      className="box-off"
+      aria-label={`Edit ${name}`}
+      onClick={() => ui.save({ panel: { name: 'box', id: of, back: true } })}
+    >
+      <Sign name="sliders" size={13} />
+    </button>
+  )
+
 /** Which mailboxes stand in the row, and in which order. It looks like the row, and one drags them like there. */
 export function RowPane({ show }: { show: boolean }) {
-  const { row, folders, layout } = settings.use()
-  const all = [...BOXES, ...folders.map(({ name }) => name).filter(Boolean)]
+  const { row, folders, layout, customs } = settings.use()
+  const all = [
+    ...BOXES,
+    ...customs.map(({ name }) => name),
+    ...folders.map(({ name }) => name).filter(Boolean),
+  ]
   const chosen = row.filter((name) => all.includes(name))
   const [order, setOrder] = useState<string[]>()
   const [held, setHeld] = useState<string>()
@@ -33,7 +51,8 @@ export function RowPane({ show }: { show: boolean }) {
   const now = order ?? chosen
   const rest = all.filter((name) => !now.includes(name))
   const save = (next: string[]) => settings.save({ row: next })
-  useEffect(() => {
+  // Before anything moves, or it would only get here when the rest is on its way already.
+  useLayoutEffect(() => {
     if (show) pane.current!.scrollIntoView({ block: 'center' })
   }, [show])
 
@@ -132,6 +151,7 @@ export function RowPane({ show }: { show: boolean }) {
               <Sign name={boxOf(name).icon} size={16} />
               {name}
             </button>
+            <Edits of={customs.find((one) => one.name === name)?.id} name={name} />
             {/* One always stays. */}
             {now.length > 1 && (
               <button
@@ -166,6 +186,17 @@ export function RowPane({ show }: { show: boolean }) {
           </button>
         ))}
       </Glides>
+      <div className="row-makes">
+        <button
+          type="button"
+          className="pill"
+          onClick={() => ui.save({ panel: { name: 'box', back: true } })}
+        >
+          <Sign name="plus" size={14} />
+          New mailbox
+        </button>
+        <small>With only the mails you want in there</small>
+      </div>
     </div>
   )
 }

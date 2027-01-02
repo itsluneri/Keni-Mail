@@ -8,6 +8,7 @@ import type { What } from './list.tsx'
 import { putAway, type Mail } from './mails.ts'
 import type { Content, Item } from './menu.tsx'
 import { rule } from './prefs.tsx'
+import { iconOf as signOf } from './label.tsx'
 import { moveTo } from './rules.ts'
 import { nextId, settings, type Folder, homeOf } from './settings.ts'
 import type { Box } from './side.tsx'
@@ -38,18 +39,34 @@ export const BOXES = ALL.map(([name]) => name)
 /** The ones that stand in the row until somebody chooses others. */
 export const ROW = ['Inbox', 'Important', 'News', 'Notifications', 'Other', 'Sent']
 
+/** The names of those somebody has made. */
+export const ownBoxes = () => settings.get().customs.map(({ name }) => name)
+
+/** Every mailbox has its own name, whoever has made it. */
+export const nameTaken = (name: string) =>
+  ['All', ...BOXES, ...ownBoxes(), ...settings.get().folders.map((one) => one.name)].some(
+    (one) => one.toLowerCase() === name.toLowerCase(),
+  )
+
 /** A mailbox or a folder with its sign. */
 export function boxOf(name: string): Box {
   const icon = ALL.find(([one]) => one === name)?.[1]
   if (icon) return { name, icon }
+  const own = settings.get().customs.find((one) => one.name === name)
+  if (own) return { name, icon: signOf(own.icon) ?? 'mailbox' }
   const color = settings.get().folders.find((one) => one.name === name)?.color
   return { name, icon: 'folder', ...(color && { color }) }
 }
 /** All of them, the chosen ones first. The keys 1 to 9 go by that. */
 export const boxesNow = () =>
-  [...new Set([...desk.boxes(), ...BOXES, ...settings.get().folders.map(({ name }) => name)])].map(
-    boxOf,
-  )
+  [
+    ...new Set([
+      ...desk.boxes(),
+      ...BOXES,
+      ...ownBoxes(),
+      ...settings.get().folders.map(({ name }) => name),
+    ]),
+  ].map(boxOf)
 
 export const folderMenu = (done: (name: string) => void, back?: () => void): Content => ({
   title: 'New folder',
@@ -59,7 +76,7 @@ export const folderMenu = (done: (name: string) => void, back?: () => void): Con
     does: 'Create',
     run: (name) => {
       const { folders } = settings.get()
-      const taken = [...BOXES, ...folders.map((one) => one.name)].find(
+      const taken = [...BOXES, ...ownBoxes(), ...folders.map((one) => one.name)].find(
         (one) => one.toLowerCase() === name.toLowerCase(),
       )
       if (!taken) settings.save({ folders: [...folders, { id: nextId(folders), name, color: '' }] })
@@ -105,9 +122,12 @@ export const moreMenu = (o: {
   if (o.side) return { sheet: about }
   return {
     head: true,
-    sheet: [...o.boxes.map(line), ...o.folders.map(({ name }) => line(name))],
+    sheet: [
+      ...o.boxes.map(line),
+      ...o.folders.map(({ name }) => line(name)),
+      { label: 'Add mailbox', icon: 'plus', run: () => ui.save({ panel: { name: 'box' } }) },
+    ],
     base: [
-      { label: 'Customize the row', icon: 'sliders', run: () => openSettings('view', 'row') },
       { label: 'Settings', icon: 'settings', hint: hintOf('settings'), run: () => openSettings() },
       ...about,
     ],
@@ -127,10 +147,10 @@ export const viewMenu = (o: { sort: Sort; sortBy: (sort: Sort) => void }): Conte
   return {
     title: 'Show',
     sheet: [
-      turn('headings', 'Headings', 'heading'),
+      turn('headings', 'Headings', 'calendar'),
       {
         label: 'Preview',
-        icon: 'list',
+        icon: 'file-text',
         on: now.preview !== 'off',
         stays: true,
         run: () => settings.save({ preview: now.preview === 'off' ? 'long' : 'off' }),
@@ -263,6 +283,8 @@ export const boxMenu = (
     hide: Do
     /** It is one of your own. */
     folder: boolean
+    /** It is a mailbox you have made. */
+    own?: number | undefined
   },
 ): Content => ({
   title: o.name,
@@ -289,7 +311,20 @@ export const boxMenu = (
     ...(o.hide
       ? [{ label: o.down ? 'Put it below' : 'Hide', icon: 'hide' as const, run: o.hide }]
       : []),
-    { label: 'Customize', icon: 'sliders' as const, run: () => openSettings('view', 'row') },
+    ...(o.own
+      ? [
+          {
+            label: 'Edit this mailbox',
+            icon: 'sliders' as const,
+            run: () => ui.save({ panel: { name: 'box', id: o.own! } }),
+          },
+        ]
+      : []),
+    {
+      label: 'New mailbox',
+      icon: 'plus' as const,
+      run: () => ui.save({ panel: { name: 'box' } }),
+    },
     ...(o.folder
       ? [
           {

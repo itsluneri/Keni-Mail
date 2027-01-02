@@ -137,6 +137,7 @@ function shows(one: Talk, view: View): boolean {
     case 'search':
       return !gone(one) && matches(one, view.query)
     case 'lists':
+    case 'custom':
       return false
   }
 }
@@ -303,7 +304,12 @@ const api: Answers = {
   counts,
   threads(accountId, view, limit, sort) {
     const rows = rowsOf(accountId, view, sort)
-    return { rows: rows.slice(0, limit), total: rows.length, more: rows.length > limit }
+    return {
+      rows: rows.slice(0, limit),
+      total: rows.length,
+      more: rows.length > limit,
+      waiting: false,
+    }
   },
   older: () => false,
   searchServer: () => 0,
@@ -330,6 +336,7 @@ const api: Answers = {
       closed.delete(one.row.id)
     }
     changed()
+    return 0
   },
   snooze: (ids, until) =>
     change(ids, ({ row, thread }) => void (row.snoozed = thread.snoozed = until)),
