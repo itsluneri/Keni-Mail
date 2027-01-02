@@ -30,7 +30,7 @@
   inset: 0 0 auto;
   z-index: 4;
   height: 44px;
-  background: linear-gradient(#ffffff, rgb(255 255 255 / 0));
+  background: linear-gradient(var(--raised), rgb(from var(--raised) r g b / 0));
   pointer-events: none;
   animation: paper-fade linear both reverse;
   animation-timeline: --paper;
@@ -123,7 +123,7 @@
 }
 
 .fresh time {
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
 }
 
@@ -142,7 +142,7 @@
 
 .fresh p {
   margin: 0;
-  color: #52525b;
+  color: var(--ink-3);
   font-weight: 400;
   line-height: 21px;
   text-wrap: pretty;
@@ -180,7 +180,7 @@
   gap: 6px;
   margin: 12px 0 0;
   padding-left: 17px;
-  color: #3f3f46;
+  color: var(--ink-2);
   font-weight: 400;
   line-height: 21px;
 }
@@ -193,7 +193,7 @@
   min-height: 28px;
   margin-top: -28px;
   border-radius: var(--round-card) var(--round-card) 0 0;
-  background: #ffffff;
+  background: var(--raised);
   box-shadow:
     0 -1px 0 rgb(10 20 80 / 12%),
     0 -4px 12px rgb(3 10 70 / 12%),
@@ -208,7 +208,7 @@
 }
 
 .fresh li::marker {
-  color: #c4c4ca;
+  color: var(--ink-8);
 }
 
 /* Each one is a button that goes right to what it shows. */
@@ -226,18 +226,18 @@
   align-items: flex-start;
   padding: 6px 6px 16px;
   border-radius: 20px;
-  background: #f4f4f5;
-  color: #52525b;
+  background: var(--soft-2);
+  color: var(--ink-3);
   text-align: left;
   transition: background-color var(--fade);
 }
 
 .tries > button:hover {
-  background: #ececef;
+  background: var(--soft-3);
 }
 
 .tries > button:focus-visible {
-  outline: 2px solid #1332d3;
+  outline: 2px solid var(--blue-line);
   outline-offset: 2px;
 }
 
@@ -248,7 +248,7 @@
   border-radius: 14px;
   background-color: #ffffff;
   background-repeat: no-repeat;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 6%);
+  box-shadow: 0 0 0 1px var(--brim);
 }
 
 .tries :is(b, span, em) {
@@ -256,7 +256,7 @@
 }
 
 .tries b {
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 15px;
   font-weight: 600;
   line-height: 22px;
@@ -270,7 +270,7 @@
 
 .tries em {
   margin-top: 10px;
-  color: #1332d3;
+  color: var(--blue-word);
   font-style: normal;
   font-weight: 500;
 }
@@ -278,12 +278,12 @@
 .fresh-before {
   margin-inline: 24px;
   padding: 24px 0;
-  border-top: 1px solid #f0f0f2;
+  border-top: 1px solid var(--hair);
 }
 
 .fresh-before h3 {
   margin: 2px 0 4px;
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 17px;
   font-weight: 600;
   line-height: 24px;
@@ -305,14 +305,14 @@
   height: 32px;
   border-radius: 16px;
   corner-shape: round;
-  background: #ffffff;
-  color: #171717;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 8%);
+  background: var(--button);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--brim-2);
   transition: background-color var(--fade);
 }
 
 .fresh-close:hover {
-  background: #ededf0;
+  background: var(--soft-5);
 }
 
 @media (prefers-reduced-motion: reduce) {

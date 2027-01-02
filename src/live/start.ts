@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter/opsz.css'
 // First, like on the design page. What comes later can change what is in here.
+import '../../design/colors.css'
 import '../../design/shape.css'
 import '../../design/new.css'
 import { desk, openSettings, ui } from '../../design/desk.ts'
@@ -8,6 +9,7 @@ import type { Deed } from '../../design/keymap.ts'
 import { start } from '../../design/new.tsx'
 import { settings } from '../../design/settings.ts'
 import { mind, setSource } from '../../design/source.ts'
+import { firstTheme, followTheme } from '../../design/theme.ts'
 import { NOTHING } from '../shared/menu.ts'
 import { keyIn, SHOP, timeLeft } from '../shared/shop.ts'
 import { tellUpdate } from '../shared/update.ts'
@@ -36,7 +38,7 @@ addEventListener('drop', (event) => event.preventDefault())
 setSource(live)
 // Nobody has looked for it yet.
 mind.save({ state: 'looking' })
-bridge.setTheme('light')
+bridge.setTheme(firstTheme)
 
 /** What the menu of the system calls its lines, and what does the same here. */
 const COMMANDS: Record<string, Deed> = {
@@ -63,6 +65,8 @@ function command(name: string) {
   if (name === 'add-account') return ui.save({ panel: { name: 'add' } })
   if (name === 'select-all' && writing) return bridge.edit('selectAll')
   if ((name === 'undo' || name === 'redo') && writing) return bridge.edit(name)
+  const theme = (['system', 'light', 'dark'] as const).find((one) => name === `theme:${one}`)
+  if (theme) return settings.save({ theme })
   const deed = COMMANDS[name]
   if (deed) desk.does(deed)
 }
@@ -116,6 +120,7 @@ async function begin() {
   tie(fails)
   hear()
   await Promise.all([loadSettings(), loadAccounts(), loadLicense()])
+  followTheme(bridge.setTheme)
   // Without a license the engine only says this much.
   let shut = !!gate.get().locked
   if (!shut) await loadLabels()

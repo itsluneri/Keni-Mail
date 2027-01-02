@@ -14,7 +14,7 @@
   height: 8px;
   border-radius: 4px;
   corner-shape: round;
-  background: var(--dot, #a1a1a8);
+  background: var(--dot, var(--soft-7));
 }
 
 /* Picking both. The icons take on the color, so one sees right away how it will look. */
@@ -73,7 +73,7 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
   padding-top: 8px;
-  border-top: 1px solid #f0f0f2;
+  border-top: 1px solid var(--hair);
 }
 
 .looks .looks-icons > button {
@@ -84,7 +84,7 @@
   height: 32px;
   padding: 0;
   border-radius: 12px;
-  color: #6b6b73;
+  color: var(--ink-4);
   outline-offset: -2px;
   transition:
     color var(--fade),
@@ -97,11 +97,11 @@
 }
 
 .looks .looks-icons > button:hover {
-  background: #f4f4f5;
-  color: #171717;
+  background: var(--soft-2);
+  color: var(--ink);
 }
 
 .looks .looks-icons > [aria-checked='true'] {
-  background: var(--tint, #ededf0);
-  color: var(--hue, #171717);
+  background: var(--tint, var(--soft-3));
+  color: var(--hue, var(--ink));
 }

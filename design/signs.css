@@ -55,7 +55,7 @@
 
 /* The star fills up with gold from its middle. */
 .star-in {
-  fill: #eda50a;
+  fill: var(--gold);
   transform-origin: 12px 12px;
   scale: 0;
   opacity: 0;

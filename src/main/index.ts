@@ -77,7 +77,7 @@ let quiet = process.argv.includes('--background')
 let running: ReturnType<typeof startRunning> | null = null
 let signedIn = false
 
-const background = () => (nativeTheme.shouldUseDarkColors ? '#090909' : '#eceef1')
+const background = () => (nativeTheme.shouldUseDarkColors ? '#070708' : '#f4f4f5')
 
 function clock() {
   if (MAC && systemPreferences.getUserDefault('AppleICUForce24HourTime', 'boolean')) return '24'

@@ -1,3 +1,4 @@
+import './colors.css'
 import './shape.css'
 import './new.css'
 import {
@@ -54,6 +55,7 @@ import { Side } from './side.tsx'
 import { Sign, type SignName } from './signs.tsx'
 import { isHere, NEEDS, type Sort } from './sorting.ts'
 import { source, type Where } from './source.ts'
+import { followTheme } from './theme.ts'
 import { Tip } from './tip.tsx'
 import { Trial } from './trial.tsx'
 
@@ -791,6 +793,7 @@ const kept = (import.meta.hot?.data ?? {}) as { root?: Root }
 /** Shows the page. `only` is the one mail this window is for. */
 export function start(only?: string) {
   own = only
+  followTheme()
   kept.root ??= createRoot(document.getElementById('root')!)
   kept.root.render(<Page />)
 }

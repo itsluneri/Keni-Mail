@@ -367,7 +367,7 @@ export type Dirty = {
 }
 
 const DEFAULTS: Settings = {
-  theme: 'light',
+  theme: 'system',
   images: 'always',
   notify: 'important',
   notifyFor: [],

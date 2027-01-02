@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { frameDocument, type Prepared } from '../src/web/html.ts'
+import { dim, lift } from '../src/web/dim.ts'
+import { frameDocument, hasDark, type Prepared } from '../src/web/html.ts'
 import { MOVE, still } from './motion.ts'
 import { source } from './source.ts'
+import { useDark } from './theme.ts'
 
 /**
  * A mail that brings its own look. It is closed off from the page, may load nothing on its own, and gets
@@ -87,9 +89,12 @@ export function Frame(props: Props) {
   const near = useNear(props.content, images)
   const content = near ?? props.content
   const shown = images && !!near
+  const dark = useDark()
+  // Some mails know how they look in the dark. The others are darkened here, and their pictures stay as they are.
+  const knows = dark && hasDark(content)
   const source = useMemo(
-    () => frameDocument(content, { images: shown, quote, dark: false }),
-    [content, shown, quote],
+    () => frameDocument(content, { images: shown, quote, dark: knows }),
+    [content, shown, quote, knows],
   )
 
   useLayoutEffect(() => {
@@ -100,7 +105,9 @@ export function Frame(props: Props) {
     page.write(source)
     page.close()
     const root = page.documentElement
+    root.style.setProperty('color-scheme', dark ? 'dark' : 'light', 'important')
     if (bleeds(page)) root.dataset['bleed'] = ''
+    if (dark && !knows) dim(page)
     it.toggleAttribute('data-bleed', root.dataset['bleed'] !== undefined)
 
     let due = 0
@@ -135,6 +142,7 @@ export function Frame(props: Props) {
       const image = event.target as HTMLImageElement
       if (image.tagName !== 'IMG') return
       if (event.type === 'error') image.style.visibility = 'hidden'
+      else if (dark && !knows) lift(image)
       soon()
     }
     page.addEventListener('load', came, true)
@@ -187,14 +195,14 @@ export function Frame(props: Props) {
       outside.disconnect()
       now.current.point('')
     }
-  }, [source])
+  }, [source, dark])
 
   useEffect(() => {
     for (const image of frame.current?.contentDocument?.querySelectorAll('img[data-cid]') ?? []) {
       const found = inline[image.getAttribute('data-cid') ?? '']
       if (found) image.setAttribute('src', found)
     }
-  }, [inline, source])
+  }, [inline, source, dark])
 
   return (
     <iframe

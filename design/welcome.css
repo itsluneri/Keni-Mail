@@ -1,21 +1,20 @@
 /* The first start, in the look of keni.app. Its colors and measures are the ones of the website. */
 .welcome {
-  --blue: #1332d3;
-  --thin: #e4e9f2;
-  --ring: rgb(38 98 235 / 45%);
+  --thin: light-dark(#e4e9f2, #202021);
+  --ring: light-dark(rgb(38 98 235 / 45%), rgb(120 148 255 / 55%));
   /* On a big window everything stands between two lines in the middle, like on the website. */
   --edge-in: max(40px, (100vw - 1240px) / 2);
   --bar-tall: 48px;
   --foot-tall: 72px;
-  --words: #646b7a;
+  --words: light-dark(#646b7a, #a1a1a5);
   --glide: cubic-bezier(0.3, 0.3, 0, 1);
   position: fixed;
   inset: 0;
   z-index: 40;
   display: grid;
   grid-template-rows: var(--bar-tall) minmax(0, 1fr) auto;
-  background: #ffffff;
-  color: #171717;
+  background: var(--paper);
+  color: var(--ink);
   outline: 0;
   overflow: clip;
 }
@@ -93,7 +92,7 @@
 .quiet {
   position: absolute;
   inset: 0;
-  background: #f4f4f5;
+  background: var(--page);
 }
 
 .quiet::before {
@@ -101,7 +100,7 @@
   position: absolute;
   inset: var(--bar-tall) 8px 8px;
   border-radius: var(--round-card);
-  background: #ffffff;
+  background: var(--paper);
 }
 
 .quiet > div {
@@ -116,11 +115,7 @@
   position: absolute;
   inset: var(--bar-tall) 8px 8px;
   border-radius: var(--round-card);
-  background: radial-gradient(
-    600px 330px at 50% calc(50% - 14px),
-    #ffffff 52%,
-    rgb(255 255 255 / 0%)
-  );
+  background: radial-gradient(600px 330px at 50% calc(50% - 14px), var(--paper) 52%, transparent);
   animation: clears 900ms ease 1000ms backwards;
 }
 
@@ -138,17 +133,17 @@
   gap: 12px;
   height: 44px;
   margin: 0;
-  color: #e6e7ec;
+  color: light-dark(#e6e7ec, #202021);
   font-weight: 400;
   animation: hush 700ms ease calc(600ms + var(--nth) * 55ms) backwards;
 }
 
 .quiet p + p {
-  box-shadow: 0 -1px #f3f3f5;
+  box-shadow: 0 -1px var(--hair);
 }
 
 .quiet b {
-  color: #dadbe2;
+  color: light-dark(#dadbe2, #2a2a2b);
   font-weight: 500;
   animation: hush-words 700ms ease calc(600ms + var(--nth) * 55ms) backwards;
 }
@@ -182,13 +177,13 @@
 
 @keyframes hush {
   from {
-    color: #6b6b73;
+    color: var(--ink-4);
   }
 }
 
 @keyframes hush-words {
   from {
-    color: #0a0a0a;
+    color: var(--head);
   }
 }
 
@@ -264,7 +259,7 @@
   height: 7px;
   margin-left: -4px;
   border-radius: 4px;
-  background: #ffffff;
+  background: var(--paper);
   box-shadow: 0 0 0 1px var(--ring);
 }
 
@@ -293,7 +288,12 @@
   padding: 0 16px 0 calc(var(--edge-in) + 24px);
 }
 
-[data-at='sky'] > .top > img {
+:root[data-dark] .welcome > .top > img {
+  filter: brightness(1.9) saturate(0.85);
+}
+
+[data-at='sky'] > .top > img,
+:root[data-dark] .welcome[data-at='sky'] > .top > img {
   filter: brightness(0) invert(1);
 }
 
@@ -330,7 +330,7 @@
 
 .welcome h1 {
   margin: 0;
-  color: #000000;
+  color: var(--head);
   font-size: clamp(34px, 1.2vw + 22px, 44px);
   font-weight: 450;
   line-height: 1.15;
@@ -338,7 +338,7 @@
 }
 
 .welcome h1 > span {
-  color: #7d8494;
+  color: light-dark(#7d8494, #8c8c90);
 }
 
 .welcome .go {
@@ -359,7 +359,7 @@
 }
 
 .welcome .go:hover {
-  background: #0f29b4;
+  background: light-dark(#0f29b4, #4464ff);
 }
 
 .welcome :is(.go, .back, button.cell):focus-visible {
@@ -370,12 +370,12 @@
 .welcome .go[data-quiet] {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--thin);
-  color: #171717;
+  color: var(--ink);
   font-weight: 500;
 }
 
 .welcome .go[data-quiet]:hover {
-  background: #f4f6fb;
+  background: light-dark(#f4f6fb, #1a1a1b);
 }
 
 .welcome .back {
@@ -389,7 +389,7 @@
 }
 
 .welcome .back:hover {
-  color: #000000;
+  color: var(--head);
 }
 
 [data-at='sky'] .go {
@@ -452,11 +452,11 @@
   height: 9px;
   border-radius: 5px;
   background: var(--blue);
-  box-shadow: 0 0 0 2px #ffffff;
+  box-shadow: 0 0 0 2px var(--paper);
 }
 
 [data-at='sky'] .foot > u::before {
-  background: #ffffff;
+  background: var(--paper);
   box-shadow: 0 0 0 4px rgb(255 255 255 / 26%);
 }
 
@@ -554,7 +554,7 @@
 
 .cell > h2 {
   margin: 0;
-  color: #000000;
+  color: var(--head);
   font-size: clamp(17px, 0.3vw + 14px, 20px);
   font-weight: 500;
   line-height: 1.4;
@@ -580,7 +580,7 @@ button.cell {
 }
 
 button.cell:hover {
-  background: #fafbfe;
+  background: light-dark(#fafbfe, #141415);
 }
 
 /* Which of the two it is, in the corner. */
@@ -592,8 +592,8 @@ button.cell:hover {
   width: 18px;
   height: 18px;
   border-radius: 9px;
-  background: #ffffff;
-  box-shadow: inset 0 0 0 1.5px #c9cede;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px light-dark(#c9cede, #48484a);
   transition: box-shadow var(--fade);
 }
 
@@ -622,7 +622,7 @@ button.cell:hover {
 .floor {
   position: absolute;
   inset: 0;
-  background: #eef1f7;
+  background: light-dark(#eef1f7, #1a1a1b);
   mask:
     radial-gradient(closest-side, #000 35%, transparent),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='69.28' height='40' fill='none' stroke='%23000'%3E%3Cpath d='M0 20 34.64 0 69.28 20 34.64 40Z'/%3E%3C/svg%3E")
@@ -632,17 +632,17 @@ button.cell:hover {
 
 .drawing {
   /* Not “line”, the icons have that one. */
-  --ink: #a9abb3;
-  --detail: #d2d3d9;
-  --text: #83858f;
-  --top: #ffffff;
-  --left: #f4f4f6;
-  --right: #e9e9ed;
-  --deep: #dddee3;
+  --ink: light-dark(#a9abb3, #6b6b6e);
+  --detail: light-dark(#d2d3d9, #3b3b3c);
+  --text: light-dark(#83858f, #9a9a9e);
+  --top: light-dark(#ffffff, #232324);
+  --left: light-dark(#f4f4f6, #19191a);
+  --right: light-dark(#e9e9ed, #131314);
+  --deep: light-dark(#dddee3, #0c0c0d);
   --accent: #3a6df6;
-  --accent-top: #ffffff;
-  --accent-left: #eef3ff;
-  --accent-right: #dfe8ff;
+  --accent-top: light-dark(#ffffff, #2a3465);
+  --accent-left: light-dark(#eef3ff, #20284d);
+  --accent-right: light-dark(#dfe8ff, #19203f);
   position: absolute;
   inset: 0;
   margin: auto;
@@ -656,9 +656,9 @@ button.cell:hover {
 
 /* What isn't chosen has nothing blue in it. */
 :is(button.cell[aria-pressed='false'], .cell[data-off]) .drawing {
-  --accent: #a9abb3;
-  --accent-left: #f4f4f6;
-  --accent-right: #e9e9ed;
+  --accent: light-dark(#a9abb3, #6b6b6e);
+  --accent-left: light-dark(#f4f4f6, #19191a);
+  --accent-right: light-dark(#e9e9ed, #131314);
 }
 
 .drawing * {
@@ -783,8 +783,12 @@ button.cell:hover {
   padding-block: 0 10px;
 }
 
-.account-form .pill[data-main] {
+.account-form .pill[data-main]:not(:disabled) {
   background: var(--blue);
+  color: #ffffff;
+}
+
+.account-form .pill[data-main] {
   border-radius: 8px;
   corner-shape: round;
   box-shadow: none;
@@ -887,7 +891,7 @@ button.cell:hover {
 }
 
 .mini b {
-  color: #171717;
+  color: var(--ink);
   font-weight: 500;
 }
 
@@ -902,8 +906,8 @@ button.cell:hover {
 .mini > div {
   padding: 0 18px;
   border-radius: 18px;
-  background: #ffffff;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 5%);
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--brim);
   overflow: clip;
 }
 
@@ -917,12 +921,12 @@ button.cell:hover {
 .mini nav > b {
   padding: 5px 11px;
   border-radius: 12px;
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 .mini nav > [data-on] {
-  background: #e8e8ec;
-  color: #171717;
+  background: var(--soft-4);
+  color: var(--ink);
 }
 
 .mini > nav {
@@ -934,7 +938,7 @@ button.cell:hover {
 
 .mini h3 {
   margin: 0;
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 15px;
   font-weight: 600;
   line-height: 46px;
@@ -947,7 +951,7 @@ button.cell:hover {
   gap: 10px;
   height: var(--row);
   margin: 0;
-  box-shadow: 0 -1px #f1f1f4;
+  box-shadow: 0 -1px var(--hair);
 }
 
 .mini p > b,
@@ -1048,7 +1052,7 @@ button.cell:hover {
   top: calc(var(--foot-tall) / 2 + 1px);
   left: calc(var(--edge-in) + (100% - 2 * var(--edge-in)) * var(--nth));
   padding: 6px 10px;
-  color: #9aa1b0;
+  color: light-dark(#9aa1b0, #727276);
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
@@ -1061,7 +1065,7 @@ button.cell:hover {
 }
 
 .foot > .foot-step:is(:hover, [aria-current]) {
-  color: #000000;
+  color: var(--head);
 }
 
 [data-at='sky'] .foot > .foot-step {
@@ -1206,7 +1210,7 @@ button.cell:hover {
 .locked .hello > p {
   max-width: 380px;
   margin: 12px 0 0;
-  color: #3f4658;
+  color: light-dark(#3f4658, #b6b6b9);
   font-size: 15px;
   font-weight: 400;
 }

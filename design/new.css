@@ -18,7 +18,6 @@
 }
 
 :root {
-  color-scheme: light;
 }
 
 * {
@@ -30,12 +29,12 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  background: #f4f4f5;
+  background: var(--page);
 }
 
 /* Small text and headings have the values from the user's two pictures. */
 body {
-  color: #171717;
+  color: var(--ink);
   font:
     500 14px/20px Inter,
     'Inter Fallback',
@@ -49,7 +48,7 @@ body {
 
 h1 {
   margin: 0;
-  color: #000000;
+  color: var(--head);
   font-size: 36px;
   font-weight: 450;
   line-height: 40px;
@@ -127,14 +126,14 @@ button:enabled:active:not([aria-disabled='true']) {
 }
 
 .accounts {
-  --ground: #f4f4f5;
+  --ground: var(--page);
   grid-column: 1 / -1;
   position: relative;
   z-index: 1;
 }
 
 .boxes {
-  --ground: #ffffff;
+  --ground: var(--paper);
   padding-block: 8px;
 }
 
@@ -206,7 +205,7 @@ button:enabled:active:not([aria-disabled='true']) {
   align-items: center;
   gap: 7px;
   margin-right: 14px;
-  color: #6b6b6b;
+  color: var(--ink-4);
   white-space: nowrap;
   visibility: hidden;
   transition: visibility var(--move);
@@ -323,12 +322,13 @@ button:enabled:active:not([aria-disabled='true']) {
   margin-left: 6px;
   padding: 0 13px 0 9px;
   border-radius: var(--round);
-  box-shadow: inset 0 0 0 1px #e4e4e7;
-  color: #171717;
+  background: var(--plain);
+  box-shadow: inset 0 0 0 1px var(--plain-rim);
+  color: var(--ink);
 }
 
 .pill:focus-visible {
-  outline: 2px solid #1332d3;
+  outline: 2px solid var(--blue-line);
   outline-offset: 2px;
 }
 
@@ -353,6 +353,11 @@ button:enabled:active:not([aria-disabled='true']) {
   width: calc-size(max-content, round(up, size, 1px));
 }
 
+/* An icon fills less of its box than a word, so only one of those stands closer to the edge. */
+.pill:where(:not(:has(.sign))) {
+  padding: 0 13px;
+}
+
 .tab {
   position: relative;
   isolation: isolate;
@@ -363,8 +368,10 @@ button:enabled:active:not([aria-disabled='true']) {
   height: 30px;
   padding: 0 12px;
   border-radius: var(--round);
-  color: #6b6b6b;
-  transition: color var(--fade), var(--press);
+  color: var(--ink-4);
+  transition:
+    color var(--fade),
+    var(--press);
 }
 
 /* Looks in the middle with and without a card around the last word: 10px to its card, 6px to the button. */
@@ -374,7 +381,7 @@ button:enabled:active:not([aria-disabled='true']) {
   width: 1px;
   height: 16px;
   margin: 0 2px 0 6px;
-  background: #d4d4d8;
+  background: var(--soft-6);
 }
 
 .tab.only-icon {
@@ -385,16 +392,16 @@ button:enabled:active:not([aria-disabled='true']) {
 }
 
 .tab:focus-visible {
-  outline: 2px solid #1332d3;
+  outline: 2px solid var(--blue-line);
   outline-offset: -2px;
 }
 
 .tab:is(:hover, [aria-current]) {
-  color: #171717;
+  color: var(--ink);
 }
 
 .tab.only-icon:hover {
-  color: #0a0a0a;
+  color: var(--head);
 }
 
 .tab[data-icon='close']:hover {
@@ -437,7 +444,7 @@ button:enabled:active:not([aria-disabled='true']) {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: #f4f4f5;
+  background: var(--soft-2);
   opacity: 0;
   scale: 0.9;
   transition:
@@ -455,14 +462,14 @@ button:enabled:active:not([aria-disabled='true']) {
 }
 
 .accounts .tab::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 /* It has an edge already, so its card is there in full size and only fades in. One that grows inside of an edge
    looks like a second button. */
 .pill::before {
-  background: #f1f1f3;
-  box-shadow: inset 0 0 0 1px #dcdce0;
+  background: var(--button-2);
+  box-shadow: inset 0 0 0 1px var(--plain-rim-2);
   scale: 1;
 }
 
@@ -480,7 +487,7 @@ button:enabled:active:not([aria-disabled='true']) {
 
 .boxes nav .tab::before {
   pointer-events: none;
-  background: #e4e4e7;
+  background: var(--soft-4);
   opacity: 0;
   scale: 1;
   transition: none;
@@ -506,7 +513,7 @@ button:enabled:active:not([aria-disabled='true']) {
   inset: 0 auto 0 0;
   width: 15px;
   transform-origin: 0 50%;
-  background: #e4e4e7;
+  background: var(--soft-4);
   corner-shape: superellipse(1.46);
   will-change: transform;
 }
@@ -530,7 +537,7 @@ button:enabled:active:not([aria-disabled='true']) {
   pointer-events: none;
   z-index: -2;
   border-radius: inherit;
-  background: #f4f4f5;
+  background: var(--soft-2);
   opacity: 0;
   scale: 0.96;
   transition:
@@ -545,7 +552,7 @@ button:enabled:active:not([aria-disabled='true']) {
 }
 
 .boxes nav .tab:not([aria-current]):active::after {
-  background-color: #e8e8eb;
+  background-color: var(--soft-3);
 }
 
 .boxes nav .tab[aria-current]::after {
@@ -560,7 +567,7 @@ button:enabled:active:not([aria-disabled='true']) {
 }
 
 .accounts .tab[data-icon='close']::before {
-  background: #dc2626;
+  background: var(--red-fill);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -575,7 +582,7 @@ button:enabled:active:not([aria-disabled='true']) {
   inset: auto 12px -10px;
   height: 2px;
   border-radius: 2px 2px 0 0;
-  background: #1332d3;
+  background: var(--blue-line);
   opacity: 0;
   transform-origin: 0 100%;
 }
@@ -591,7 +598,7 @@ button:enabled:active:not([aria-disabled='true']) {
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   min-width: 0;
   border-radius: var(--round-card);
-  background: #ffffff;
+  background: var(--paper);
 }
 
 /* A window that only shows one mail. */
@@ -626,7 +633,7 @@ button:enabled:active:not([aria-disabled='true']) {
   z-index: 7;
   width: 28px;
   height: 28px;
-  background: #f4f4f5;
+  background: var(--page);
   clip-path: shape(
     from 0px 0px,
     curve to 28px 28px with 0px 20.86px / 7.14px 28px,
@@ -692,11 +699,11 @@ button:enabled:active:not([aria-disabled='true']) {
 }
 
 .boxes nav .tab[data-held]::before {
-  background: #f4f4f5;
+  background: var(--soft-2);
 }
 
 .accounts .tab[data-held]::before {
-  background: #e9e9ec;
+  background: var(--soft-4);
 }
 
 /* The blue line comes along in the hand. */
@@ -706,7 +713,7 @@ button:enabled:active:not([aria-disabled='true']) {
 
 /* The others step back a little, so what you hold stands out. */
 [data-dragging] nav:has([data-held]) .tab {
-  color: #a1a1a8;
+  color: var(--ink-7);
 }
 
 .ghost {
@@ -719,7 +726,7 @@ button:enabled:active:not([aria-disabled='true']) {
   height: 30px;
   padding: 0 12px;
   border-radius: var(--round);
-  color: #6b6b6b;
+  color: var(--ink-4);
   line-height: 30px;
   white-space: nowrap;
   pointer-events: none;
@@ -730,7 +737,7 @@ button:enabled:active:not([aria-disabled='true']) {
 }
 
 .ghost:is([data-up], [data-on], [data-under]) {
-  color: #171717;
+  color: var(--ink);
 }
 
 /* Over the three dots it slips below them, that is where it would go in. */
@@ -744,7 +751,7 @@ button:enabled:active:not([aria-disabled='true']) {
 }
 
 [data-dragging='into'] .boxes .tab[data-icon='dots']::before {
-  background: #e4e4e7;
+  background: var(--soft-4);
 }
 
 .ghost[data-on][data-kind='account']::after {
@@ -753,7 +760,7 @@ button:enabled:active:not([aria-disabled='true']) {
   inset: auto 12px -10px;
   height: 2px;
   border-radius: 2px 2px 0 0;
-  background: #1332d3;
+  background: var(--blue-line);
 }
 
 /* Lifted, it lies on a white card. Put down on the mailbox you are in, it gets the gray one back. */
@@ -764,7 +771,7 @@ button:enabled:active:not([aria-disabled='true']) {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: #ffffff;
+  background: var(--raised);
   box-shadow:
     0 0 0 1px var(--rim),
     var(--lift);
@@ -778,7 +785,7 @@ button:enabled:active:not([aria-disabled='true']) {
 
 .ghost[data-on][data-kind='box']::after {
   z-index: -2;
-  background: #e4e4e7;
+  background: var(--soft-4);
   box-shadow: none;
   opacity: 1;
 }

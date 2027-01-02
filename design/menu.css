@@ -118,7 +118,7 @@
   --b: calc(var(--cut) + 1px);
   --l: 1px;
   --q: 16.6px;
-  background: #efeff1;
+  background: var(--base);
 }
 
 /* A white sheet that lies on the gray base. */
@@ -127,9 +127,9 @@
   z-index: 1;
   padding: 6px;
   border-radius: 0 0 17px 17px;
-  background: #ffffff;
+  background: var(--raised);
   box-shadow:
-    0 0 0 1px rgb(0 0 0 / 5%),
+    0 0 0 1px var(--brim),
     0 1px 3px rgb(0 0 0 / 4%);
 }
 
@@ -160,7 +160,7 @@
   align-items: center;
   margin: 0;
   padding: 5px 9px 4px;
-  color: #85858e;
+  color: var(--ink-5);
   font: inherit;
   font-size: 12px;
   line-height: 16px;
@@ -178,7 +178,7 @@
 }
 
 .menu small {
-  color: #85858e;
+  color: var(--ink-5);
   font-size: inherit;
 }
 
@@ -192,13 +192,13 @@
   height: 28px;
   padding: 0 9px;
   border-radius: 14px;
-  color: #171717;
+  color: var(--ink);
   text-align: left;
   outline: 0;
 }
 
 .menu button > .sign {
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 .menu button > span {
@@ -237,7 +237,7 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: #f4f4f5;
+  background: var(--soft-2);
   opacity: 0;
   scale: 0.9;
   transition:
@@ -246,7 +246,7 @@
 }
 
 .menu-base button::before {
-  background: #e2e2e6;
+  background: var(--soft-4);
 }
 
 .menu button:is(:hover, :focus-visible)::before {
@@ -265,7 +265,7 @@
 
 .menu-turn {
   fill: none;
-  stroke: #85858e;
+  stroke: var(--ink-5);
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -300,7 +300,7 @@
   height: 6px;
   border-radius: 3px;
   corner-shape: round;
-  background: #1332d3;
+  background: var(--blue-line);
 }
 
 /* A month in a menu. */
@@ -332,7 +332,7 @@
 }
 
 .menu .days button:disabled {
-  color: #cfcfd5;
+  color: var(--ink-8);
   pointer-events: none;
 }
 
@@ -345,23 +345,23 @@
 }
 
 .menu .days-grid > small {
-  color: #a1a1a8;
+  color: var(--ink-7);
   font-size: 11px;
   line-height: 24px;
   text-align: center;
 }
 
 .menu .days-grid > [data-today] {
-  color: #1332d3;
+  color: var(--blue-word);
   font-weight: 600;
 }
 
 .menu .days-grid > [aria-pressed='true'] {
-  color: #ffffff;
+  color: var(--on-main);
 }
 
 .menu .days-grid > [aria-pressed='true']::before {
-  background: #171717;
+  background: var(--main);
   opacity: 1;
   scale: 1;
 }
@@ -390,8 +390,8 @@
   border: 0;
   border-radius: 15px;
   outline: 0;
-  background: #f4f4f5;
-  color: #171717;
+  background: var(--soft-2);
+  color: var(--ink);
   font: inherit;
 }
 
@@ -400,10 +400,10 @@
   width: 62px;
   height: 30px;
   border-radius: 15px;
-  background: #171717;
-  color: #ffffff;
+  background: var(--main);
+  color: var(--on-main);
 }
 
 .menu :is(.days footer, .menu-ask) > button::before {
-  background: #3a3a40;
+  background: var(--main-2);
 }

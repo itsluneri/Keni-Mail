@@ -115,6 +115,18 @@ function deeds(): Deed[] {
     page('Notifications', 'general', '', 'bell'),
     page('What you see: headings, previews, logos', 'view', '', 'eye'),
     page('AI', 'ai', '', 'ask'),
+    ...(['dark', 'light', 'system'] as const)
+      .filter((theme) => theme !== settings.get().theme)
+      .map((theme) => ({
+        label: {
+          dark: 'Dark mode',
+          light: 'Light mode',
+          system: 'Light or dark like the computer',
+        }[theme],
+        icon: 'eye' as const,
+        also: 'theme colors appearance night',
+        run: () => settings.save({ theme }),
+      })),
     page('MCP servers', 'ai', 'servers', 'layers'),
     page('Use your mail in Claude and other AI apps', 'ai', '', 'claude'),
     page('Phone app and sync', 'phone', '', 'phone'),

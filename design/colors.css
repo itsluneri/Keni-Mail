@@ -1,0 +1,107 @@
+/* All grays and signal colors, light first and dark second. They are named after what they are for, so a color that
+   is paper in one place and a word in another has two names. What always looks the same, like a logo or what
+   stands on the sky, keeps its color where it is used. */
+:root {
+  /* The window, and the papers that lie on it. In the dark, whatever is closer to you is lighter. */
+  --page: light-dark(#f4f4f5, #070708);
+  --paper: light-dark(#ffffff, #101011);
+  --raised: light-dark(#ffffff, #171718);
+  /* The gray part below a raised paper: in a menu, a dialog, or what one writes in. */
+  --base: light-dark(#efeff1, #0f0f10);
+  /* A button that lies on gray, and the card of a switch with words. */
+  --button: light-dark(#ffffff, #262626);
+  --button-2: light-dark(#ededf0, #313132);
+  --knob: light-dark(#ffffff, #3a3a3b);
+  /* A button that lies on the main card: only an edge in the light, and the same gray as all others in the dark. */
+  --plain: light-dark(transparent, #262626);
+  --plain-rim: light-dark(#e4e4e7, transparent);
+  --plain-rim-2: light-dark(#dcdce0, transparent);
+  /* The edge of a button in a dialog. In the dark its own gray is enough. */
+  --button-rim: light-dark(#dcdce0, transparent);
+  /* The main button while there is nothing it could do. */
+  --main-off: light-dark(#e9e9ec, #262626);
+  --on-main-off: light-dark(#8a8a93, #7b7b7e);
+
+  /* Cards on a paper and what the mouse is on, from hardly there to clearly there. */
+  --soft-1: light-dark(#f7f7f8, #151516);
+  --soft-2: light-dark(#f4f4f5, #1a1a1b);
+  --soft-3: light-dark(#ededf0, #202021);
+  --soft-4: light-dark(#e4e4e7, #262626);
+  --soft-5: light-dark(#dcdce0, #303031);
+  --soft-6: light-dark(#d4d4d8, #3b3b3c);
+  --soft-7: light-dark(#a1a1a8, #5e5e61);
+
+  /* Lines between things, and edges around them. */
+  --hair: light-dark(#f0f0f2, rgb(255 255 255 / 6%));
+  --hair-2: light-dark(#e4e4e7, rgb(255 255 255 / 10%));
+  --hair-3: light-dark(#dcdce0, rgb(255 255 255 / 16%));
+  --brim: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 6%));
+  --brim-2: light-dark(rgb(0 0 0 / 9%), rgb(255 255 255 / 10%));
+
+  /* Words, from the headline down to what one hardly has to read. */
+  --head: light-dark(#0a0a0a, #f2f2f3);
+  --ink: light-dark(#171717, #e7e7e8);
+  --ink-2: light-dark(#3f3f46, #d1d1d3);
+  --ink-3: light-dark(#52525b, #b6b6b9);
+  --ink-4: light-dark(#6b6b73, #a1a1a5);
+  --ink-5: light-dark(#83838c, #8c8c90);
+  --ink-6: light-dark(#9a9aa3, #7b7b7e);
+  --ink-7: light-dark(#a1a1a8, #727276);
+  --ink-8: light-dark(#b9b9c0, #535356);
+
+  /* The one button that matters: black on white, and white on black. */
+  --main: light-dark(#171717, #f2f2f3);
+  --main-2: light-dark(#3a3a40, #d3d3d5);
+  --on-main: light-dark(#ffffff, #101011);
+
+  /* The blue of Keni. As a word or a thin line it has to be lighter in the dark to be read. */
+  --blue: light-dark(#1332d3, #2c4df0);
+  --blue-2: light-dark(#0f28ad, #4464ff);
+  --blue-word: light-dark(#1332d3, #93a9ff);
+  --blue-line: light-dark(#1332d3, #6483ff);
+  --blue-soft: light-dark(#eceffb, #1b2140);
+  --blue-soft-2: light-dark(#d9dff7, #2a3360);
+  --blue-rim: light-dark(#b8c3f3, #3b4a8f);
+  --blue-veil: light-dark(rgb(19 50 211 / 12%), rgb(120 148 255 / 26%));
+
+  --red: light-dark(#dc2626, #f2574e);
+  --red-fill: #dc2626;
+  --red-fill-2: light-dark(#b91c1c, #ef4444);
+  --red-word: light-dark(#c4281b, #ff8f86);
+  --red-soft: light-dark(#fdeae8, #371b1b);
+  --red-soft-2: light-dark(#fbdcd9, #482322);
+  --red-rim: light-dark(#f1b3af, #6d302d);
+  --orange: light-dark(#c2620a, #f59a45);
+  --gold: light-dark(#eda50a, #f4b532);
+  --green-word: light-dark(#1a7839, #6fd08f);
+
+  /* Something to look at before sending. */
+  --note: light-dark(#fef8ea, #292211);
+  --note-2: light-dark(#f8e8bd, #41361a);
+  --note-rim: light-dark(#f6e7c4, #3a3118);
+  --note-word: light-dark(#7a5200, #efcd80);
+
+  /* The page steps back behind a dialog. */
+  --veil: light-dark(rgb(244 244 245 / 40%), rgb(6 6 8 / 52%));
+}
+
+/* In the dark a raised paper is lighter than the list, so the cards on it have to be lighter as well, or nobody
+   would see them. In the light they are the same everywhere. */
+.dialog,
+.menu,
+.finder,
+.find-card,
+.write-face,
+.bar,
+.tip,
+.note,
+.suggest,
+.viewer > header {
+  --soft-1: light-dark(#f7f7f8, #1d1d1e);
+  --soft-2: light-dark(#f4f4f5, #212122);
+  --soft-3: light-dark(#ededf0, #262626);
+  --soft-4: light-dark(#e4e4e7, #2d2d2e);
+  --soft-5: light-dark(#dcdce0, #373738);
+  --soft-6: light-dark(#d4d4d8, #424243);
+  --button: light-dark(#ffffff, #262626);
+}

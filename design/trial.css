@@ -8,7 +8,7 @@
 }
 
 .trial[data-soon] > .tab {
-  color: #c4281b;
+  color: var(--red-word);
 }
 
 .trial-buy {
@@ -16,7 +16,7 @@
   height: 28px;
   padding: 0 12px;
   border-radius: 14px;
-  background: #1332d3;
+  background: var(--blue);
   color: #ffffff;
   white-space: nowrap;
   transition:
@@ -26,7 +26,7 @@
 }
 
 .trial-buy:hover {
-  background: #0f28ad;
+  background: var(--blue-2);
 }
 
 .trial-buy:active {
@@ -34,7 +34,7 @@
 }
 
 .trial-buy:focus-visible {
-  outline: 2px solid #1332d3;
+  outline: 2px solid var(--blue-line);
   outline-offset: 2px;
 }
 

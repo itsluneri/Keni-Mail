@@ -16,6 +16,11 @@
   background: #1c1c1e;
 }
 
+/* A black sign on a dark page. */
+:root[data-dark] .logo[data-tone='dark'] > img {
+  filter: invert(1) hue-rotate(180deg);
+}
+
 .logo img {
   display: block;
   width: 100%;
@@ -40,9 +45,13 @@
 
 .maker:is([data-card], [data-tone='whole']) {
   border-radius: 40%;
-  background: #ffffff;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 9%);
   overflow: clip;
+}
+
+/* A white card needs a line around it on a white page. On a dark one it would only look like dirt. */
+.maker[data-card][data-tone='sign'] {
+  background: #ffffff;
+  box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / 9%), transparent);
 }
 
 .maker[data-card][data-tone='sign'] > img {

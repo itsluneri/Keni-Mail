@@ -14,7 +14,7 @@
   width: var(--on-wide, 0);
   height: var(--on-tall, 0);
   border-radius: var(--round);
-  background: #e4e4e7;
+  background: var(--soft-4);
   translate: var(--on-left, 0) var(--on-top, 0);
   opacity: var(--on, 0);
 }
@@ -33,7 +33,7 @@
   display: flex;
   padding: 2px;
   border-radius: 14px;
-  background: #ededf0;
+  background: var(--soft-3);
 }
 
 .choice[data-there]::before {
@@ -51,9 +51,9 @@
 
 .choice::before {
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--knob);
   box-shadow:
-    0 0 0 1px rgb(0 0 0 / 6%),
+    0 0 0 1px var(--brim),
     0 1px 3px rgb(0 0 0 / 8%);
 }
 
@@ -63,18 +63,20 @@
   height: 26px;
   padding: 0 11px;
   border-radius: 12px;
-  color: #6b6b73;
+  color: var(--ink-4);
   white-space: nowrap;
   outline: 0;
-  transition: color var(--fade), var(--press);
+  transition:
+    color var(--fade),
+    var(--press);
 }
 
 .choice > button:is(:hover, [aria-checked='true']) {
-  color: #171717;
+  color: var(--ink);
 }
 
 .choice > button:focus-visible {
-  outline: 2px solid #1332d3;
+  outline: 2px solid var(--blue-line);
   outline-offset: -2px;
 }
 
@@ -84,7 +86,7 @@
   width: 36px;
   height: 22px;
   border-radius: 11px;
-  background: #d4d4d8;
+  background: var(--soft-6);
   outline: 0;
   transition:
     background-color 220ms ease,
@@ -120,7 +122,7 @@
 }
 
 .switch[aria-checked='true'] {
-  background: #1332d3;
+  background: var(--blue);
 }
 
 .switch[aria-checked='true'] > i {
@@ -128,7 +130,7 @@
 }
 
 .switch:focus-visible {
-  outline: 2px solid #1332d3;
+  outline: 2px solid var(--blue-line);
   outline-offset: 2px;
 }
 
@@ -141,7 +143,7 @@
   width: 100%;
   min-height: 48px;
   padding: 8px 18px 8px 20px;
-  color: #171717;
+  color: var(--ink);
   text-align: left;
 }
 
@@ -151,7 +153,7 @@
   position: absolute;
   inset: 0 18px auto 20px;
   height: 1px;
-  background: #f0f0f2;
+  background: var(--soft-3);
   transition: opacity var(--fade);
 }
 
@@ -162,7 +164,7 @@
 }
 
 .pref small {
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
 }
 
@@ -173,7 +175,7 @@
 
 .pref > :is(.logo, .sign:first-child) {
   flex: none;
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 /* One with more to it opens in place. It gets our hover card, and next to that no fine line is needed. */
@@ -188,7 +190,7 @@
   inset: 3px 8px;
   z-index: -1;
   border-radius: 18px;
-  background: #f4f4f5;
+  background: var(--soft-2);
   opacity: 0;
   scale: 0.99 0.9;
   transition:
@@ -209,7 +211,7 @@
 /* It points to the side while folded, and down at what is open. */
 .way > .sign:last-child {
   flex: none;
-  color: #a1a1a8;
+  color: var(--ink-7);
   rotate: -90deg;
   transition: rotate var(--move);
 }
@@ -231,7 +233,7 @@
 
 .help {
   margin: 0;
-  color: #83838c;
+  color: var(--ink-5);
   font-size: 13px;
   line-height: 19px;
 }
@@ -254,7 +256,7 @@
 }
 
 .field > span {
-  color: #6b6b73;
+  color: var(--ink-4);
 }
 
 .field:has(> textarea) {
@@ -273,8 +275,8 @@
   border: 0;
   border-radius: 14px;
   outline: 0;
-  background: #f4f4f5;
-  color: #171717;
+  background: var(--soft-2);
+  color: var(--ink);
   font: inherit;
   letter-spacing: inherit;
   user-select: text;
@@ -290,12 +292,12 @@ textarea.input {
 }
 
 .input::placeholder {
-  color: #a1a1a8;
+  color: var(--ink-7);
   opacity: 1;
 }
 
 .input:focus {
-  background: #ececef;
+  background: var(--soft-3);
 }
 
 .deeds {
@@ -324,7 +326,7 @@ textarea.input {
 }
 
 .pill.pick > .sign {
-  color: #83838c;
+  color: var(--ink-5);
   transition: rotate var(--move);
 }
 
@@ -333,11 +335,11 @@ textarea.input {
 }
 
 .tab[data-red] {
-  color: #c4281b;
+  color: var(--red-word);
 }
 
 .tab[data-red]::before {
-  background: #fdeae8;
+  background: var(--red-soft);
 }
 
 .pill:disabled {
@@ -345,36 +347,53 @@ textarea.input {
   pointer-events: none;
 }
 
+/* A faded white button looks dirty in the dark, so this one turns into a quiet gray one instead. */
+.pill[data-main]:disabled,
+.dialog .pill[data-main]:disabled {
+  background: var(--main-off);
+  color: var(--on-main-off);
+  opacity: 1;
+}
+
 /* In a dialog the buttons stand out a little more. */
 .dialog .pill {
   height: 32px;
   border-radius: 16px;
-  background: #ffffff;
+  background: var(--button);
   box-shadow:
-    inset 0 0 0 1px #dfdfe4,
-    0 1px 2px rgb(0 0 0 / 7%);
+    inset 0 0 0 1px var(--button-rim),
+    0 1px 2px light-dark(rgb(0 0 0 / 7%), transparent);
   transition:
+    background-color var(--fade),
+    color var(--fade),
     opacity var(--fade),
     translate var(--touch),
     var(--press);
 }
 
 .dialog .pill[data-main] {
-  background: #171717;
+  background: var(--main);
   box-shadow: none;
-  color: #ffffff;
+  color: var(--on-main);
 }
 
 .dialog .pill[data-main]::before {
-  background: #34343a;
+  background: var(--main-2);
 }
 
 .dialog .pill[data-blue] {
-  background: #1332d3;
+  background: var(--blue);
+  color: #ffffff;
 }
 
 .dialog .pill[data-blue]::before {
-  background: #0f28ad;
+  background: var(--blue-2);
+}
+
+/* Under the mouse it only changes its color. A second edge on top of its own looks like another button. */
+.dialog .pill:where(:not([data-main], [data-red], [data-blue]))::before {
+  background: var(--button-2);
+  box-shadow: inset 0 0 0 1px var(--button-rim);
 }
 
 /* What lies over the page. The page behind it steps back. */
@@ -382,7 +401,7 @@ textarea.input {
   position: fixed;
   inset: 0;
   z-index: 14;
-  background: rgb(244 244 245 / 40%);
+  background: var(--veil);
   backdrop-filter: blur(3px);
   opacity: 0;
   pointer-events: none;
@@ -407,7 +426,7 @@ textarea.input {
   max-height: calc(100vh - 24px);
   margin: auto;
   border-radius: var(--round-card);
-  background: #efeff1;
+  background: var(--base);
   box-shadow:
     0 0 0 1px var(--rim),
     var(--float);
@@ -464,9 +483,9 @@ textarea.input {
   position: absolute;
   inset: 0;
   border-radius: var(--round-card) var(--round-card) 20px 20px;
-  background: #ffffff;
+  background: var(--raised);
   box-shadow:
-    0 0 0 1px rgb(0 0 0 / 5%),
+    0 0 0 1px var(--brim),
     0 1px 3px rgb(0 0 0 / 4%);
 }
 
@@ -483,9 +502,9 @@ textarea.input {
   flex: 0 1 auto;
   min-height: 0;
   border-radius: var(--round-card) var(--round-card) 20px 20px;
-  background: #ffffff;
+  background: var(--raised);
   box-shadow:
-    0 0 0 1px rgb(0 0 0 / 5%),
+    0 0 0 1px var(--brim),
     0 1px 3px rgb(0 0 0 / 4%);
   overflow: hidden auto;
   scrollbar-width: none;
@@ -500,7 +519,7 @@ textarea.input {
   timeline-scope: --paper;
   border-radius: var(--round-card) var(--round-card) 20px 20px;
   box-shadow:
-    0 0 0 1px rgb(0 0 0 / 5%),
+    0 0 0 1px var(--brim),
     0 1px 3px rgb(0 0 0 / 4%);
   overflow: clip;
 }
@@ -539,7 +558,7 @@ textarea.input {
   inset: auto 0 0;
   z-index: 4;
   height: 44px;
-  background: linear-gradient(to top, #ffffff, rgb(255 255 255 / 0));
+  background: linear-gradient(to top, var(--raised), rgb(from var(--raised) r g b / 0));
   opacity: 0;
   pointer-events: none;
   animation: paper-fade linear both;
@@ -585,13 +604,13 @@ textarea.input {
   align-items: center;
   gap: 4px;
   padding: 14px 12px 10px 20px;
-  background: linear-gradient(#ffffff 78%, rgb(255 255 255 / 0));
+  background: linear-gradient(var(--raised) 78%, transparent);
 }
 
 .dialog-head > h2 {
   flex: 1;
   margin: 0;
-  color: #0a0a0a;
+  color: var(--head);
   font-size: 17px;
   font-weight: 600;
   line-height: 30px;
@@ -606,8 +625,16 @@ textarea.input {
   padding: 7px 10px;
 }
 
+.dialog-base > .pill {
+  margin: 0;
+}
+
+.dialog-base > .pill:not(:has(.sign)) {
+  padding: 0 15px;
+}
+
 .dialog-base > .tab::before {
-  background: #e2e2e6;
+  background: var(--soft-4);
 }
 
 /* Something at the side of the page. It opens and closes like a drawer: its inner edge moves, and what stands in
