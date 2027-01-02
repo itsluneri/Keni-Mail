@@ -1,3 +1,3 @@
-- Notifications for each category
-- Unsubscribe with one click, and a page with all your newsletters
-- Smaller window buttons on Windows
+- All your accounts in one quiet window, and your mail stays on your computer
+- Warns you about scams, like fake account and copyright warnings
+- Dark mode, your own mailboxes, and a phone app to go with it
