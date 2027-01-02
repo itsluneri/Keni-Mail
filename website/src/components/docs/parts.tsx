@@ -1,5 +1,6 @@
 import Image, { type StaticImageData } from "next/image";
 import type { ReactNode } from "react";
+import type { InSearch } from "@/components/metadata";
 
 // What the pages of the docs are made of. The search reads the same pieces (see text.ts), so
 // everything somebody can read here can also be found.
@@ -16,6 +17,7 @@ export type Doc = {
   title: string;
   // One sentence below the headline
   lead: string;
+  search: InSearch;
   sections: Section[];
 };
 
