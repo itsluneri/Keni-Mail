@@ -12,6 +12,11 @@ export const YOURS: Doc[] = [
     slug: "look",
     title: "How it looks",
     lead: "Show what you need, hide the rest.",
+    search: {
+      title: "Change how your inbox looks",
+      description:
+        "Put your mailboxes on top or on the side, choose what the list shows, and bring accounts and mailboxes into your own order.",
+    },
     sections: [
       {
         id: "side",
@@ -75,6 +80,11 @@ export const YOURS: Doc[] = [
     slug: "organize",
     title: "Folders, labels and rules",
     lead: "Let your mail put itself away.",
+    search: {
+      title: "Email folders, labels and rules",
+      description:
+        "Sort your email with folders, labels and rules. Keni can move, label, star or mark new mail as read by itself.",
+    },
     sections: [
       {
         id: "folders",
@@ -155,6 +165,11 @@ export const YOURS: Doc[] = [
     slug: "addresses",
     title: "Names and signatures",
     lead: "What people see when you write to them, and what they get while you’re away.",
+    search: {
+      title: "Signatures, aliases and out of office replies",
+      description:
+        "Set a name and signature for every account, write from more than one address, and turn on an out of office reply.",
+    },
     sections: [
       {
         id: "name",
@@ -209,6 +224,11 @@ export const YOURS: Doc[] = [
     slug: "notifications",
     title: "Notifications",
     lead: "Only hear about what matters, also when the window is closed.",
+    search: {
+      title: "Choose your email notifications",
+      description:
+        "Choose which email Keni tells you about and which makes a sound, and keep it running after you close the window.",
+    },
     sections: [
       {
         id: "which",
@@ -294,6 +314,11 @@ export const FURTHER: Doc[] = [
     slug: "domain",
     title: "Your own domain",
     lead: "An address like hello@your-name.com, with or without a mailbox.",
+    search: {
+      title: "Use your own domain for email",
+      description:
+        "Use an email address at your own domain in Keni, make a new one with Cloudflare, or get a real mailbox for it.",
+    },
     sections: [
       {
         id: "have",
@@ -395,6 +420,11 @@ export const FURTHER: Doc[] = [
     slug: "ai",
     title: "AI in Keni",
     lead: "It can sum up, answer and sort. On your own computer, and only if you want it.",
+    search: {
+      title: "Local AI for your email with Ollama",
+      description:
+        "An AI on your own computer can sum up, answer and sort your email with Ollama. Or use Claude or ChatGPT. All of it is optional.",
+    },
     sections: [
       {
         id: "local",
@@ -509,6 +539,11 @@ export const FURTHER: Doc[] = [
     slug: "claude",
     title: "Claude and other AI apps",
     lead: "Ask Claude about your mail, with the plan you already have.",
+    search: {
+      title: "Connect Claude to your email with MCP",
+      description:
+        "Ask Claude, Claude Code, Codex, Cursor or Gemini about your email with MCP. You decide what they may read, sort, write and send.",
+    },
     sections: [
       {
         id: "connect",
@@ -602,6 +637,11 @@ export const FURTHER: Doc[] = [
     slug: "privacy",
     title: "Where your mail is saved",
     lead: "On your computer, and with your provider. Not with us.",
+    search: {
+      title: "Where Keni saves your email",
+      description:
+        "Your email goes straight from your provider to your computer. Where Keni saves it, how passwords are kept, and what does go out.",
+    },
     sections: [
       {
         id: "no-server",
@@ -696,6 +736,11 @@ export const FURTHER: Doc[] = [
     slug: "help",
     title: "Fix a problem",
     lead: "The things that go wrong most often, and how to get help.",
+    search: {
+      title: "Fix sign-in and other email problems",
+      description:
+        "What to do when your password is refused, an account can’t be reached, an email is missing or your license key doesn’t work.",
+    },
     sections: [
       {
         id: "password",

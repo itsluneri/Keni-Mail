@@ -5,7 +5,8 @@ import { PAGES } from "@/components/docs/pages";
 import { Shot } from "@/components/docs/parts";
 import { FACTS } from "@/components/facts";
 import { Rule } from "@/components/GuideLines";
-import { pageMetadata } from "@/components/metadata";
+import { DocJsonLd } from "@/components/JsonLd";
+import { pageMetadata, PICTURES } from "@/components/metadata";
 import { PADDING } from "@/components/Section";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -19,8 +20,11 @@ const find = async ({ params }: Props) => {
 };
 
 export async function generateMetadata(props: Props) {
-  const { title, lead } = await find(props);
-  return pageMetadata({ title, description: lead });
+  const { title, lead, search } = await find(props);
+  return pageMetadata(
+    { title, description: lead },
+    { search, picture: PICTURES.docs },
+  );
 }
 
 // One page of the docs: the headline of each part on the left, what it says next to that, and its
@@ -36,6 +40,7 @@ export default async function Page(props: Props) {
 
   return (
     <>
+      <DocJsonLd title={title} href={href} />
       <header className={`${PADDING} py-12 sm:py-14 xl:py-16`}>
         <p className="text-sm font-medium text-brand">{group?.title}</p>
         <h1 className="mt-3 text-[1.875rem] leading-9 font-[450] tracking-[-0.02em] text-black sm:text-[2.125rem] sm:leading-10 xl:text-[2.5rem] xl:leading-12">

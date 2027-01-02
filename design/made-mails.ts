@@ -537,6 +537,19 @@ export const MAILS: Mail[] = [
     },
   ),
   mail(
+    DAY + 11 * HOUR,
+    HOME,
+    'X',
+    'DMCA#335583520: Latest post',
+    'We have reviewed your latest post in detail and determined that it does not align with our standards.',
+    {
+      place: 'spam',
+      from: 'notify@mail.policyviolation-x.example',
+      ...NEW,
+      ...other,
+    },
+  ),
+  mail(
     4 * DAY + 2 * HOUR,
     HOME,
     'Parcel Customs',
