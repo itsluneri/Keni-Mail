@@ -13,6 +13,9 @@ export const ROLL = {
     'linear(0, 0.03, 0.106, 0.21, 0.33, 0.453, 0.572, 0.681, 0.777, 0.858, 0.924, 0.975, 1.014, 1.04, 1.057, 1.066, 1.068, 1.066, 1.061, 1.054, 1.046, 1.037, 1.029, 1.022, 1.015, 1.01, 1.005, 1.002, 0.999, 0.997, 1)',
 }
 
+/** Back into focus. One only sees the last two pixels of a blur go, so most of the time is for those. */
+export const CLEAR = { duration: 420, easing: 'cubic-bezier(0.2, 0.2, 0.2, 1)' }
+
 /** Whatever comes or goes without moving. */
 export const FADE = { duration: 150, easing: 'ease' }
 

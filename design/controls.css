@@ -396,21 +396,27 @@ textarea.input {
   box-shadow: inset 0 0 0 1px var(--button-rim);
 }
 
-/* What lies over the page. The page behind it steps back. */
+/* What lies over the page. The page behind it steps back: it goes out of focus bit by bit. A blur that fades
+   instead would show every line twice, sharp and soft. */
 .veil {
   position: fixed;
   inset: 0;
   z-index: 14;
-  background: var(--veil);
-  backdrop-filter: blur(3px);
-  opacity: 0;
+  background: transparent;
+  backdrop-filter: none;
   pointer-events: none;
-  transition: opacity var(--fade);
+  transition:
+    background-color var(--clear),
+    backdrop-filter var(--clear);
 }
 
 .veil[data-there] {
-  opacity: 1;
+  background: var(--veil);
+  backdrop-filter: blur(3px);
   pointer-events: auto;
+  /* Out of focus it sets off gently, or it would be soft all at once. */
+  transition-duration: 300ms;
+  transition-timing-function: cubic-bezier(0.6, 0, 0.8, 0.8);
 }
 
 /* A dialog: white paper on the gray base, like everything that opens. It always stands in the middle, also while
