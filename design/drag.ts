@@ -99,7 +99,8 @@ export function grab(
     ghost = document.createElement('div')
     ghost.className = 'ghost'
     ghost.ariaHidden = 'true'
-    ghost.textContent = o.name
+    // An account looks in the hand like it does in the row, with its icon.
+    ghost.append(...(menu ? [o.name] : o.from.cloneNode(true).childNodes))
     ghost.style.cssText = `left: ${box.left}px; top: ${box.top}px; width: ${box.width}px`
     ghost.dataset.kind = o.kind
     if (o.on) ghost.dataset.on = ''

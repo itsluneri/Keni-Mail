@@ -17,8 +17,6 @@ type Pace = {
   step: number
   /** A long page doesn't take longer than this until its last line sets off. */
   most: number
-  /** What stands on the gray base waits until that is where it belongs. */
-  base: number
   rise: number
 }
 export const PAGE: Pace = {
@@ -27,25 +25,13 @@ export const PAGE: Pace = {
   first: 130,
   step: 48,
   most: 340,
-  base: 0,
   rise: 8,
 }
 /** The way back. One knows that page already, so it is there sooner. */
 export const BACK: Pace = { ...PAGE, comes: 340, first: 90, step: 30, most: 240 }
-/** Menus are small and one is in a hurry. */
-export const SMALL: Pace = {
-  comes: 210,
-  goes: 90,
-  first: 70,
-  step: 14,
-  most: 90,
-  base: 160,
-  rise: 4,
-}
 
 /** Only holds other things, so those come one by one. */
-const HOLDS =
-  '.glides, .add-form, .sync, .digits, .kinds, .phone-top > div, .menu-sheet, .menu-base'
+const HOLDS = '.glides, .add-form, .sync, .digits, .kinds, .phone-top > div'
 /** Comes as a whole, and what stands on it comes a little later. */
 const CARRIES = '.phone-top'
 /** Small ones in a row follow each other twice as fast. */
@@ -139,8 +125,7 @@ export function come(
   })
   const step = Math.min(pace.step, pace.most / Math.max(1, at.at(-1) ?? 1))
   all.forEach((one, nth) => {
-    const when = pace.first + at[nth]! * step
-    appear(one, one.closest('.menu-base') ? Math.max(pace.base, when) : when, way, pace)
+    appear(one, pace.first + at[nth]! * step, way, pace)
   })
 }
 

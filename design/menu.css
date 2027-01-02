@@ -11,6 +11,19 @@
   initial-value: 0px;
 }
 
+/* And how much of the card is cut off while it turns into another one, see turn.ts. */
+@property --less-wide {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --less-tall {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 /* Measured in the user's picture: lines of 28px, gray icons, corners like a circle of 14px. It opens
    with everything in it, nothing comes later, and grows the last bit out of its button. */
 .menu {
@@ -70,7 +83,7 @@
     --c2 var(--move);
 }
 
-/* It comes instead of another menu. So its card is there at once, and turns into this one (morph.ts). */
+/* It comes instead of another menu. So its card is there at once, and turns into this one (turn.ts). */
 .menu[data-swap][data-there] {
   transition:
     translate var(--move),
@@ -89,6 +102,7 @@
 }
 
 .menu .morph-sheet {
+  bottom: auto;
   border-radius: 0 0 17px 17px;
 }
 
@@ -98,7 +112,7 @@
 
 .menu-shade {
   position: absolute;
-  inset: 0 0 var(--cut);
+  inset: 0 var(--less-wide) calc(var(--cut) + var(--less-tall)) 0;
   border-radius: 18px;
   box-shadow: var(--float);
   pointer-events: none;
@@ -106,7 +120,8 @@
 
 /* The gray one is the edge, the one in it leaves a pixel of it. */
 .menu-edge {
-  --b: var(--cut);
+  --r: var(--less-wide);
+  --b: calc(var(--cut) + var(--less-tall));
   --q: 18px;
   position: relative;
   background: var(--rim);
@@ -114,8 +129,8 @@
 
 .menu-face {
   --t: 1px;
-  --r: 1px;
-  --b: calc(var(--cut) + 1px);
+  --r: calc(var(--less-wide) + 1px);
+  --b: calc(var(--cut) + var(--less-tall) + 1px);
   --l: 1px;
   --q: 16.6px;
   background: var(--base);
@@ -283,6 +298,20 @@
 
 .menu-list button {
   padding-left: 34px;
+  opacity: 0;
+  translate: 0 -8px;
+  transition:
+    opacity 80ms linear,
+    translate var(--move);
+}
+
+/* They come once there is room for them, and are gone before the next line runs over them. */
+.menu-list:not([inert]) button {
+  opacity: 1;
+  translate: none;
+  transition:
+    opacity var(--fade) 45ms,
+    translate var(--move);
 }
 
 .menu button > .menu-color {

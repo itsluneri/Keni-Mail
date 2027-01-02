@@ -259,7 +259,7 @@ export function Dialog(props: {
     if (from) {
       // It is there already, so it doesn't have to come in.
       for (const run of it.getAnimations()) run.cancel()
-      morph(from, { box: it, inside: within, card: it, ground: it, middle: true })
+      morph(from, { box: it, inside: within })
     }
     dialogs++
     behind ??= { last: document.activeElement }

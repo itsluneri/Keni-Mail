@@ -14,9 +14,9 @@ import { Days } from './days.tsx'
 import icon from './keni.png'
 import { Mark } from './label.tsx'
 import { MakerLogo, type Maker } from './logo.tsx'
-import { handOver, morph, takeOver } from './morph.ts'
 import { FADE, MOVE } from './motion.ts'
 import { Sign, type SignName } from './signs.tsx'
+import { handOver, takeOver, turn } from './turn.ts'
 
 /** One line of a menu. With `more` it opens a list below itself, `on` puts a check behind it. */
 export type Item = {
@@ -114,6 +114,8 @@ export function Menu(props: {
   const [swaps, setSwaps] = useState(false)
   const from = useRef<ReturnType<typeof takeOver>>(undefined)
   const leaves = useRef(false)
+  const spot = `${at.left} ${at.top}`
+  const inner = !!props.content.back
 
   useLayoutEffect(() => {
     if (props.faint) return
@@ -121,17 +123,14 @@ export function Menu(props: {
     setSwaps(!!from.current)
     const [card, within] = [shade.current!, inside.current!]
     return () => {
-      if (!leaves.current) handOver(card, within)
+      if (!leaves.current) handOver(card, within, spot, inner)
     }
   }, [])
   useLayoutEffect(() => {
     if (!place || !from.current) return
-    morph(from.current, {
-      box: menu.current!,
-      inside: inside.current!,
-      card: shade.current!,
-      ground: menu.current!.querySelector<HTMLElement>('.menu-face')!,
-    })
+    const box = menu.current!
+    const face = box.querySelector<HTMLElement>('.menu-face')!
+    turn(from.current, { box, page: inside.current!, card: shade.current!, face }, spot, inner)
     from.current = undefined
   }, [place])
 
