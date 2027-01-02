@@ -316,12 +316,12 @@ function turnTo(page: HTMLElement, { copy, foot: under, logo, line, step }: Left
   for (const part of [head, carries === head ? null : carries])
     for (const one of part?.children ?? [])
       if (one !== lands && !one.matches('[aria-label="Close"], .add-line'))
-        appear(one as HTMLElement, way > 0 ? 130 : 90, way)
+        appear(one as HTMLElement, way > 0 ? 100 : 70, way)
   const foot =
     dialog?.querySelectorAll<HTMLElement>(
       '.dialog-in .dialog-base:not(.add-left-foot) > :not(.add-line)',
     ) ?? []
-  for (const one of foot) appear(one, way > 0 ? 300 : 220, way)
+  for (const one of foot) appear(one, way > 0 ? 210 : 150, way)
   if (!lands) return
   const at = lands.getBoundingClientRect()
   lands.style.transformOrigin = '0 0'
@@ -1312,7 +1312,7 @@ function Own({ leave, start = '' }: { leave: () => void; start?: string | undefi
                 {wrong}
               </p>
             ),
-            <div key="go" className="deeds">
+            <div key="go" className="deeds" data-foot>
               <button
                 type="submit"
                 className="pill"

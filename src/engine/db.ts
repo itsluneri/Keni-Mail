@@ -26,18 +26,21 @@ import type {
   Task,
   Template,
   Thread,
+  Part,
   ThreadPage,
   ThreadRow,
   Undo,
   Verdict,
   View,
 } from '../shared/types.ts'
-import { FREE, hostOf, isRole, isSilent, siteOf } from '../shared/domain.ts'
+import { FREE, hostOf, isMadeUp, isRole, isSilent, siteOf } from '../shared/domain.ts'
 import { honest } from '../shared/files.ts'
 import type { Answer, Invite } from '../shared/invite.ts'
 import { isAway, readAway, type Away } from '../shared/away.ts'
 import { blankRule, type Rule, type RuleMail } from '../shared/rules.ts'
 import { readQuery } from '../shared/search.ts'
+import { wantsSomething, type Wanted } from '../shared/custom.ts'
+import { wordsOf } from '../shared/rules.ts'
 import { folderKey, isIcon } from '../shared/folders.ts'
 import { answers, asked, kindOf, matches, nudge, wants, type Parcel } from '../shared/sense.ts'
 import { sortMail, type Structure } from './parse.ts'
@@ -103,6 +106,15 @@ CREATE TABLE IF NOT EXISTS thread_refs (
   ref TEXT NOT NULL, thread_id TEXT NOT NULL, PRIMARY KEY (account_id, ref)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS thread_refs_thread ON thread_refs (thread_id);
+CREATE TABLE IF NOT EXISTS changes (
+  n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, app TEXT NOT NULL, action TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS changed (
+  n INTEGER NOT NULL REFERENCES changes(n) ON DELETE CASCADE, thread_id TEXT NOT NULL,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, state TEXT NOT NULL,
+  PRIMARY KEY (n, thread_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS changed_thread ON changed (thread_id);
 CREATE TABLE IF NOT EXISTS contacts (
   account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   address TEXT NOT NULL, name TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0,
@@ -251,6 +263,13 @@ const BY_AI = 3
 type Open = Task & { id: number; threadId: string; accountId: number }
 /** Lists that only the sidebar has. */
 type Shelf = { kind: 'waits' } | { kind: 'done' }
+
+/** What has become of a conversation that an AI app has moved. */
+export type Changed = {
+  id: string
+  accountId: number
+  state: 'confirmed' | 'waiting' | 'refused' | 'there' | 'unknown' | 'elsewhere'
+}
 
 const NOW = `CAST(unixepoch('subsec') * 1000 AS INTEGER)`
 
@@ -852,6 +871,7 @@ export class Store {
       this.#run('UPDATE OR REPLACE snoozes SET thread_id = ? WHERE thread_id = ?', first, other)
       this.#run('UPDATE OR REPLACE todo SET thread_id = ? WHERE thread_id = ?', first, other)
       this.#run('UPDATE OR REPLACE muted SET thread_id = ? WHERE thread_id = ?', first, other)
+      this.#run('UPDATE OR REPLACE changed SET thread_id = ? WHERE thread_id = ?', first, other)
     }
     for (const key of keys)
       this.#run('INSERT OR IGNORE INTO thread_refs VALUES (?, ?, ?)', accountId, key, first)
@@ -982,14 +1002,14 @@ export class Store {
 
   contacts(accountId: number, query: string, everyone = false): Address[] {
     const like = `%${query.toLowerCase().replace(/[%_\\]/g, '\\$&')}%`
-    return this.#all<Address>(
-      `SELECT name, address FROM contacts
+    return this.#all<Address & { sent: number }>(
+      `SELECT name, address, MAX(sent) AS sent FROM contacts
        WHERE (? = 0 OR account_id = ?) AND (LOWER(name) LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\')
          AND (sent > 0 OR ((? OR address NOT LIKE '%reply%') AND EXISTS (
            SELECT 1 FROM messages m WHERE m.account_id = contacts.account_id
              AND m.from_addr = contacts.address AND m.verdict IN ('', 'ok')
              AND (? <> '%%' OR m.category IN ('important', 'other')))))
-       GROUP BY address ORDER BY MAX(sent) DESC, MAX(received) DESC, MAX(last) DESC LIMIT 6`,
+       GROUP BY address ORDER BY MAX(sent) DESC, MAX(received) DESC, MAX(last) DESC LIMIT 200`,
       accountId,
       accountId,
       like,
@@ -997,6 +1017,9 @@ export class Store {
       everyone ? 1 : 0,
       like,
     )
+      .filter((one) => one.sent > 0 || !isMadeUp(one.address))
+      .slice(0, 6)
+      .map(({ name, address }) => ({ name, address }))
   }
 
   knows(accountId: number, address: string) {
@@ -1596,9 +1619,171 @@ export class Store {
   /** Forgets a move the server didn’t take. */
   putBack(ids: number[]) {
     this.transaction(() => {
-      for (const id of ids)
+      for (const id of ids) {
+        this.#refused(id, this.placeOf(id))
         this.#run('UPDATE messages SET folder_id = srv_folder_id WHERE id = ?', id)
+      }
     })
+  }
+
+  /** Writes it down if an AI app wanted that move, so it can hear about it. */
+  #refused(id: number, to: number | null) {
+    const last = this.#get<{ n: number; action: string; account_id: number; thread_id: string }>(
+      `SELECT c.n, c.action, d.account_id, d.thread_id FROM messages m
+       JOIN changed d ON d.thread_id = m.thread_id JOIN changes c ON c.n = d.n
+       WHERE m.id = ? ORDER BY c.n DESC LIMIT 1`,
+      id,
+    )
+    if (!last || this.#goal(last.account_id, last.action) !== to) return
+    this.#run(
+      `UPDATE changed SET state = 'refused' WHERE n = ? AND thread_id = ?`,
+      last.n,
+      last.thread_id,
+    )
+  }
+
+  /** The same for a star or a read mark. */
+  refusedFlags(ids: number[], actions: string[]) {
+    for (const id of ids)
+      this.#run(
+        `UPDATE changed SET state = 'refused' WHERE thread_id = (SELECT thread_id FROM messages WHERE id = ?)
+         AND n = (SELECT MAX(d.n) FROM changed d JOIN changes c ON c.n = d.n
+           WHERE d.thread_id = changed.thread_id AND c.action IN (SELECT value FROM json_each(?)))`,
+        id,
+        JSON.stringify(actions),
+      )
+  }
+
+  /** Where mail is after something was done with it. Undefined if it stays where it is. */
+  #goal(accountId: number, action: string) {
+    if (action === 'delete') return null
+    if (action.startsWith('folder:')) return Number(action.slice(7))
+    if (!['archive', 'junk', 'trash', 'inbox'].includes(action)) return undefined
+    return this.role(accountId, action as Role)?.id ?? -1
+  }
+
+  /** Keeps what an AI app did with which conversations. Only ids, nothing of what is in them. */
+  keepChange(
+    app: string,
+    action: string,
+    items: { id: string; accountId: number; did: boolean }[],
+  ) {
+    const id = randomUUID()
+    this.transaction(() => {
+      this.#run('DELETE FROM changes WHERE at < ?', Date.now() - 30 * 86_400_000)
+      this.#run(
+        'INSERT INTO changes (id, at, app, action) VALUES (?, ?, ?, ?)',
+        id,
+        Date.now(),
+        app,
+        action,
+      )
+      const { n } = this.#get<{ n: number }>('SELECT n FROM changes WHERE id = ?', id)!
+      for (const one of items)
+        this.#run(
+          'INSERT OR IGNORE INTO changed VALUES (?, ?, ?, ?)',
+          n,
+          one.id,
+          one.accountId,
+          one.did ? 'done' : 'there',
+        )
+    })
+    return id
+  }
+
+  /** What has become of it. Only what the server has taken counts as confirmed. */
+  change(id: string) {
+    const found = this.#get<{ n: number; at: number; app: string; action: string }>(
+      'SELECT n, at, app, action FROM changes WHERE id = ?',
+      id,
+    )
+    if (!found) return undefined
+    const { at, app, action } = found
+    const items = this.#all<{ thread_id: string; account_id: number; state: string }>(
+      'SELECT thread_id, account_id, state FROM changed WHERE n = ?',
+      found.n,
+    ).map(({ thread_id, account_id, state }): Changed => {
+      const one = (now: Changed['state']) => ({ id: thread_id, accountId: account_id, state: now })
+      if (state !== 'done') return one(state as 'there' | 'refused')
+      const goal = this.#goal(account_id, action)
+      const rows = this.#all<{ folder_id: number | null; off: number; flags: number }>(
+        `SELECT folder_id, folder_id IS NOT srv_folder_id AS off,
+          seen <> srv_seen OR starred <> srv_starred AS flags FROM messages WHERE thread_id = ?`,
+        thread_id,
+      )
+      if (rows.some((row) => (goal === undefined ? row.flags : row.off))) return one('waiting')
+      if (goal === null) return one('confirmed')
+      if (!rows.length) return one('unknown')
+      return one(
+        goal === undefined || rows.some((row) => row.folder_id === goal)
+          ? 'confirmed'
+          : 'elsewhere',
+      )
+    })
+    return { at, app, action, items }
+  }
+
+  /** Its rows are gone for the moment, because the server is just moving it. It comes back with the same id. */
+  onTheWay(threadId: string) {
+    return this.#get<{ account_id: number }>(
+      `SELECT d.account_id FROM changed d JOIN changes c ON c.n = d.n
+       WHERE d.thread_id = ? AND c.at > ? AND c.action <> 'delete' AND d.state <> 'refused' AND NOT EXISTS
+         (SELECT 1 FROM messages m WHERE m.thread_id = d.thread_id) LIMIT 1`,
+      threadId,
+      Date.now() - 10 * 60_000,
+    )?.account_id
+  }
+
+  threadsOf(ids: number[]) {
+    return new Set(
+      this.#all<{ thread_id: string }>(
+        'SELECT DISTINCT thread_id FROM messages WHERE id IN (SELECT value FROM json_each(?))',
+        JSON.stringify(ids),
+      ).map((row) => row.thread_id),
+    )
+  }
+
+  /** What many conversations have in common, for the question before something happens to all of them. */
+  gist(threadIds: string[]) {
+    return this.#all<{
+      name: string
+      address: string
+      subject: string
+      n: number
+      starred: number
+      files: number
+      mine: number
+      important: number
+    }>(
+      `WITH t AS (
+        SELECT m.thread_id, MAX(CASE WHEN m.mine THEN 0 ELSE m.date END) AS last, MAX(m.starred) AS starred,
+          MAX(m.files > 0) AS files, MAX(m.mine) AS mine
+        FROM messages m WHERE m.thread_id IN (SELECT value FROM json_each(?)) GROUP BY m.thread_id
+      )
+      SELECT COALESCE(NULLIF(m.from_name, ''), m.from_addr) AS name, m.from_addr AS address, m.subject,
+        COUNT(DISTINCT t.thread_id) AS n, COUNT(DISTINCT CASE WHEN t.starred THEN t.thread_id END) AS starred,
+        COUNT(DISTINCT CASE WHEN t.files THEN t.thread_id END) AS files,
+        COUNT(DISTINCT CASE WHEN t.mine THEN t.thread_id END) AS mine,
+        COUNT(DISTINCT CASE WHEN m.category = 'important' THEN t.thread_id END) AS important, MAX(m.date)
+      FROM t JOIN messages m ON m.thread_id = t.thread_id AND (m.date = t.last OR t.last = 0)
+      GROUP BY m.from_addr ORDER BY n DESC, name`,
+      JSON.stringify(threadIds),
+    )
+  }
+
+  /** The newest mails in the inbox with their numbers on the server. Two accounts with the same ones are one mailbox. */
+  #face(accountId: number) {
+    return this.#all<{ it: string }>(
+      `SELECT m.message_id || ' ' || m.srv_uid AS it FROM messages m JOIN folders f ON f.id = m.srv_folder_id
+       WHERE m.account_id = ? AND f.role = 'inbox' AND m.srv_uid IS NOT NULL AND m.message_id <> ''
+       ORDER BY m.srv_uid DESC LIMIT 40`,
+      accountId,
+    ).map((row) => row.it)
+  }
+
+  sameMailbox(one: number, other: number) {
+    const [a, b] = [this.#face(one), new Set(this.#face(other))]
+    return a.length >= 5 && a.filter((it) => b.has(it)).length >= 0.8 * Math.max(a.length, b.size)
   }
 
   /** Mail that went out, but isn’t in Sent on the server yet. */
@@ -1739,7 +1924,104 @@ export class Store {
         }
       case 'search':
         return this.#searchScope(accountId, view.query)
+      case 'custom': {
+        const at = view.want.where === 'inbox' ? inside('inbox') : { where: '1', args: [] }
+        const fits = at && this.#customScope(view.want)
+        if (!at || !fits) return null
+        return {
+          where: `${mine} AND ${at.where} AND ${awake} AND ${fits.where}`,
+          args: [accountId, ...at.args, ...fits.args],
+        }
+      }
     }
+  }
+
+  /** What a mailbox wants that somebody has made, see fitsWanted in custom.ts. */
+  #customScope(want: Wanted) {
+    if (!wantsSomething(want)) return null
+    type Part = { where: string; args: SQLInputValue[] }
+    const some = (words: string[], one: (word: string) => Part): Part => {
+      const all = words.map(one)
+      return {
+        where: `(${all.map((part) => part.where).join(' OR ')})`,
+        args: all.flatMap((part) => part.args),
+      }
+    }
+    const who = (word: string): Part =>
+      word.startsWith('@')
+        ? { where: 'SUBSTR(LOWER(m.from_addr), -LENGTH(?)) = ?', args: [word, word] }
+        : word.includes('@')
+          ? { where: 'LOWER(m.from_addr) = ?', args: [word] }
+          : { where: `INSTR(LOWER(m.from_name || ' ' || m.from_addr), ?) > 0`, args: [word] }
+    const subject = (word: string): Part => ({
+      where: 'INSTR(LOWER(m.subject), ?) > 0',
+      args: [word],
+    })
+    const parts: Part[] = []
+    const from = wordsOf(want.from)
+    if (from.length) parts.push(some(from, who))
+    const to = wordsOf(want.to)
+    if (to.length)
+      parts.push(
+        some(to, (word) => ({
+          where: '(INSTR(LOWER(m.to_json), ?) > 0 OR INSTR(LOWER(m.cc_json), ?) > 0)',
+          args: [word, word],
+        })),
+      )
+    const words = wordsOf(want.words).filter((word) => /[\p{L}\p{N}]/u.test(word))
+    if (words.length)
+      parts.push({
+        where: 'm.id IN (SELECT rowid FROM search WHERE search MATCH ?)',
+        args: [
+          `{subject body} : (${words.map((word) => `"${word.replace(/"/g, '""')}"*`).join(' OR ')})`,
+        ],
+      })
+    if (want.kinds.length)
+      parts.push({
+        where: `m.category IN (${want.kinds.map(() => '?').join(', ')})`,
+        args: [...want.kinds],
+      })
+    if (want.label)
+      parts.push({
+        where: 'm.thread_id IN (SELECT thread_id FROM messages WHERE label = ?)',
+        args: [want.label],
+      })
+    if (want.unread) parts.push({ where: 'm.seen = 0', args: [] })
+    if (want.starred) parts.push({ where: 'm.starred = 1', args: [] })
+    if (want.files) parts.push({ where: 'm.files > 0', args: [] })
+    if (!parts.length) return null
+    const where = [
+      // Only what one gets, and nothing that was thrown away.
+      `m.mine = 0 AND m.folder_id IS NOT NULL AND m.folder_id NOT IN
+        (SELECT id FROM folders WHERE role IN ('trash', 'junk', 'drafts', 'sent'))`,
+      `(${parts.map((part) => part.where).join(want.all ? ' AND ' : ' OR ')})`,
+    ]
+    const args = parts.flatMap((part) => part.args)
+    const never = wordsOf(want.never)
+    if (never.length) {
+      const no = some(never, who)
+      const named = some(never, subject)
+      where.push(`NOT ${no.where}`, `NOT ${named.where}`)
+      args.push(...no.args, ...named.args)
+    }
+    if (want.days) {
+      where.push('m.date >= ?')
+      args.push(Date.now() - want.days * 86_400_000)
+    }
+    return { where: where.join(' AND '), args }
+  }
+
+  unreadIn(accountId: number, view: View, only = '') {
+    const scope = this.#scope(accountId, view)
+    if (!scope) return 0
+    return (
+      this.#get<{ n: number }>(
+        `SELECT COUNT(DISTINCT m.thread_id) AS n FROM messages m WHERE ${scope.where} AND m.seen = 0
+         ${only ? 'AND m.thread_id IN (SELECT value FROM json_each(?))' : ''}`,
+        ...scope.args,
+        ...(only ? [this.#around(accountId, only)] : []),
+      )?.n ?? 0
+    )
   }
 
   #searchScope(accountId: number, query: string) {
@@ -1852,6 +2134,7 @@ export class Store {
     sort: Sort = 'newest',
     open?: Open[],
     only = '',
+    part?: Part,
   ): ThreadPage {
     const checked = new Map<string, boolean>()
     const seen = (site: string) => {
@@ -1869,19 +2152,29 @@ export class Store {
       scope.args = [...scope.args, this.#around(accountId, only)]
     }
     const category = view.kind === 'category' ? view.category : ''
+    // Going through a list part by part needs an order in which no two conversations stand in the same place.
+    const order = part ? 'sort DESC, t.thread_id' : (ORDERS[sort] ?? ORDERS.newest)
+    const after = part?.after
     const rows = this.#all<Record<string, string | number | null>>(
       `WITH t AS (
         SELECT m.thread_id, MAX(m.date) AS date, m.id, m.category,
           SUM(m.seen) = COUNT(*) AS seen, SUM(m.starred) AS starred, SUM(m.files) AS files
         FROM messages m WHERE ${scope.where} GROUP BY m.thread_id
-      ), p AS (
+      ), ${part ? 'whole' : 'p'} AS (
         SELECT t.*, COALESCE(z.until, 0) AS until,
           CASE WHEN z.until <= ${NOW} THEN MAX(z.until, t.date) ELSE t.date END AS sort,
           COUNT(*) OVER () AS total
         FROM t LEFT JOIN snoozes z ON z.thread_id = t.thread_id
-        WHERE ? = '' OR category = ?
-        ORDER BY ${ORDERS[sort] ?? ORDERS.newest} LIMIT ?
-      )
+        WHERE (? = '' OR category = ?) ${part?.unread ? 'AND t.seen = 0' : ''}
+        ${part ? '' : `ORDER BY ${order} LIMIT ?`}
+      )${
+        part
+          ? `, p AS (
+        SELECT t.* FROM whole t WHERE ? = 0 OR t.sort < ? OR (t.sort = ? AND t.thread_id > ?)
+        ORDER BY ${order} LIMIT ?
+      )`
+          : ''
+      }
       SELECT p.thread_id, m.account_id, p.seen, p.starred, p.files, p.category, p.until, p.sort, p.total,
         COALESCE((SELECT f.id FROM messages x JOIN folders f ON f.id = x.folder_id
          WHERE x.thread_id = p.thread_id AND f.role IS NULL LIMIT 1), 0) AS folder,
@@ -1901,13 +2194,17 @@ export class Store {
            AND COALESCE(f.role, '') NOT IN ('trash', 'junk', 'drafts')) AS count
       FROM p JOIN messages m ON m.id = p.id
         LEFT JOIN contacts c ON c.account_id = m.account_id AND c.address = m.from_addr
-      ORDER BY ${(ORDERS[sort] ?? ORDERS.newest).replace(/\bt\./g, 'p.')}`,
+      ORDER BY ${order.replace(/\bt\./g, 'p.')}`,
       ...scope.args,
       category,
       category,
+      ...(part ? [+!!after, after?.at ?? 0, after?.at ?? 0, after?.id ?? ''] : []),
       limit,
     )
-    const total = Number(rows[0]?.total ?? 0)
+    const total =
+      rows.length || !after
+        ? Number(rows[0]?.total ?? 0)
+        : this.threads(accountId, view, 1, sort, open, only, { ...part, after: undefined }).total
     const now = Date.now()
     const labels = new Set(this.labels().flatMap((one) => (one.on ? [one.id] : [])))
     const tasks = new Map(
@@ -2511,7 +2808,14 @@ export class Store {
         if (accountId === undefined) continue
         accounts.add(accountId)
         const remember = (row: (typeof rows)[number]) =>
-          undo.push({ id: row.id, folder: row.folder_id, seen: row.seen, starred: row.starred })
+          undo.push({
+            id: row.id,
+            folder: row.folder_id,
+            seen: row.seen,
+            starred: row.starred,
+            mail: row.message_id,
+            account: row.account_id,
+          })
         const move = (list: typeof rows, where: Role | number) => {
           const to = typeof where === 'number' ? this.folder(where) : this.role(accountId, where)
           if (!to || to.account_id !== accountId)
@@ -2612,13 +2916,29 @@ export class Store {
 
   undo(token: Undo) {
     const accounts = new Set<number>()
+    let missed = 0
     this.transaction(() => {
       for (const one of token) {
-        const row = this.#get<{ account_id: number; thread_id: string }>(
-          'SELECT account_id, thread_id FROM messages WHERE id = ?',
+        const here = this.#get<{ id: number; account_id: number; thread_id: string }>(
+          'SELECT id, account_id, thread_id FROM messages WHERE id = ?',
           one.id,
         )
-        if (!row) continue
+        // On the server it may have become another row on its way.
+        const row =
+          here ??
+          (one.mail
+            ? this.#get<{ id: number; account_id: number; thread_id: string }>(
+                `SELECT id, account_id, thread_id FROM messages
+                 WHERE account_id = ? AND message_id = ? AND folder_id IS NOT ? ORDER BY id DESC LIMIT 1`,
+                one.account ?? 0,
+                one.mail,
+                one.folder,
+              )
+            : undefined)
+        if (!row) {
+          missed++
+          continue
+        }
         accounts.add(row.account_id)
         if (one.done !== undefined) {
           this.#run('UPDATE todo SET done = ? WHERE thread_id = ?', one.done, row.thread_id)
@@ -2629,11 +2949,11 @@ export class Store {
           one.folder,
           one.seen,
           one.starred,
-          one.id,
+          row.id,
         )
       }
     })
-    return accounts
+    return { accounts, missed }
   }
 
   trashMessage(id: number) {

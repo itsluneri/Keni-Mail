@@ -994,7 +994,7 @@ export async function createEngine(deps: EngineDeps) {
   const folderFor = (accountId: number, view: View) => {
     if (view.kind === 'folder') return store.folder(view.id)
     if (view.kind === 'role') return store.role(accountId, view.role)
-    if (view.kind === 'category') return store.role(accountId, 'inbox')
+    if (view.kind === 'category' || view.kind === 'custom') return store.role(accountId, 'inbox')
     return undefined
   }
 
@@ -1378,10 +1378,11 @@ export async function createEngine(deps: EngineDeps) {
       badge()
     },
     counts: (accountId, only) => store.counts(accountId, only),
-    threads: (accountId, view, limit, sort, only) => {
-      const page = store.threads(accountId, view, limit, sort, undefined, only)
+    unreadIn: (accountId, view, only) => store.unreadIn(accountId, view, only),
+    threads: (accountId, view, limit, sort, only, part) => {
+      const page = store.threads(accountId, view, limit, sort, undefined, only, part)
       const waiting = each(accountId).some((id) => folderFor(id, view)?.complete === 0)
-      return { ...page, more: page.more || waiting }
+      return { ...page, more: page.more || waiting, waiting }
     },
     async older(accountId, view) {
       const got = await Promise.all(
@@ -1453,8 +1454,10 @@ export async function createEngine(deps: EngineDeps) {
       const crossed = token.filter(
         (one) => (role(store.placeOf(one.id)) === 'junk') !== (role(one.folder) === 'junk'),
       )
-      poke(store.undo(all))
+      const { accounts, missed } = store.undo(all)
+      poke(accounts)
       guard.forget(crossed.map((one) => one.id))
+      return missed
     },
     snooze(threadIds, until) {
       const accounts = new Set<number>()

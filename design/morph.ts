@@ -47,6 +47,22 @@ export function takeOver() {
   return it
 }
 
+/** Meanwhile a title has no paper behind it. So what is scrolled below it is cut off there, or one would see it
+    through the title. Gives back what takes that away again. */
+function cutOff(page: HTMLElement) {
+  const cuts: HTMLElement[] = []
+  for (const head of page.querySelectorAll('.dialog-head')) {
+    const { bottom } = head.getBoundingClientRect()
+    for (const one of head.parentElement!.children) {
+      const hidden = bottom - one.getBoundingClientRect().top
+      if (one === head || !(one instanceof HTMLElement) || hidden < 1) continue
+      one.style.clipPath = `inset(${hidden}px -40px -400px)`
+      cuts.push(one)
+    }
+  }
+  return () => cuts.forEach((one) => (one.style.clipPath = ''))
+}
+
 /**
  * One dialog turns into the next. It takes its new size in one movement, and what stands on it changes piece by piece
  * (cascade.ts). The white paper and the gray base below it are there all the time, they only change their size.
@@ -68,7 +84,8 @@ export function morph(
   const pace = way > 0 ? PAGE : BACK
   inside.style.width = `${inside.offsetWidth}px`
   inside.style.height = `${inside.offsetHeight}px`
-  box.dataset.morphs = ''
+  // With another height, the soft edge of the next paper isn't where that one ends yet.
+  box.dataset.morphs = Math.abs(from.card.height - now.height) > 1 ? 'tall' : ''
   copy.dataset.leaves = ''
   copy.inert = true
   inside.after(copy)
@@ -103,6 +120,7 @@ export function morph(
     box.animate({ backgroundColor: [from.color, backgroundColor] }, GROW)
   keep(inside)
   keep(copy)
+  const shows = [cutOff(inside), cutOff(copy)]
   calm(inside)
   calm(copy)
   leave(copy, way, pace)
@@ -113,6 +131,7 @@ export function morph(
     copy.remove()
     sheet.remove()
     delete box.dataset.morphs
+    for (const show of shows) show()
     inside.style.width = ''
     inside.style.height = ''
   }

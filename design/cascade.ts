@@ -4,8 +4,8 @@ import { CLEAR, still } from './motion.ts'
     comes follows line by line, in the order in which one reads it. Both ways set off right away and land softly. */
 const EASE = 'cubic-bezier(0.306, 0.168, 0.1, 1)'
 /** The card, and whatever flies along with it. */
-export const GROW = { duration: 500, easing: EASE }
-const BLUR = 3
+export const GROW = { duration: 400, easing: EASE }
+const BLUR = 2
 
 type Pace = {
   comes: number
@@ -20,19 +20,21 @@ type Pace = {
   rise: number
 }
 export const PAGE: Pace = {
-  comes: 380,
-  clears: 560,
-  goes: 150,
-  first: 130,
-  step: 48,
-  most: 340,
-  rise: 8,
+  comes: 300,
+  clears: 400,
+  goes: 120,
+  first: 100,
+  step: 28,
+  most: 200,
+  rise: 5,
 }
 /** The way back. One knows that page already, so it is there sooner. */
-export const BACK: Pace = { ...PAGE, comes: 340, clears: 500, first: 90, step: 30, most: 240 }
+export const BACK: Pace = { ...PAGE, comes: 270, clears: 360, first: 70, step: 18, most: 150 }
 
 /** Only holds other things, so those come one by one. */
 const HOLDS = '.glides, .add-form, .sync, .digits, .kinds, .phone-top > div'
+/** These look like a card themselves, so they come and go as a whole. Else an empty card would stay behind. */
+const CARDS = '.sample'
 /** Comes as a whole, and what stands on it comes a little later. */
 const CARRIES = '.phone-top'
 /** Small ones in a row follow each other twice as fast. */
@@ -58,7 +60,7 @@ function pieces(root: HTMLElement) {
   const found: HTMLElement[] = []
   const look = (one: Element) => {
     if (!(one instanceof HTMLElement) || one.matches(STAYS)) return
-    const holds = one.matches(HOLDS) || !!one.querySelector('.dialog-head')
+    const holds = (one.matches(HOLDS) && !one.matches(CARDS)) || !!one.querySelector('.dialog-head')
     if (!holds) found.push(one)
     if (holds || one.matches(CARRIES)) for (const child of one.children) look(child)
   }
@@ -105,7 +107,7 @@ export function freeze(from: HTMLElement, copy: HTMLElement) {
 export function leave(copy: HTMLElement, way: 1 | -1, pace = PAGE) {
   const all = pieces(copy)
   // The ones nearest to what comes go last, but one only feels that, nobody has to wait for it.
-  const step = Math.min(8, 50 / all.length)
+  const step = Math.min(5, 25 / all.length)
   let end: Animation | undefined
   // First look at all of them, then move them. The other way round, every look would work out the page again.
   const before = all.map(seen)

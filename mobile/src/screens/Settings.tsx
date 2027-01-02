@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { AppState, Image, Linking, StyleSheet, View } from 'react-native'
+import { AppState, Image, StyleSheet, View } from 'react-native'
 import Animated, { useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { chooseKeni, openLink } from '../data/links.ts'
 import { allowed } from '../data/notify.ts'
+import { aboutApp, mailApp, updates, type MailApp } from '../data/phone'
 import {
   allowNotifications,
   fails,
@@ -15,6 +17,7 @@ import {
   type Swipe,
 } from '../data/store.ts'
 import type { Habits } from '../data/types.ts'
+import { leaveComputer, loadUpdate, lookForUpdate } from '../data/updates.ts'
 import { Big, Top } from '../shell/Top.tsx'
 import { useScroll } from '../shell/stage.ts'
 import { SIDE } from '../theme/space.ts'
@@ -125,6 +128,46 @@ function useAllowed() {
   return yes
 }
 
+/** Whether Keni opens when somebody taps an address in another app. Only Android can change that. */
+function MailLinks() {
+  const [app, setApp] = useState<MailApp | null>(null)
+  useEffect(() => {
+    const look = () => void mailApp().then(setApp, () => {})
+    look()
+    // Android needs a moment to write down what was chosen.
+    let timers: ReturnType<typeof setTimeout>[] = []
+    const stop = () => timers.forEach(clearTimeout)
+    const listener = AppState.addEventListener('change', () => {
+      stop()
+      timers = [300, 1500, 3000, 5000].map((ms) => setTimeout(look, ms))
+    })
+    return () => {
+      stop()
+      listener.remove()
+    }
+  }, [])
+  if (!app) return null
+  const keni = app.who === 'keni'
+  return (
+    <Group title="Your mail app" color="sheet">
+      <Item
+        icon={keni ? 'done' : 'mail'}
+        title={keni ? 'Keni is your mail app' : 'Make Keni your mail app'}
+        text={
+          keni
+            ? 'Addresses you tap in other apps open here'
+            : app.who === 'ask'
+              ? 'Pick Keni Mail, then Always'
+              : `${app.name} has it now. Tap to open its settings, and clear its defaults there`
+        }
+        {...(keni
+          ? {}
+          : { onPress: () => (app.who === 'ask' ? chooseKeni() : void aboutApp(app.id)) })}
+      />
+    </Group>
+  )
+}
+
 export function Settings() {
   const theme = useTheme()
   const { bottom } = useSafeAreaInsets()
@@ -220,25 +263,79 @@ export function Settings() {
             />
           </Group>
           <ByItself />
+          <MailLinks />
           <Group title="Help" color="sheet">
             <Item
               icon="help"
               title="Support"
-              text="support@keni.app"
-              onPress={() =>
-                void Linking.openURL('mailto:support@keni.app?subject=Keni%20on%20my%20phone')
-              }
+              text="Write to support@keni.app"
+              onPress={() => openLink('mailto:support@keni.app?subject=Keni%20on%20my%20phone')}
             />
           </Group>
-          <View style={styles.about}>
-            <Image source={require('../../assets/icon.png')} style={styles.icon} />
-            <Text kind="small" color="faint">
-              Keni Mail 0.1.1
-            </Text>
-          </View>
+          <Version />
         </View>
       </Animated.ScrollView>
     </View>
+  )
+}
+
+/** Which version this is, and whether there is a newer one. */
+function Version() {
+  const { state, next, percent, megabytes } = useApp((s) => s.update)
+  const near = useApp((s) => s.computer)
+  const [now, setNow] = useState('')
+  useEffect(() => {
+    void updates?.now().then(
+      ({ version }) => setNow(version),
+      () => {},
+    )
+  }, [])
+  if (!updates)
+    return (
+      <View style={styles.about}>
+        <Image source={require('../../assets/icon.png')} style={styles.icon} />
+        <Text kind="small" color="faint">
+          Keni Mail
+        </Text>
+      </View>
+    )
+  const look = () => void lookForUpdate(true)
+  const line = {
+    idle: { title: 'Look for updates', text: `You have ${now}`, onPress: look },
+    checking: { title: 'Looking for updates', text: `You have ${now}` },
+    latest: { title: 'Keni is up to date', text: `You have ${now}`, onPress: look },
+    out: {
+      title: `Keni Mail ${next} is out`,
+      text: `Tap to load it, ${megabytes} MB`,
+      onPress: () => void loadUpdate(),
+    },
+    loading: { title: `Loading Keni Mail ${next}`, text: `${percent}% of ${megabytes} MB` },
+    ready: {
+      title: `Keni Mail ${next} is ready`,
+      text: 'Tap to update',
+      onPress: () => set({ sheet: { kind: 'update' } }),
+    },
+    failed: {
+      title: 'That didn’t work',
+      text: 'Tap to try again',
+      onPress: look,
+    },
+  }[state]
+  return (
+    <Group title="Updates" color="sheet">
+      <Item
+        sign={<Image source={require('../../assets/icon.png')} style={styles.icon} />}
+        {...line}
+      />
+      {near && (
+        <Item
+          icon="globe"
+          title="Also from your computer"
+          text={`${near.host}, tap to stop`}
+          onPress={() => void leaveComputer()}
+        />
+      )}
+    </Group>
   )
 }
 

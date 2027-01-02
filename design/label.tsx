@@ -4,7 +4,7 @@ import type { Color } from '../src/shared/types.ts'
 import { Sign, type SignName } from './signs.tsx'
 
 /** What a label can have in place of its dot. */
-const ICONS = [
+export const ICONS = [
   'tag',
   'parcel',
   'cart',

@@ -1,7 +1,9 @@
+import { fitsWanted, type Wanted } from '../src/shared/custom.ts'
 import { eras } from '../src/shared/eras.ts'
 import { isIn, type Mail } from './mails.ts'
 import { settings } from './settings.ts'
 import { source } from './source.ts'
+import { addressOf } from './threads.ts'
 
 export type Sort = 'newest' | 'oldest' | 'unread' | 'starred' | 'files' | 'sender'
 
@@ -22,9 +24,31 @@ export const LETTERS = 'All newsletters'
 const taskOf = (mail: Mail) =>
   mail.place === 'inbox' || mail.place === 'sent' ? source.task(mail)?.kind : undefined
 
+/** Whether it is one that a mailbox of yours wants. Of sent mail it never shows any. */
+export function fitsCustom(mail: Mail, want: Wanted) {
+  const { place } = mail
+  if (want.where === 'inbox' ? place !== 'inbox' : !['inbox', 'archive', 'folder'].includes(place))
+    return false
+  return fitsWanted(want, {
+    from: mail.who,
+    address: addressOf(mail),
+    to: mail.account,
+    subject: mail.subject,
+    text: mail.text,
+    kind: mail.kind,
+    label: mail.label ?? 0,
+    unread: mail.unread,
+    starred: mail.starred,
+    files: mail.files.length > 0,
+    at: mail.at,
+  })
+}
+
 /** Whether a mail belongs in a mailbox, in a folder of yours, or waits for you. */
 export function isHere(mail: Mail, box: string) {
   if (box === NEEDS) return taskOf(mail) !== undefined
+  const own = settings.get().customs.find(({ name }) => name === box)
+  if (own) return fitsCustom(mail, own.want)
   const folder = settings.get().folders.find(({ name }) => name === box)
   return folder ? mail.place === 'folder' && mail.folder === folder.id : isIn(mail, box)
 }

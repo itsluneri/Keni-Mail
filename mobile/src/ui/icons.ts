@@ -1,3 +1,5 @@
+import { MORE } from './more.ts'
+
 /** LunIcons, solid (lunicons.app), the same ones as on the computer. Drawn on 24 by 24. */
 type Part = {
   d: string
@@ -341,5 +343,5 @@ const ICONS = {
   ],
 } satisfies Record<string, Part[]>
 
-export type IconName = keyof typeof ICONS
-export const SHAPES: Record<IconName, Part[]> = ICONS
+export type IconName = keyof typeof ICONS | keyof typeof MORE
+export const SHAPES: Record<IconName, Part[]> = { ...ICONS, ...MORE }

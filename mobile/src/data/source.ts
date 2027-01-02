@@ -22,6 +22,8 @@ import type {
   View,
 } from './types.ts'
 
+import type { Custom, Wanted } from './custom.ts'
+
 /** A new mail, or only a few words when many came at once. */
 export type Arrival = ThreadRow | { title: string; body: string }
 
@@ -40,6 +42,11 @@ export interface MailSource {
   editAccount(id: number, patch: Partial<Pick<Account, 'name' | 'signature'>>): Promise<void>
   /** Only from the phone. The mail stays at the provider. */
   removeAccount(id: number): Promise<void>
+  /** The mailboxes somebody made by saying what they want to see. It has to know them before it is asked for one. */
+  wants(customs: Custom[]): void
+  /** How many mails would be in one like that, and the first few. */
+  peek(want: Wanted): Promise<{ total: number; rows: ThreadRow[] }>
+  labels(): Promise<{ id: number; name: string }[]>
   /** The newest ones, at most `limit`. */
   list(scope: Scope, view: View, sort: Sort, limit: number): Promise<Page>
   /** Asks the provider for older ones. False when there are none. */

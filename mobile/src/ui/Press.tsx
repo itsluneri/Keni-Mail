@@ -29,6 +29,8 @@ export type PressProps = {
   style?: StyleProp<ViewStyle>
   /** Grows the touch area without growing the look. */
   slop?: number
+  /** Nothing shows under the finger, because something else answers the tap. */
+  plain?: boolean
   children?: ReactNode
   ref?: Ref<ViewRef>
 }
@@ -46,12 +48,14 @@ export function Press({
   disabled,
   style,
   slop,
+  plain,
   children,
   ref,
 }: PressProps) {
   const theme = useTheme()
   const [down, setDown] = useState(false)
   const tint = ink ?? theme.text
+  const own = StyleSheet.flatten(style)
   return (
     <Animated.View
       ref={ref}
@@ -76,11 +80,11 @@ export function Press({
         onPressIn={() => setDown(true)}
         onPressOut={() => setDown(false)}
         unstable_pressDelay={40}
-        android_ripple={{ color: alpha(tint, 0.1), foreground: true }}
-        style={styles.fill}
+        {...(plain ? {} : { android_ripple: { color: alpha(tint, 0.1), foreground: true } })}
+        style={SIZES.some((key) => own?.[key] !== undefined) && styles.fill}
       >
         {children}
-        {Platform.OS !== 'android' && (
+        {Platform.OS !== 'android' && !plain && (
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
@@ -94,6 +98,8 @@ export function Press({
   )
 }
 
+/** Only what has a size of its own is filled. Anything else Android would stretch as far as there is room. */
+const SIZES = ['height', 'minHeight', 'flex', 'flexGrow', 'aspectRatio', 'position'] as const
 const TINT = quick('backgroundColor')
 const SHADE = quick('opacity')
 

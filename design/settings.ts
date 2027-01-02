@@ -1,3 +1,4 @@
+import type { Custom } from '../src/shared/custom.ts'
 import type { Alias, Color, Label, SyncState } from '../src/shared/types.ts'
 import { store } from './store.ts'
 
@@ -74,6 +75,8 @@ export type Settings = {
   layout: 'top' | 'side'
   /** The mailboxes that stand there, in their order. All others are in the menu behind the dots. */
   row: string[]
+  /** The mailboxes somebody has made, with the mails they want in there. */
+  customs: Custom[]
   /** Email links on web pages open here. */
   links: boolean | null
   /** Goes on when its window is closed. For these three, nothing means that the system decides. */
@@ -142,6 +145,7 @@ const FIRST: Settings = {
   servers: [],
   layout: 'top',
   row: rowBefore(),
+  customs: [],
   links: true,
   stay: true,
   start: false,

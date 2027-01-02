@@ -24,13 +24,10 @@ type Stood = {
 const MINE = 'glides'
 const move = { ...MOVE, id: MINE }
 /** What is in a row with `data-cascades` rises one after the other, from left to right. */
-const RISE = { duration: 640, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' } as const
+const RISE = { duration: 460, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' } as const
 const cascade = (row: HTMLElement) =>
   Array.from(row.children).forEach((one, n) =>
-    one.animate(
-      { opacity: [0, 1], translate: ['0 14px', '0 0'] },
-      { ...RISE, delay: 120 + n * 65 },
-    ),
+    one.animate({ opacity: [0, 1], translate: ['0 9px', '0 0'] }, { ...RISE, delay: 80 + n * 30 }),
   )
 
 /** Cut off from below. All of it open, one also sees its fine edge and a small shadow. */
@@ -79,6 +76,12 @@ function look(box: HTMLElement): Stood {
   return { tall: height, parts }
 }
 
+/** How far the one at the foot of a box is from what stands above it. */
+const gaps = (box: HTMLElement) =>
+  (Array.from(box.children) as HTMLElement[])
+    .filter((one) => one.dataset.foot !== undefined)
+    .map((one) => [one, getComputedStyle(one).marginTop] as const)
+
 /** How high it is in the end. Something in it may be on its way to another height itself, and isn't there yet. */
 function tallIn(box: HTMLElement) {
   const runs = box
@@ -87,8 +90,9 @@ function tallIn(box: HTMLElement) {
   const were = runs.map((run) => run.currentTime)
   for (const run of runs) run.currentTime = Number(run.effect!.getComputedTiming().endTime)
   const { height } = box.getBoundingClientRect()
+  const feet = new Map(gaps(box))
   runs.forEach((run, nth) => (run.currentTime = were[nth]!))
-  return height
+  return { tall: height, feet }
 }
 
 /** What it lies in and is scrolled right now. */
@@ -135,8 +139,12 @@ function play(
   for (const one of [box, ...box.children] as HTMLElement[])
     if (one.dataset.goes === undefined) stop(one)
   // First look at everything, then move it. The other way round, every look would cost a layout.
-  const now = { ...look(box), tall: tallIn(box) }
+  const now = { ...look(box), ...tallIn(box) }
   const grows = now.tall > before.tall + 0.5
+  // What stands at the foot of a box would go along with its edge, and glide on top of that. So its distance to what
+  // is above it only changes by as much as that one grows or shrinks.
+  for (const [foot, gap] of gaps(box))
+    foot.animate({ marginTop: [gap, now.feet.get(foot)!] }, { ...MOVE, ...how.pace, id: MINE })
   // Floating cards don't push the page around. Clipping their stack would cut off their shadows.
   if (!how.floats) stretch(box, before.tall, now.tall, how.pace)
   // Without all it had in it, the page couldn't stay scrolled that far for a moment. Now it is as high as before.
@@ -179,12 +187,12 @@ function play(
     first ??= at.top
     if (how.floats === 'rise') {
       part.animate(
-        { translate: ['0 140px', '0 0'] },
-        { id: MINE, duration: 1210, easing: 'cubic-bezier(0.077, 0.809, 0, 0.997)' },
+        { translate: ['0 80px', '0 0'] },
+        { id: MINE, duration: 850, easing: 'cubic-bezier(0.077, 0.809, 0, 0.997)' },
       )
       part.animate(
         { opacity: [0, 1] },
-        { id: MINE, duration: 698, easing: 'cubic-bezier(0.456, 0.221, 0.35, 1)' },
+        { id: MINE, duration: 460, easing: 'cubic-bezier(0.456, 0.221, 0.35, 1)' },
       )
       continue
     }

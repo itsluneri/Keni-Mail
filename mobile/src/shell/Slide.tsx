@@ -10,7 +10,7 @@ import Animated, {
 import { useSafeAreaFrame } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
 import { between, TURN } from '../theme/motion.ts'
-import { alpha, type Role } from '../theme/palette.ts'
+import { alpha } from '../theme/palette.ts'
 import { CORNER } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
 import { Landed } from './landed.ts'
@@ -20,21 +20,18 @@ import { smaller, usePull } from './pull.ts'
  * A page that comes in from the right. On the way out it gets smaller and leaves to where it came
  * from, no matter whether it was pulled, Back was pressed or its arrow was tapped.
  *
- * Its corners are round while it moves. Before they turn square, the same color comes up behind them,
- * so nobody sees that happen.
+ * Its corners are round while it moves. They get there bit by bit with the movement, and back the same way,
+ * so there is no moment in which they jump.
  */
 export function Slide({
   open,
   covered = false,
-  ground = 'page',
   onBack,
   onGone,
   children,
 }: {
   open: boolean
   covered?: boolean
-  /** The color of the page. */
-  ground?: Role
   /** False means that it stays, because there was something else to go back to. */
   onBack: () => boolean | void
   onGone: () => void
@@ -77,13 +74,9 @@ export function Slide({
       if (now && !before) scheduleOnRN(setLanded, true)
     },
   )
-  const behind = useAnimatedStyle(() => ({
-    opacity: between(own.get(), 0.94, 0.998) * (1 - between(part.get(), 0, 0.05)),
-  }))
   const look = useAnimatedStyle(() => {
-    const still = own.get() > 0.999 && part.get() < 0.001
     return {
-      borderRadius: still ? 0 : CORNER,
+      borderRadius: CORNER * Math.max(between(1 - own.get(), 0, 0.3), between(part.get(), 0, 0.45)),
       transform: [
         { translateX: (width + 12) * (1 - own.get()) + x.get() },
         { translateY: y.get() },
@@ -105,9 +98,6 @@ export function Slide({
           { backgroundColor: alpha(theme.veil, theme.dark ? 0.6 : 0.28) },
           veil,
         ]}
-      />
-      <Animated.View
-        style={[StyleSheet.absoluteFill, styles.veil, { backgroundColor: theme[ground] }, behind]}
       />
       <GestureDetector gesture={gesture}>
         <Animated.View

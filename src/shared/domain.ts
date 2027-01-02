@@ -26,6 +26,17 @@ const SILENT =
 export const isSilent = (address: string) =>
   SILENT.test(address.slice(0, Math.max(0, address.lastIndexOf('@'))))
 
+/** An address a newsletter makes up for one single mail, like 1axc4n2-leni=keni.app@bf54x.example.net. Nobody reads
+    what is sent there. */
+export function isMadeUp(address: string) {
+  const local = address.slice(0, Math.max(0, address.lastIndexOf('@')))
+  if (/[^=]=[^=]+\.[a-z]{2,}$/i.test(local)) return true
+  // Letters and digits that keep changing places, and a lot of them.
+  return (local.match(/[a-z\d]{18,}/gi) ?? []).some(
+    (part) => (part.match(/[a-z](?=\d)|\d(?=[a-z])/gi) ?? []).length >= 5,
+  )
+}
+
 const ROLE =
   /(^|[._+-])(support|help|hilfe|service|kundenservice|kundendienst|contact|kontakt|info|hello|hallo|hi|care|team|office|feedback|news|newsletter|billing|sales|shop|orders?|mail|post|security|customer[._-]?(service|care))($|[._+-]|\d)/i
 

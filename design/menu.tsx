@@ -80,7 +80,7 @@ const early = new Image()
 early.src = icon
 void early.decode().catch(() => {})
 
-const ROW = 28
+const ROW = 30
 const GAP = 8
 
 /** White sheet on a gray base. The lists in it open in place, everything below them makes room. If another menu
@@ -309,7 +309,7 @@ export function Menu(props: {
             <div className="menu-sheet">
               {content.head && (
                 <div className="menu-head">
-                  <img src={icon} alt="" width={22} height={22} />
+                  <img src={icon} alt="" width={20} height={20} />
                   Keni Mail
                 </div>
               )}

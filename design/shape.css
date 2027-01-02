@@ -12,13 +12,13 @@
   /* Colors, and whatever comes or goes without moving. */
   --fade: 150ms ease;
   /* Back into focus. One only sees the last two pixels of a blur go, so most of the time is for those. */
-  --clear: 420ms cubic-bezier(0.2, 0.2, 0.2, 1);
+  --clear: 320ms cubic-bezier(0.2, 0.2, 0.2, 1);
   /* Opens, folds, grows or gets another place: a soft start and a long soft stop. */
-  --move: 300ms cubic-bezier(0.3, 0, 0.1, 1);
+  --move: 250ms cubic-bezier(0.3, 0, 0.1, 1);
   /* Answers the mouse: sets off right away. */
-  --touch: 300ms cubic-bezier(0.25, 1, 0.5, 1);
+  --touch: 240ms cubic-bezier(0.25, 1, 0.5, 1);
   /* A switch that is flipped: it swings a little past its place and back. */
-  --spring: 460ms
+  --spring: 380ms
     linear(
       0,
       0.087,
@@ -26,28 +26,28 @@
       0.515,
       0.728,
       0.897,
-      1.013,
-      1.079,
-      1.105,
-      1.103,
-      1.086,
-      1.062,
-      1.038,
-      1.018,
-      1.003,
-      0.994,
-      0.99,
-      0.989,
-      0.99,
-      0.992,
-      0.995,
+      1.006,
+      1.039,
+      1.052,
+      1.051,
+      1.043,
+      1.031,
+      1.019,
+      1.009,
+      1.002,
       0.997,
-      0.999,
+      0.995,
+      0.994,
+      0.995,
+      0.996,
+      0.998,
+      0.998,
+      1,
       1,
       1
     );
   /* One word rolls over to another: a soft start, a little too far and gently back. */
-  --roll: 620ms
+  --roll: 480ms
     linear(
       0,
       0.03,
@@ -61,28 +61,28 @@
       0.858,
       0.924,
       0.975,
+      1.007,
+      1.02,
+      1.028,
+      1.033,
+      1.034,
+      1.033,
+      1.03,
+      1.027,
+      1.023,
+      1.018,
       1.014,
-      1.04,
-      1.057,
-      1.066,
-      1.068,
-      1.066,
-      1.061,
-      1.054,
-      1.046,
-      1.037,
-      1.029,
-      1.022,
-      1.015,
-      1.01,
+      1.011,
+      1.007,
       1.005,
       1.002,
-      0.999,
-      0.997,
+      1.001,
+      1,
+      0.998,
       1
     );
   /* A card that pops up. It swings so little that one only feels it. */
-  --pop: 420ms
+  --pop: 330ms
     linear(
       0,
       0.063,
@@ -111,18 +111,21 @@
       1
     );
   /* What stands on something that grows comes in its second half, once there is room for it. */
-  --late: 150ms;
+  --late: 120ms;
   /* How long the light takes to run over words that are being written or fetched. */
   --think: 1100ms;
 
   /* What floats above the page has one edge and one shadow. Small labels have a smaller one. */
-  --rim: light-dark(#d9d9dd, #2a2a2b);
-  --float:
-    0 2px 6px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 12%)),
-    0 16px 40px light-dark(rgb(0 0 0 / 13%), rgb(0 0 0 / 20%));
-  --lift:
-    0 2px 5px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 12%)),
-    0 6px 16px light-dark(rgb(0 0 0 / 9%), rgb(0 0 0 / 18%));
+  --rim: light-dark(#d9d9dd, #303032);
+  --float: 0 2px 6px rgb(0 0 0 / 4%), 0 16px 40px rgb(0 0 0 / 13%);
+  --lift: 0 2px 5px rgb(0 0 0 / 5%), 0 6px 16px rgb(0 0 0 / 9%);
+}
+
+/* On something this dark a wide soft shadow is only a smudge around the card. This one is short and deep and falls
+   down, so nothing of it is seen at the sides, and the edge does the rest. */
+:root[data-dark] {
+  --float: 0 1px 2px rgb(0 0 0 / 50%), 0 14px 24px -10px rgb(0 0 0 / 75%);
+  --lift: 0 1px 2px rgb(0 0 0 / 45%), 0 6px 12px -5px rgb(0 0 0 / 65%);
 }
 
 @media (prefers-reduced-motion: reduce) {

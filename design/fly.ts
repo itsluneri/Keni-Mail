@@ -3,8 +3,8 @@ import { FADE, still } from './motion.ts'
 /** Where the words of the mailboxes stand, by their names. */
 export type Words = Map<string, DOMRect>
 
-const LASTS = 560
-const APART = 28
+const LASTS = 440
+const APART = 18
 
 const nodes = () =>
   Array.from(

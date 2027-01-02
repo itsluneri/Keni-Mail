@@ -61,7 +61,8 @@ test("the page gets the newest files, and GitHub is only asked once", async () =
   // The page doesn't say where they come from
   assert.ok(!/github/i.test(text));
   await get("downloads");
-  assert.equal(asked.length, 1);
+  // Once for the computers, once for the phone
+  assert.equal(asked.length, 2);
 });
 
 test("a file is handed out, and a missing one leads to the page", async () => {
@@ -119,4 +120,23 @@ test("when nothing answers, the page hears that", async () => {
     (await get("download/windows")).headers.get("location"),
     "https://keni.app/download",
   );
+});
+
+test("the phone app comes along, and only with a plain name", async () => {
+  const news = {
+    version: "0.1.5",
+    code: 11,
+    file: "Keni-Mail-0.1.5.apk",
+    size: 99,
+  };
+  answers = (url) => (url.endsWith("phone.json") ? news : release);
+  const { files } = await (await get("downloads")).json();
+  assert.deepEqual(files.at(-1), { id: "android", size: 99, version: "0.1.5" });
+  const to = async () =>
+    (await get("download/android")).headers.get("location");
+  assert.ok((await to()).endsWith("/phone/Keni-Mail-0.1.5.apk"));
+  forget();
+  answers = (url) =>
+    url.endsWith("phone.json") ? { ...news, file: "../../evil.apk" } : release;
+  assert.equal(await to(), "https://keni.app/download");
 });

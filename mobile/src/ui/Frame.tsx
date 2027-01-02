@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Linking, StyleSheet } from 'react-native'
+import { StyleSheet } from 'react-native'
 import WebView from 'react-native-webview'
 import { FIT } from '../data/html.ts'
+import { openLink } from '../data/links.ts'
 
 /** A mail with a look of its own. It is as high as what is in it, and can’t go anywhere. */
 export function Frame({ page, onHigh }: { page: string; onHigh: (high: number) => void }) {
@@ -24,7 +25,7 @@ export function Frame({ page, onHigh }: { page: string; onHigh: (high: number) =
       }}
       onShouldStartLoadWithRequest={({ url }) => {
         if (url.startsWith('about:')) return true
-        if (/^(https?|mailto|tel):/i.test(url)) void Linking.openURL(url).catch(() => {})
+        if (/^(https?|mailto|tel):/i.test(url)) openLink(url)
         return false
       }}
       scrollEnabled={false}

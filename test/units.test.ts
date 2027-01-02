@@ -4,7 +4,7 @@ import { tellAbout, tells } from '../src/shared/notify.ts'
 import { plainNotes, tellUpdate } from '../src/shared/update.ts'
 import { nameLists } from '../src/web/listNames.ts'
 import { eras } from '../src/shared/eras.ts'
-import { claim } from '../src/shared/domain.ts'
+import { claim, isMadeUp } from '../src/shared/domain.ts'
 import { people } from '../src/shared/draft.ts'
 import { classify, readStructure } from '../src/engine/parse.ts'
 import { isOneClick, isPlainLeave, postOneClick, readMailto, waysOut } from '../src/engine/leave.ts'
@@ -371,4 +371,20 @@ test('a domain is cleaned up, and its manager is recognized', () => {
   assert.equal(dnsHost('ns-1and1.ui-dns.biz').host, 'IONOS')
   assert.equal(dnsHost('ns-1017.awsdns-63.net').host, 'AWS Route 53')
   assert.deepEqual(dnsHost('ns1.somewhere.example'), { host: 'somewhere.example', hostUrl: '' })
+})
+
+test('addresses made up for one mail are told from real ones', () => {
+  for (const one of [
+    '1axc4n2lngpriyjg3jilhqqjjrun6u8bl5nev9-leni=keni.app@bf54x.example.net',
+    'bounce+5f2a1c.9d8e7f-leni=keni.app@mg.example.com',
+    '0102018f3a7b2c4d5e6f7a8b9c0d1e2f@eu.example.com',
+  ])
+    assert.equal(isMadeUp(one), true, one)
+  for (const one of [
+    'maximilianmustermann1985@example.com',
+    'nora.lind+news@example.com',
+    'support@keni.app',
+    'x1y2z3@example.com',
+  ])
+    assert.equal(isMadeUp(one), false, one)
 })

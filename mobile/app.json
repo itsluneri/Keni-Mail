@@ -2,7 +2,7 @@
   "expo": {
     "name": "Keni Mail",
     "slug": "keni-mail",
-    "version": "0.1.1",
+    "version": "0.1.5",
     "scheme": "kenimail",
     "description": "All your mail, straight from your providers to your phone.",
     "orientation": "portrait",
@@ -15,7 +15,7 @@
     ],
     "android": {
       "package": "dev.luneri.kenimail",
-      "versionCode": 2,
+      "versionCode": 11,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-sign.png",
         "monochromeImage": "./assets/icon-sign.png",
@@ -23,6 +23,18 @@
         "backgroundColor": "#1332D3"
       },
       "allowBackup": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "data": [{ "scheme": "mailto" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        },
+        {
+          "action": "SENDTO",
+          "data": [{ "scheme": "mailto" }],
+          "category": ["DEFAULT"]
+        }
+      ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW"

@@ -161,7 +161,9 @@ Your mailboxes, accounts and the button for a new message are on the left. Every
 
 ## Mailboxes, folders and categories
 
-Categories and the inbox come first, then Starred, Sent, Spam and the others, then your folders. If you like tabs better, choose **On top** in **Settings, General**, or **Show on top** in the `•••` menu. Then the others are in that menu. Drag a mailbox to sort it, or right-click it to hide it. **Settings, View, Mailboxes** shows them all: drag to sort, press `×` to take one out, and click one below to add it. **Customize the row** in the `•••` menu goes right there.
+Categories and the inbox come first, then Starred, Sent, Spam and the others, then your folders. If you like tabs better, choose **On top** in **Settings, General**, or **Show on top** in the `•••` menu. Then the others are in that menu. Drag a mailbox to sort it, or right-click it to hide it. **Settings, View, Mailboxes** shows them all: drag to sort, press `×` to take one out, and click one below to add it.
+
+**A mailbox of your own.** Press **Add mailbox** in the `•••` menu, **New mailbox** there, or right-click any mailbox. Give it a name and an icon, and say which mails it shows: who they are from, words in them, their kind, or only unread, starred or with files. Under **More** you can also say where they were sent to, what should never show up, and whether it looks in the archive and your folders too. While you fill it in, you see which mails fit. It only shows mails and moves nothing, so they also stay where they are. Right-click it to change or delete it.
 
 Choose **New folder** in the `•••` menu, or press `V` on a mail and type a name that doesn’t exist yet. Right-click a folder to rename, color, hide or delete it. The mail in a deleted folder moves to Archive.
 
@@ -246,6 +248,8 @@ You decide what it may do. Each ability is **Off**, **Ask** or **Allow**:
 - With **Ask**, Keni Mail shows you exactly what would happen, and nothing happens until you press the button.
 - What an AI app changes shows up at the bottom with **Undo**.
 - The same list says who uses your mail right now. **Disconnect** takes Keni Mail out of that app's settings again.
+- Deleting for good always asks you, also when **Delete mail** is set to Allow.
+- When an AI app moves mail, it only hears “done” for what your mail server has really taken. What the server refuses goes back to its place, and the app is told. It can look again later, also after it was closed.
 - You can hide accounts from AI apps. They can never see passwords, add or remove accounts, or change these permissions.
 - Mail is written by strangers and can try to trick an AI. Keep **Send mail** on Ask unless you have a good reason.
 - What an AI app reads goes to the company behind it.

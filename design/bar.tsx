@@ -12,12 +12,14 @@ import { FADE, MOVE, still } from './motion.ts'
 import { useRoom } from './room.ts'
 
 /** Until the last button has come to rest after the bar sprang up. */
-const RISE = 760
+const RISE = 560
+/** Until a message has come to rest. */
+const SWING = 340
 
 type Said = { name: string; children: ReactNode }
 
 /** What it says has a name. Another name is something else, and the bar changes into it.
-    Without one it folds up, still showing the last thing it said. */
+    Without one it goes, still showing the last thing it said. */
 export function Bar(props: {
   name: string | undefined
   /** How much at the left isn't its page, if that isn't what it is for everything else. */
@@ -39,6 +41,7 @@ export function Bar(props: {
   const [held, setHeld] = useState(false)
   const [wide, setWide] = useState(42)
   const [rising, setRising] = useState(false)
+  const [fresh, setFresh] = useState(false)
   const said = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const was = useRef(high)
@@ -55,8 +58,7 @@ export function Bar(props: {
   }
 
   useLayoutEffect(() => {
-    if (!said.current || (dock && name === undefined)) return
-    setWide(name === undefined ? 42 : said.current.offsetWidth)
+    if (said.current && name !== undefined) setWide(said.current.offsetWidth)
   }, [now, name])
   useLayoutEffect(() => {
     if (!dock || !now) return
@@ -66,6 +68,14 @@ export function Bar(props: {
       clearTimeout(done)
       setRising(false)
     }
+  }, [dock, !now])
+
+  // It has its full width from the first moment. Only what comes after that changes it in front of one's eyes.
+  useLayoutEffect(() => {
+    if (dock || !now) return
+    setFresh(true)
+    const done = setTimeout(() => setFresh(false), SWING)
+    return () => clearTimeout(done)
   }, [dock, !now])
 
   useEffect(() => {
@@ -93,6 +103,7 @@ export function Bar(props: {
       data-high={high || undefined}
       data-dock={dock || undefined}
       data-rising={rising || undefined}
+      data-fresh={(fresh && name !== undefined) || undefined}
       role="status"
       data-gone={name === undefined || undefined}
       style={

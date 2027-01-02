@@ -1,0 +1,44 @@
+/* Who fits, right below the field one types in. */
+.suggest.who {
+  transform-origin: top center;
+  transition:
+    opacity var(--fade),
+    translate var(--touch);
+}
+
+@starting-style {
+  .suggest.who {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+.who > button {
+  min-width: 0;
+}
+
+.who > button > span:not(.who-face) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who > button > small {
+  flex: 1 1 0;
+  min-width: 60px;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-4);
+}

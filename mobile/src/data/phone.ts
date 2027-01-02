@@ -8,6 +8,8 @@ import { fetch } from 'expo/fetch'
 import { Linking } from 'react-native'
 import { base64, bytes, fromUtf8, utf8 } from './bytes.ts'
 import type { Core, Phone } from './core.ts'
+import { computer } from './computer.ts'
+import type { Device, News } from './update.ts'
 
 type Wire = {
   open(host: string, port: number, secure: boolean): Promise<number>
@@ -19,10 +21,25 @@ type Wire = {
   accept(id: number): Promise<number | null>
   lookup(host: string): Promise<string[]>
   records(host: string, type: number): Promise<Uint8Array>
+  mailApp(): Promise<MailApp>
+  aboutApp(id: string): Promise<void>
+  appNow(): Promise<{ version: string; code: number }>
+  mayInstall(): Promise<boolean>
+  askInstall(): Promise<void>
+  costs(): Promise<boolean>
+  wrongWith(path: string, sum: string, code: number): Promise<string>
+  near(host: string, port: number, path: string): Promise<string>
+  nearLoad(host: string, port: number, path: string, to: string, size: number): Promise<void>
+  install(path: string): Promise<'done' | 'no' | 'failed'>
 }
+/** Who opens mail links. With `ask` nobody was chosen yet. */
+export type MailApp = { who: 'keni' | 'other' | 'ask'; name: string; id: string }
 
 /** Expo Go doesn’t have it, so there can’t be any mail there. */
 const wire = requireOptionalNativeModule<Wire>('KeniNet')
+
+export const mailApp = async (): Promise<MailApp | null> => (await wire?.mailApp()) ?? null
+export const aboutApp = async (id: string) => void (await wire?.aboutApp(id))
 
 const uri = (path: string) => `file://${path.split('/').map(encodeURIComponent).join('/')}`
 const pathOf = (from: string) =>
@@ -141,6 +158,65 @@ async function start(): Promise<Phone> {
     },
   }
 }
+
+/* New versions of the app. They lie on a page that everybody can see, and nobody is told who looks. */
+
+const PAGE = 'https://github.com/itsluneri/Keni-Mail-Downloads/releases/download/phone'
+/** Only for trying it out with a page on a computer. */
+const page = () =>
+  ((__DEV__ || process.env.EXPO_PUBLIC_TRY) && (globalThis as { keniPage?: string }).keniPage) ||
+  PAGE
+const fresh = () => `${pathOf(Paths.cache.uri)}/update`
+const fileOf = ({ file }: News) => `${fresh()}/${file}`
+
+export type Installer = Device & {
+  may(): Promise<boolean>
+  ask(): Promise<void>
+  install(news: News): Promise<'done' | 'no' | 'failed'>
+}
+
+const installer = (by: Wire): Installer => ({
+  now: () => by.appNow(),
+  async news() {
+    const answer = await fetch(`${page()}/phone.json`, {
+      credentials: 'omit',
+      headers: { 'cache-control': 'no-cache' },
+    })
+    if (answer.status === 404) return null
+    if (!answer.ok) throw new Error(`The page says ${answer.status}.`)
+    return answer.json()
+  },
+  async near() {
+    const at = await computer()
+    // It can only be in the wifi.
+    if (!at || (await by.costs())) return null
+    return JSON.parse(await by.near(at.host, at.port, '/phone.json')) as unknown
+  },
+  async load(news, near, tell) {
+    files.folder(fresh())
+    const at = near ? await computer() : null
+    if (at) {
+      const look = setInterval(() => tell(files.size(fileOf(news)) / news.size), 250)
+      const { host, port } = at
+      return by
+        .nearLoad(host, port, `/${news.file}`, fileOf(news), news.size)
+        .finally(() => clearInterval(look))
+    }
+    await File.createDownloadTask(`${page()}/${news.file}`, new File(uri(fileOf(news))), {
+      onProgress: ({ bytesWritten }) => tell(bytesWritten / news.size),
+    }).downloadAsync()
+  },
+  has: (news) => files.exists(fileOf(news)) && files.size(fileOf(news)) === news.size,
+  wrong: (news) => by.wrongWith(fileOf(news), news.sha256, news.code),
+  clear() {
+    if (isFolder(fresh())) files.remove(fresh())
+  },
+  costs: () => by.costs(),
+  may: () => by.mayInstall(),
+  ask: () => by.askInstall(),
+  install: (news) => by.install(fileOf(news)),
+})
+export const updates: Installer | null = wire ? installer(wire) : null
 
 export const phone: (() => Promise<Phone>) | null = wire ? start : null
 /** The same connections, for the sync with the computer. */

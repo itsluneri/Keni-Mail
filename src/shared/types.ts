@@ -1,4 +1,5 @@
 import type { Away } from './away.ts'
+import type { Wanted } from './custom.ts'
 import type { Facts, Warning } from './health.ts'
 import type { Answer, Invite } from './invite.ts'
 import type { Rule } from './rules.ts'
@@ -50,6 +51,7 @@ export type View =
   | { kind: 'needs' }
   | { kind: 'label'; id: number }
   | { kind: 'search'; query: string }
+  | { kind: 'custom'; want: Wanted }
 
 export type SyncState = 'connecting' | 'syncing' | 'ready' | 'offline' | 'auth'
 
@@ -312,7 +314,13 @@ export type Undo = {
   seen: number
   starred: number
   done?: number
+  /** Which mail it was. The server can give it another row while it moves. */
+  mail?: string
+  account?: number
 }[]
+
+/** One part of a list that has no end yet: what comes after a certain conversation, and maybe only what is unread. */
+export type Part = { unread?: boolean; after?: { at: number; id: string } | undefined }
 
 export type Ability = 'read' | 'sort' | 'write' | 'send' | 'delete' | 'files' | 'setup'
 export type Allow = 'off' | 'ask' | 'on'
@@ -571,13 +579,23 @@ export type EngineApi = {
   removeAccount(id: number): Promise<void>
   /** `only` is one other address of the account. Then it’s just the mail to and from there. */
   counts(accountId: number, only?: string): Counts
-  threads(accountId: number, view: View, limit: number, sort?: Sort, only?: string): ThreadPage
+  /** How many conversations with unread mail are in there. */
+  unreadIn(accountId: number, view: View, only?: string): number
+  threads(
+    accountId: number,
+    view: View,
+    limit: number,
+    sort?: Sort,
+    only?: string,
+    part?: Part,
+  ): ThreadPage & { waiting: boolean }
   older(accountId: number, view: View): Promise<boolean>
   searchServer(accountId: number, query: string): Promise<number>
   thread(accountId: number, threadId: string): Thread | null
   inline(messageId: number): Promise<Record<string, string>>
   act(threadIds: string[], action: Action): Undo
-  undo(token: Undo): void
+  /** Gives back how many mails couldn’t be found any more. */
+  undo(token: Undo): number
   snooze(threadIds: string[], until: number): Undo
   categorize(accountId: number, address: string, category: Category | null): void
   subscriptions(accountId: number): Subscription[]

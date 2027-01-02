@@ -19,6 +19,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { AccountLabel, accountIcon, IconPick, setIcon } from './account-icon.tsx'
 import { Add } from './add.tsx'
 import { Ask } from './ask.tsx'
+import { BoxPane } from './box.tsx'
 import { Cards, tell, tells } from './cards.tsx'
 import { Dialog, Drawer, useLinger } from './controls.tsx'
 import { desk, openSettings, ui } from './desk.ts'
@@ -82,7 +83,8 @@ function Page() {
   const now = settings.use()
   const { panel, finder, asks } = ui.use()
   const ai = useThinks()
-  const { folders, owners, layout } = now
+  const { folders, owners, layout, customs } = now
+  const mades = customs.map(({ name }) => name)
   const side = layout === 'side'
   const accounts = useMemo(() => ['All', ...places(owners)], [owners])
   // Right before the mailboxes change sides, one last look at where they are.
@@ -99,7 +101,7 @@ function Page() {
   const [syncs, setSyncs] = useState(0)
   const setBoxes = (row: string[]) => settings.save({ row })
   const isReal = (name: string) =>
-    BOXES.includes(name) || folders.some((folder) => folder.name === name)
+    BOXES.includes(name) || mades.includes(name) || folders.some((folder) => folder.name === name)
   const boxes = now.row.filter(isReal)
   // Somebody has taken the account out, or the folder one is in.
   if (!accounts.includes(account)) setAccount('All')
@@ -211,7 +213,7 @@ function Page() {
       setLeft(left + 1)
     }
     if (name === box) return setHome(home + 1)
-    const all = side ? [...boxes, ...BOXES] : boxTabs
+    const all = side ? [...boxes, ...BOXES, ...mades] : boxTabs
     const next = all.indexOf(name)
     setWay(next >= 0 && next < all.indexOf(box) ? 'back' : 'on')
     // Only the permanent tabs share a sliding card. A temporary mailbox takes its card with it.
@@ -311,7 +313,7 @@ function Page() {
     if (kind === 'more')
       return moreMenu({
         side,
-        boxes: BOXES.filter((one) => !boxes.includes(one)),
+        boxes: [...BOXES, ...mades].filter((one) => !boxes.includes(one)),
         folders: folders.filter((one) => !boxes.includes(one.name)),
         box,
         go,
@@ -368,6 +370,7 @@ function Page() {
           else hide(name)
         }),
       folder: folders.some((one) => one.name === name),
+      own: customs.find((one) => one.name === name)?.id,
     })
   }
 
@@ -511,7 +514,7 @@ function Page() {
       <Drawer open={side} className="side-drawer">
         <Side
           mine={boxes.map(boxOf)}
-          others={BOXES.filter((one) => !boxes.includes(one)).map(boxOf)}
+          others={[...BOXES, ...mades].filter((one) => !boxes.includes(one)).map(boxOf)}
           folders={folders
             .filter((one) => !boxes.includes(one.name))
             .map(({ name }) => boxOf(name))}
@@ -643,9 +646,11 @@ function Dialogs() {
       panel:
         panel?.name === 'sync'
           ? { name: 'settings', tab: 'phone' }
-          : panel?.name === 'add' && panel.back
-            ? { name: 'settings', tab: 'accounts' }
-            : undefined,
+          : panel?.name === 'box' && panel.back
+            ? { name: 'settings', tab: 'view', inside: 'row' }
+            : panel?.name === 'add' && panel.back
+              ? { name: 'settings', tab: 'accounts' }
+              : undefined,
     })
   return (
     <>
@@ -667,6 +672,18 @@ function Dialogs() {
       {shown?.name === 'sync' && (
         <Dialog key="sync" label="Sync with your phone" wide={340} gone={!panel} close={leave}>
           <SyncPane leave={leave} />
+        </Dialog>
+      )}
+      {shown?.name === 'box' && (
+        <Dialog
+          key="box"
+          label={shown.id ? 'Edit mailbox' : 'New mailbox'}
+          wide={560}
+          tall={526}
+          gone={!panel}
+          close={leave}
+        >
+          <BoxPane id={shown.id} leave={leave} />
         </Dialog>
       )}
       {shown?.name === 'news' && (

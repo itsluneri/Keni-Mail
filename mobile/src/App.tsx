@@ -10,8 +10,10 @@ import { BackHandler, Keyboard, StyleSheet, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { listenToLinks } from './data/links.ts'
 import {
   closeMail,
+  closeSub,
   get,
   goTab,
   goView,
@@ -22,10 +24,13 @@ import {
   set,
   useApp,
   type State,
+  type Sub,
 } from './data/store.ts'
 import type { Draft } from './data/types.ts'
+import { startUpdates } from './data/updates.ts'
 import { AccountPage } from './screens/AccountPage.tsx'
 import { AddAccount } from './screens/AddAccount.tsx'
+import { BoxPage } from './screens/BoxPage.tsx'
 import { BoxesPage } from './screens/BoxesPage.tsx'
 import { Compose, closer } from './screens/Compose.tsx'
 import { Hello } from './screens/Hello.tsx'
@@ -45,8 +50,10 @@ import { Slide } from './shell/Slide.tsx'
 import { Toasts } from './shell/Toasts.tsx'
 import { leaving } from './shell/stage.ts'
 import { useKept } from './shell/kept.ts'
+import { nameOfLayer, useLayers } from './shell/layers.ts'
 import { step } from './shell/step.ts'
 import { ThemeProvider, useTheme } from './theme/theme.tsx'
+import type { IconName } from './ui/Icon.tsx'
 
 void SplashScreen.preventAutoHideAsync().catch(() => {})
 
@@ -59,7 +66,7 @@ export function App() {
   const [settled, setSettled] = useState(false)
   useEffect(() => {
     void loadSettings().finally(() => setSettled(true))
-    void refresh().then(listen)
+    void refresh().then(listen).then(listenToLinks).then(startUpdates)
   }, [])
   const ready = settled && (fonts || !!failed)
   useEffect(() => {
@@ -86,7 +93,7 @@ function nearest({ sheet, looking, writing, open, sub, settingsOpen, selected, .
   if (writing) return () => closer.current?.()
   if (sub)
     return () => {
-      if (!step.current?.()) set({ sub: null })
+      if (!step.current?.()) closeSub()
     }
   if (settingsOpen) return () => set({ settingsOpen: false })
   if (open) return () => closeMail()
@@ -135,9 +142,10 @@ function Stage() {
         {empty ? <Hello /> : <Home />}
       </View>
       <OpenMail />
-      <Writing />
       <OpenSettings />
       <OpenSub />
+      {/* One can also write from the settings, so it lies above them. */}
+      <Writing />
       <Viewer />
       <Toasts />
       <BackArrow />
@@ -146,23 +154,25 @@ function Stage() {
   )
 }
 
+/** A mail that was opened out of another one lies on top of it, and going back leads to that. */
 function OpenMail() {
   const open = useApp((s) => s.open)
-  const [kept, forget] = useKept(open)
-  if (!kept) return null
-  return (
+  const trail = useApp((s) => s.trail)
+  const [all, forget] = useLayers(open ? [...trail, open] : trail)
+  return all.map((one) => (
     <Slide
-      open={!!open}
-      ground="sheet"
+      key={nameOfLayer(one)}
+      open={one === open || trail.includes(one)}
+      covered={one !== open}
       onBack={() => closeMail()}
       onGone={() => {
-        forget()
+        forget(one)
         mailClosed()
       }}
     >
-      <Mail key={kept.id} open={kept} />
+      <Mail open={one} />
     </Slide>
-  )
+  ))
 }
 
 function Writing() {
@@ -176,6 +186,15 @@ function Writing() {
   return <Paper key={kept.id} draft={kept} open={!!writing} onGone={forget} />
 }
 
+/** What the buttons look like that the page to write on grows out of. */
+const BUTTONS: Record<string, { icon?: IconName; label: string }> = {
+  main: { icon: 'write', label: 'Write' },
+  reply: { icon: 'reply', label: 'Reply' },
+  nudge: { icon: 'reply', label: 'Remind' },
+  all: { label: 'Reply all' },
+  forward: { label: 'Forward' },
+}
+
 function Paper({ draft, open, onGone }: { draft: Draft; open: boolean; onGone: () => void }) {
   const theme = useTheme()
   const now = useApp((s) => s.from)
@@ -183,20 +202,22 @@ function Paper({ draft, open, onGone }: { draft: Draft; open: boolean; onGone: (
   // A draft is a mail like any other, it comes in from the side.
   if (from === 'list')
     return (
-      <Slide open={open} ground="sheet" onBack={() => closer.current?.()} onGone={onGone}>
+      <Slide open={open} onBack={() => closer.current?.()} onGone={onGone}>
         <Compose start={draft} />
       </Slide>
     )
-  const reply = from === 'reply'
+  const button = BUTTONS[from] ?? BUTTONS.main!
   return (
     <Grow
       open={open}
       from={from}
-      color={theme.fill}
+      color={theme[button.icon ? 'fill' : 'tone']}
+      round={from === 'main' ? 19 : 24}
       face={(wide) => (
         <MainFace
-          icon={reply ? 'reply' : 'write'}
-          label={wide ? (reply ? 'Reply' : 'Write') : undefined}
+          icon={button.icon}
+          label={wide || !button.icon ? button.label : undefined}
+          color={button.icon ? 'onFill' : 'onTone'}
         />
       )}
       onBack={() => closer.current?.()}
@@ -226,35 +247,44 @@ function OpenSettings() {
 
 function OpenSub() {
   const sub = useApp((s) => s.sub)
-  const [kept, forget] = useKept(sub)
+  const below = useApp((s) => s.below)
+  const [all, forget] = useLayers([below, sub].filter((one) => !!one))
   useEffect(() => {
-    if (!sub) Keyboard.dismiss()
+    Keyboard.dismiss()
   }, [sub])
-  if (!kept) return null
-  return (
+  return all.map((one) => (
     <Slide
-      open={!!sub}
+      key={nameOfLayer(one)}
+      open={one === sub || one === below}
+      covered={one !== sub}
       onBack={() => {
         if (step.current?.()) return false
-        set({ sub: null })
+        closeSub()
       }}
-      onGone={forget}
+      onGone={() => forget(one)}
     >
-      {kept.kind === 'add' ? (
-        <AddAccount />
-      ) : kept.kind === 'boxes' ? (
-        <BoxesPage />
-      ) : kept.kind === 'lists' ? (
-        <Lists />
-      ) : kept.kind === 'scan' ? (
-        <Scan />
-      ) : kept.kind === 'synced' ? (
-        <Synced fresh={kept.fresh} />
-      ) : (
-        <AccountPage id={kept.id} />
-      )}
+      <SubPage of={one} />
     </Slide>
-  )
+  ))
+}
+
+function SubPage({ of }: { of: Sub }) {
+  switch (of.kind) {
+    case 'add':
+      return <AddAccount />
+    case 'boxes':
+      return <BoxesPage />
+    case 'box':
+      return <BoxPage id={of.id} />
+    case 'lists':
+      return <Lists />
+    case 'scan':
+      return <Scan />
+    case 'synced':
+      return <Synced fresh={of.fresh} />
+    case 'account':
+      return <AccountPage id={of.id} />
+  }
 }
 
 const styles = StyleSheet.create({
