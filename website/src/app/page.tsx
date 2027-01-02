@@ -7,6 +7,7 @@ import { Features } from "@/components/Features";
 import { DarkLines, HeroGuideLines, SheetLines } from "@/components/GuideLines";
 import { HeroGradient } from "@/components/HeroGradient";
 import { HeroVideo } from "@/components/HeroVideo";
+import { AppJsonLd } from "@/components/JsonLd";
 import { Phones } from "@/components/Phones";
 import { Pricing } from "@/components/Pricing";
 import { Privacy } from "@/components/Privacy";
@@ -18,6 +19,7 @@ import { Story } from "@/components/Story";
 export default function Home() {
   return (
     <>
+      <AppJsonLd />
       <SiteHeader overHero />
       <main className="flex flex-1 flex-col bg-dark">
         {/* At least 3rem short of the screen. The bottom padding puts the video on the guide line */}
