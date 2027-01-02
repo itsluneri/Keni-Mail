@@ -100,6 +100,13 @@ export function freeze(from: HTMLElement, copy: HTMLElement) {
   ]
   const now = all(from).map(seen)
   all(copy).forEach((one, nth) => Object.assign(one.style, now[nth]))
+  // The upright lines of a window only exist in the style (add.css).
+  const windows = copy.querySelectorAll<HTMLElement>('.add-window')
+  from
+    .querySelectorAll('.add-window')
+    .forEach((one, nth) =>
+      windows[nth]!.style.setProperty('--seen', getComputedStyle(one, '::before').opacity),
+    )
   // What somebody has typed isn't copied along.
   const typed = from.querySelectorAll<HTMLInputElement>('input, textarea')
   copy

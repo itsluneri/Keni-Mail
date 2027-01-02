@@ -304,12 +304,14 @@ function Viewer(props: { files: Attachment[]; first: Attachment; gone: () => voi
     for (const run of it.getAnimations()) run.cancel()
     const end = near ? undefined : small()
     const last = { fill: 'forwards' } as const
-    it.animate(end ? [now, end] : { scale: [scale, '0.96'] }, {
+    it.animate(end ? [now, end] : { translate: [translate, translate], scale: [scale, '0.96'] }, {
       ...(end ? MOVE : FADE),
       ...last,
     }).onfinish = props.gone
     if (!end || !picture)
       it.animate({ opacity: [opacity, '0'] }, { ...(end ? LATE : FADE), fill: 'both' })
+    // The next picture may still be coming in. It goes on with that on its way back.
+    else if (opacity !== '1') it.animate({ opacity: [opacity, '1'] }, FADE)
   }
   const go = (to: number) => {
     const next = files[to]

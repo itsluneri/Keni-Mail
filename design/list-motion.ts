@@ -21,6 +21,7 @@ export function play(sheet: HTMLElement, before: Map<HTMLElement, DOMRect>) {
   const seen = (box: DOMRect) => box.bottom > view.top - 60 && box.top < view.bottom + 60
   const now = new Map(all.map((part) => [part, part.getBoundingClientRect()]))
 
+  const gone: HTMLElement[] = []
   for (const [part, was] of before) {
     const box = now.get(part)
     if (box) {
@@ -31,12 +32,15 @@ export function play(sheet: HTMLElement, before: Map<HTMLElement, DOMRect>) {
       part.removeAttribute('id')
       part.style.cssText = `position: absolute; left: ${was.left - base.left}px; top: ${was.top - base.top}px; width: ${was.width}px; z-index: -1; margin: 0`
       sheet.append(part)
-      // It may still be coming in, and then it goes from there.
-      const { opacity } = getComputedStyle(part)
-      part.animate({ opacity: [opacity, '0'] }, { ...FADE, fill: 'forwards' }).onfinish = () =>
-        part.remove()
+      gone.push(part)
     }
   }
+  // They may still be coming in, and then they go from there.
+  const looks = gone.map((part) => getComputedStyle(part).opacity)
+  gone.forEach((part, nth) => {
+    part.animate({ opacity: [looks[nth]!, '0'] }, { ...FADE, fill: 'forwards' }).onfinish = () =>
+      part.remove()
+  })
   for (const [part, box] of now) {
     if (before.has(part) || !seen(box)) continue
     part.animate({ opacity: [0, 1] }, LATE)

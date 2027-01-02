@@ -109,7 +109,9 @@ export function vanish(tag: HTMLElement) {
   copy.removeAttribute('data-tag')
   copy.removeAttribute('aria-current')
   copy.style.cssText = `position: absolute; left: ${tag.offsetLeft}px; top: ${tag.offsetTop}px; z-index: -1; pointer-events: none`
-  const { opacity } = getComputedStyle(tag)
+  // It may still be growing or on its way.
+  const { opacity, scale, translate } = getComputedStyle(tag)
+  Object.assign(copy.style, { scale, translate })
   tag.parentElement!.append(copy)
   copy.animate({ opacity: [opacity, '0'] }, { ...FADE, fill: 'forwards' }).onfinish = () =>
     copy.remove()
