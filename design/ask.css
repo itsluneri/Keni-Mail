@@ -17,8 +17,9 @@
 
 /* Reserve the open drawer's space for the preview only. The list container shrinks
    as the drawer grows, so the timestamp follows its edge and the fade stays put.
-   The list excludes the window insets (16px) and its scrollbar (8px). */
-@media (width > 860px) {
+   The list excludes the window insets (16px) and its scrollbar (8px). In a smaller window there would be hardly
+   anything left to read, and there the words use all the room there is. */
+@media (width > 1400px) {
   .card[data-ai] {
     --open-list: calc(100vw - 24px - var(--ask-width));
   }

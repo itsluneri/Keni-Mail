@@ -190,6 +190,8 @@ type Page = {
   /** What is open below its line. Always only one, so the page stays short. */
   open: string | undefined
   turn: (name: string) => void
+  /** Looking for the AI on this computer takes so long that one should hear about it. */
+  slow: boolean
 }
 
 /** Everything one can decide, on six short pages. */
@@ -203,6 +205,13 @@ export function Prefs({ at, leave }: { at: { tab?: Tab; inside?: string }; leave
   const { undo, just } = useUndo()
   const { ai, brain, keys, owners, license } = settings.use()
   const { state } = mind.use()
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    setSlow(false)
+    if (state !== 'looking') return
+    const waits = setTimeout(() => setSlow(true), 900)
+    return () => clearTimeout(waits)
+  }, [state, brain])
   const { all: apps } = aiApps.use()
   useEffect(() => void source.lookApps?.().catch(() => {}), [])
   useLayoutEffect(() => {
@@ -238,7 +247,7 @@ export function Prefs({ at, leave }: { at: { tab?: Tab; inside?: string }; leave
     setSeen(at)
     if (at.tab) go(at.tab, at.inside)
   }
-  const now = { open, turn: (name: string) => setOpen(open === name ? undefined : name) }
+  const now = { open, slow, turn: (name: string) => setOpen(open === name ? undefined : name) }
   const { update } = gate.use()
   return (
     <>
@@ -274,6 +283,7 @@ export function Prefs({ at, leave }: { at: { tab?: Tab; inside?: string }; leave
                 brain,
                 brain !== 'local' && keys[brain],
                 state,
+                slow,
                 owners.length,
                 !!license,
                 apps.map((one) => one.id + (one.state === 'missing')),
@@ -1633,7 +1643,7 @@ const Allowed = ({ open, turn }: Page) => {
 }
 
 function Ai(page: Page) {
-  const { open, turn } = page
+  const { open, turn, slow } = page
   const now = settings.use()
   const { ai, brain, keys } = now
   const [checks, setChecks] = useState(false)
@@ -1695,7 +1705,8 @@ function Ai(page: Page) {
           />
         </Line>
       ) : !cloud && mind.get().state !== 'ready' ? (
-        <Setup key={`setup ${mind.get().state}`} />
+        // What stands there only for a moment would just flash.
+        (mind.get().state !== 'looking' || slow) && <Setup key={`setup ${mind.get().state}`} />
       ) : (
         <Line key="model" label="Model">
           <Pick

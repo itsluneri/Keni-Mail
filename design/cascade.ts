@@ -51,11 +51,21 @@ const CARRIES = '.phone-top'
 /** Small ones in a row follow each other twice as fast. */
 const QUICK = '.digits > *, .kinds > *'
 
+/** Doesn't move like words do. Thin lines only fade, or glide to their new place (add.tsx). */
+const STAYS = '.foot-blur, .paper-blur, .add-line, [data-goes]'
+
+/** The thin lines of a window come and go without moving and without a blur. */
+function lines(root: HTMLElement, seen: [number, number], time: KeyframeAnimationOptions) {
+  for (const one of root.querySelectorAll('.add-line')) one.animate({ opacity: seen }, time)
+  for (const one of root.querySelectorAll('.add-window'))
+    one.animate({ opacity: seen }, { ...time, pseudoElement: '::before' })
+}
+
 /** Everything that moves for itself, in the order in which one reads it. */
 function pieces(root: HTMLElement) {
   const found: HTMLElement[] = []
   const look = (one: Element) => {
-    if (!(one instanceof HTMLElement) || one.matches('.foot-blur, .paper-blur, [data-goes]')) return
+    if (!(one instanceof HTMLElement) || one.matches(STAYS)) return
     const holds = one.matches(HOLDS) || !!one.querySelector('.dialog-head')
     if (!holds) found.push(one)
     if (holds || one.matches(CARRIES)) for (const child of one.children) look(child)
@@ -89,6 +99,7 @@ export function leave(copy: HTMLElement, way: 1 | -1, pace = PAGE) {
   let end: Animation | undefined
   // First look at all of them, then move them. The other way round, every look would work out the page again.
   const before = all.map(seen)
+  lines(copy, [1, 0], { duration: pace.goes, fill: 'both' })
   all.forEach((one, nth) => {
     const was = before[nth]!
     const from = way > 0 ? nth : all.length - 1 - nth
@@ -112,6 +123,7 @@ export function come(
   but: (Element | null)[] = [],
 ) {
   if (still()) return
+  lines(root, [0, 1], { duration: pace.comes, delay: pace.first, fill: 'backwards' })
   const room = (root.closest('.dialog, .menu, .paper') ?? root).getBoundingClientRect()
   const all = pieces(root).filter(
     (one) =>

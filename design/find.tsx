@@ -445,9 +445,7 @@ export function Find({
                         {row.value ? row.filter.word : <b>{match(row.filter.label, text)}</b>}
                       </span>
                     )}
-                    {row.value && (row.filter || waiting) && (
-                      <b>{match(row.value, text)}</b>
-                    )}
+                    {row.value && (row.filter || waiting) && <b>{match(row.value, text)}</b>}
                     {row.value && !row.filter && !waiting && <b>Search for “{row.value}”</b>}
                     {row.more && <small>{row.more}</small>}
                   </button>

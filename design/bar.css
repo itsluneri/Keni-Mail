@@ -25,7 +25,8 @@
   position: absolute;
   /* Above whatever is being written, and in the middle of what stands next to the list. */
   bottom: calc(var(--low) + var(--writing, 0px));
-  left: calc(50% + var(--left, 0px) / 2 - 340px);
+  /* On a whole pixel, or its words and its edge get blurry at every other width of the window. */
+  left: round(calc(50% + var(--left, 0px) / 2 - 340px), 1px);
   z-index: 6;
   width: 680px;
   height: 42px;
@@ -164,6 +165,11 @@
   height: 42px;
 }
 
+/* Its ends are half circles, just like those of its shadow. */
+.bar :is(.bar-edge, .bar-face) {
+  --k: calc(var(--q) * 0.448);
+}
+
 .bar-edge {
   --l: var(--side);
   --r: var(--side);
@@ -177,7 +183,7 @@
   --r: calc(var(--side) + 1px);
   --t: 1px;
   --b: 1px;
-  --q: 19.6px;
+  --q: 20px;
   display: grid;
   place-items: center;
   background: var(--raised);

@@ -250,6 +250,8 @@ type Left = {
   /** What stood on the gray base below it. */
   foot: HTMLElement | undefined
   logo: DOMRect | undefined
+  /** How high the line below the title was. */
+  line: number | undefined
   step: Step
 }
 
@@ -263,7 +265,13 @@ function copyOf(page: HTMLElement, step: Step, from: Element | null): Left {
   copy.querySelectorAll('input').forEach((one, nth) => (one.value = typed[nth]!.value))
   copy.style.width = `${page.offsetWidth}px`
   const foot = page.closest('.dialog')?.querySelector('.dialog-base')?.cloneNode(true)
-  return { copy, foot: foot as HTMLElement | undefined, logo: logo?.getBoundingClientRect(), step }
+  return {
+    copy,
+    foot: foot as HTMLElement | undefined,
+    logo: logo?.getBoundingClientRect(),
+    line: page.querySelector('.add-line')?.getBoundingClientRect().top,
+    step,
+  }
 }
 
 const tile = (page: HTMLElement, name: string) =>
@@ -271,7 +279,7 @@ const tile = (page: HTMLElement, name: string) =>
 
 /** One step makes room for the next like one window does for another (cascade.ts), and the logo somebody has clicked
     goes on to its place in the next one. */
-function turnTo(page: HTMLElement, { copy, foot: under, logo, step }: Left) {
+function turnTo(page: HTMLElement, { copy, foot: under, logo, line, step }: Left) {
   const way = page.querySelector('.add-back') ? 1 : -1
   copy.className = 'add-left'
   copy.dataset.goes = ''
@@ -280,6 +288,13 @@ function turnTo(page: HTMLElement, { copy, foot: under, logo, step }: Left) {
   // The button to close it is the same one in both.
   const close = '.dialog-head > [aria-label="Close"]'
   copy.querySelector<HTMLElement>(close)?.style.setProperty('visibility', 'hidden')
+  // The lines are the same ones too. The one below the title glides to where that ends now.
+  for (const one of [copy, under]) one?.querySelector('.add-line')?.remove()
+  const now = page.querySelector('.add-line')
+  if (now && line !== undefined) {
+    const by = line - now.getBoundingClientRect().top
+    now.animate({ translate: [`0 ${by}px`, '0 0'] }, GROW)
+  }
   calm(page)
   const last = leave(copy, way)
   if (last) last.onfinish = () => copy.remove()
@@ -287,7 +302,7 @@ function turnTo(page: HTMLElement, { copy, foot: under, logo, step }: Left) {
   if (dialog && under) {
     under.classList.add('add-left-foot')
     under.inert = true
-    dialog.append(under)
+    ;(dialog.querySelector('.add-window') ?? dialog).append(under)
     const gone = leave(under, way)
     if (gone) gone.onfinish = () => under.remove()
   }
@@ -299,9 +314,12 @@ function turnTo(page: HTMLElement, { copy, foot: under, logo, step }: Left) {
   come(page, way, undefined, [head, carries])
   for (const part of [head, carries === head ? null : carries])
     for (const one of part?.children ?? [])
-      if (one !== lands && !one.matches('[aria-label="Close"]'))
+      if (one !== lands && !one.matches('[aria-label="Close"], .add-line'))
         appear(one as HTMLElement, way > 0 ? 130 : 90, way)
-  const foot = dialog?.querySelectorAll<HTMLElement>('.dialog-in > .dialog-base > *') ?? []
+  const foot =
+    dialog?.querySelectorAll<HTMLElement>(
+      '.dialog-in .dialog-base:not(.add-left-foot) > :not(.add-line)',
+    ) ?? []
   for (const one of foot) appear(one, way > 0 ? 300 : 220, way)
   if (!lands) return
   const at = lands.getBoundingClientRect()
