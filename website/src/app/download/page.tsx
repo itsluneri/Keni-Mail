@@ -9,13 +9,13 @@ export const metadata = pageMetadata(
   {
     title: "Download",
     description:
-      "The newest version of Keni, for Mac, Windows and Linux. Updates are included.",
+      "The newest version of Keni, for Windows and Android. Updates are included.",
   },
   {
     picture: PICTURES.home,
     search: {
-      title: "Download for Mac, Windows and Linux",
-      description: `Download the newest version of Keni, the private email client for Mac, Windows and Linux. Try everything for ${FACTS.trialDays} days, without a card.`,
+      title: "Download for Windows and Android",
+      description: `Download the newest version of Keni, the private email client for Windows and Android. Try everything for ${FACTS.trialDays} days, without a card.`,
     },
   },
 );

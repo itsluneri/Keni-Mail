@@ -7,6 +7,9 @@ const FILES = `https://github.com/${REPO}/releases/download/`;
 // The same without the limit that GitHub has for its API. The app reads these for its updates.
 const LISTS = `https://github.com/${REPO}/releases/latest/download/`;
 
+// The app for Android. Its version and its file are in a release of their own, which phones read for their updates.
+const PHONE = `${FILES}phone/`;
+
 const KINDS = {
   "mac-apple": /arm64\.dmg$/i,
   "mac-intel": /(x64|intel)\.dmg$/i,
@@ -83,10 +86,24 @@ async function fromLists() {
   );
 }
 
+async function phone() {
+  const answer = await ask(`${PHONE}phone.json`, "application/json");
+  if (!answer.ok) return [];
+  const { version, file, size } = await answer.json();
+  // Only a plain name, so it can't lead anywhere else
+  if (!/^[\w.-]+\.apk$/.test(file) || !/^[\d.]+$/.test(version)) return [];
+  return [{ id: "android", size: Number(size), version, url: PHONE + file }];
+}
+
 async function latest() {
   if (known.found && Date.now() - known.at < FRESH) return known.found;
   try {
-    const found = await fromApi().catch(fromLists);
+    const [found, mobile] = await Promise.all([
+      fromApi().catch(fromLists),
+      // Without it the computers still get theirs
+      phone().catch(() => []),
+    ]);
+    found.files.push(...mobile);
     known = { at: Date.now(), found };
   } catch (error) {
     console.error(error);
@@ -99,7 +116,11 @@ async function latest() {
 export async function downloads() {
   const { version, day, files } = await latest();
   return Response.json(
-    { version, day, files: files.map(({ id, size }) => ({ id, size })) },
+    {
+      version,
+      day,
+      files: files.map(({ id, size, version }) => ({ id, size, version })),
+    },
     {
       headers: {
         "cache-control": "public, max-age=300",
