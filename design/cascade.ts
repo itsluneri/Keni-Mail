@@ -87,8 +87,10 @@ export function leave(copy: HTMLElement, way: 1 | -1, pace = PAGE) {
   // The ones nearest to what comes go last, but one only feels that, nobody has to wait for it.
   const step = Math.min(8, 50 / all.length)
   let end: Animation | undefined
+  // First look at all of them, then move them. The other way round, every look would work out the page again.
+  const before = all.map(seen)
   all.forEach((one, nth) => {
-    const was = seen(one)
+    const was = before[nth]!
     const from = way > 0 ? nth : all.length - 1 - nth
     const time = { duration: pace.goes, delay: from * step, fill: 'both' as const }
     one.animate({ filter: [was.filter, GONE.filter] }, { ...time, easing: 'ease-out' })

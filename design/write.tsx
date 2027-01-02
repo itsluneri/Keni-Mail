@@ -2,6 +2,7 @@ import './write.css'
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as Key,
@@ -78,8 +79,14 @@ export const TOPICS = [
 const SYSTEM = `Keni Mail ${VERSION} on ${/Windows|Mac|Linux/.exec(navigator.userAgent)?.[0] ?? 'this computer'}`
 
 /** Only the signature, or nothing at all. */
-const isBlank = (html: string) =>
-  !wordsOf(html) && !/<(img|li|blockquote|pre|hr|h[1-4])\b/i.test(html)
+const looksBlank = (html: string) =>
+  !/<(img|li|blockquote|pre|hr|h[1-4])\b/i.test(html) && !wordsOf(html)
+/** With every letter a few ask the same about the same mail, and it takes longer the longer that is. */
+let asked = { html: '', blank: true }
+const isBlank = (html: string) => {
+  if (asked.html !== html) asked = { html, blank: looksBlank(html) }
+  return asked.blank
+}
 /** Nothing in it that would be missed. */
 export const isEmpty = ({ html, files, subject, to, threadId }: Draft) =>
   isBlank(html) &&
@@ -156,6 +163,8 @@ export function Write(props: {
       if (box.current && !box.current.inert) props.tall(box.current.offsetHeight + 12)
     }
   }, [expanded])
+  // To clean a long mail takes a while. It is the same one with every letter that is typed above it.
+  const below = useMemo(() => (quote ? cleanSimple(draft.quote) : ''), [quote, draft.quote])
   const latest = useRef(draft)
   useLayoutEffect(() => {
     latest.current = draft
@@ -746,7 +755,7 @@ export function Write(props: {
                       {quote && (
                         <div
                           className="prose write-quote"
-                          dangerouslySetInnerHTML={{ __html: cleanSimple(draft.quote) }}
+                          dangerouslySetInnerHTML={{ __html: below }}
                         />
                       )}
                     </>

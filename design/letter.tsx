@@ -26,6 +26,7 @@ import type { Said, What } from './list.tsx'
 import { hasLogo, Logo } from './logo.tsx'
 import type { Mail } from './mails.ts'
 import { FADE, MOVE, still } from './motion.ts'
+import { useRoom } from './room.ts'
 import { settings } from './settings.ts'
 import { Sign, type SignName } from './signs.tsx'
 import { source } from './source.ts'
@@ -110,6 +111,8 @@ export function Letter(props: {
   const { role } = thread
   const own = useRef<HTMLElement>(null)
   const page = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  useRoom(sheet, true)
   const [past, setPast] = useState(false)
   const [far, setFar] = useState('')
   const off = isOff(thread)
@@ -160,7 +163,7 @@ export function Letter(props: {
       inert={!!goes}
     >
       <div ref={page} className="letter-page" tabIndex={-1}>
-        <div className="letter-sheet">
+        <div ref={sheet} className="letter-sheet">
           <div className="letter-bar">
             <Tool icon="left" label="Back" hint="Esc" onClick={does.back} />
             <Tool

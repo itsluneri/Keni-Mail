@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { FADE, MOVE, still } from './motion.ts'
+import { useRoom } from './room.ts'
 
 /** Until the last button has come to rest after the bar sprang up. */
 const RISE = 760
@@ -40,6 +41,7 @@ export function Bar(props: {
   const said = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const was = useRef(high)
+  useRoom(box, !!now)
   useLayoutEffect(() => {
     if (was.current === high) return
     was.current = high

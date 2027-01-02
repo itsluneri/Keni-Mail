@@ -222,6 +222,19 @@ export function Pick(props: { label: string; now: ReactNode; content: Content })
   )
 }
 
+/** The page behind a dialog doesn't answer, and what had the cursor there gets it back. When one dialog turns into
+    the next, all of that stays as it is: to let go of the page and take it again would work out every mail on it
+    twice, right when things start to move. */
+const PAGE = '#root > :is(.row, .drawer, .card)'
+let dialogs = 0
+let behind: { last: Element | null } | undefined
+function letGo() {
+  const held = behind
+  behind = undefined
+  for (const one of document.querySelectorAll<HTMLElement>(PAGE)) one.inert = false
+  if (held?.last instanceof HTMLElement) held.last.focus({ preventScroll: true })
+}
+
 /** Stands in the middle of the window until one is done with it. If another one comes instead, the card stays and
     turns into that one. */
 export function Dialog(props: {
@@ -248,16 +261,17 @@ export function Dialog(props: {
       for (const run of it.getAnimations()) run.cancel()
       morph(from, { box: it, inside: within, card: it, ground: it, middle: true })
     }
-    const last = document.activeElement
+    dialogs++
+    behind ??= { last: document.activeElement }
     const first = it.querySelector<HTMLElement>('[data-first]')
     ;(first ?? it).focus({ preventScroll: true })
     // The keys stay in here for as long as it is there.
-    const rest = document.querySelectorAll<HTMLElement>('#root > :is(.row, .drawer, .card)')
-    for (const one of rest) one.inert = true
+    for (const one of document.querySelectorAll<HTMLElement>(PAGE)) one.inert = true
     return () => {
       if (!now.current.gone) handOver(it, within)
-      for (const one of rest) one.inert = false
-      if (last instanceof HTMLElement) last.focus({ preventScroll: true })
+      dialogs--
+      // The next one comes in the same moment, or not at all.
+      queueMicrotask(() => !dialogs && behind && letGo())
     }
   }, [])
   // Escape also works when nothing in it has the cursor.
