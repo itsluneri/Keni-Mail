@@ -31,10 +31,19 @@
   inset: 0;
   overflow: clip;
   border-radius: 15px;
-  background: var(--button);
-  box-shadow: inset 0 0 0 1px var(--plain-rim);
   opacity: calc(1 - var(--lens));
   transition: background-color var(--fade);
+}
+
+/* With something in it, it is a field. Without, it is a button like those next to it, with a card only below the
+   mouse. */
+.find[data-kept] .find-origin {
+  background: var(--button);
+  box-shadow: inset 0 0 0 1px var(--plain-rim);
+}
+
+.find:not([data-kept], [data-open], [data-moving]) .find-origin > .tab:first-child:not(:hover) {
+  color: var(--ink-4);
 }
 
 .find[data-kept] .find-origin:hover {

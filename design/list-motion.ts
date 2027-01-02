@@ -67,12 +67,12 @@ export const isSlim = (place: Place) => place === 'docked' || place === 'near'
 const DRAWER = 'drawer'
 /** It sets off gently and is fastest where it leaves, so nobody waits for its end. */
 const GO = { duration: 220, easing: 'cubic-bezier(0.5, 0, 0.8, 0.4)' }
-const DRAW = { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+const DRAW = { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
 /** What is in the drawer glides in after it, one line after the other, and gets clear on the way. */
-const LINE = { duration: 500, easing: DRAW.easing }
-const SEEN = { duration: 280, easing: 'ease-out' }
+const LINE = { duration: 380, easing: DRAW.easing }
+const SEEN = { duration: 220, easing: 'ease-out' }
 /** From the seventh line on they all come together, so a long list doesn't take longer. */
-const [WAIT, STEP, LINES] = [40, 26, 7]
+const [WAIT, STEP, LINES] = [30, 16, 7]
 
 /** Only what one can see right now moves. The rest of the list is just there. */
 function cascade(list: HTMLElement) {
@@ -85,9 +85,9 @@ function cascade(list: HTMLElement) {
   })
   for (const [i, line] of lines.entries()) {
     const when = { delay: WAIT + Math.min(i, LINES - 1) * STEP, fill: 'backwards' } as const
-    line.animate([{ offset: 0, translate: '-32px 0' }], { ...LINE, ...when })
+    line.animate([{ offset: 0, translate: '-20px 0' }], { ...LINE, ...when })
     line.animate([{ offset: 0, opacity: 0 }], { ...SEEN, ...when })
-    line.animate([{ offset: 0, filter: 'blur(3px)' }], { ...CLEAR, ...when })
+    line.animate([{ offset: 0, filter: 'blur(2px)' }], { ...CLEAR, ...when })
   }
 }
 
@@ -117,7 +117,7 @@ export function goesTo(list: HTMLElement, from: Place, to: Place, wide: number) 
       visibility: 'visible',
       width: `${wide}px`,
       zIndex: 5,
-      boxShadow: '1px 0 0 var(--hair-2), 0 16px 40px rgb(0 0 0 / 13%)',
+      boxShadow: '1px 0 0 var(--hair-2), var(--float)',
     }
     list.animate(
       [

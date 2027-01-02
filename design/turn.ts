@@ -2,13 +2,13 @@ import { calm } from './cascade.ts'
 import { still } from './motion.ts'
 
 /** Everything in here runs on this one clock: the card, the edge of its white paper, and both pages. */
-const TURN = { duration: 340, easing: 'cubic-bezier(0.306, 0.168, 0.1, 1)' }
+const TURN = { duration: 270, easing: 'cubic-bezier(0.306, 0.168, 0.1, 1)' }
 /** How far the pages move to the side. */
-const FAR = 22
-const BLUR = 'blur(3px)'
+const FAR = 14
+const BLUR = 'blur(2px)'
 /** The old page is gone before one could read the new one through it. */
-const GOES = 90
-const COMES = { duration: 210, delay: 45, fill: 'backwards' } as const
+const GOES = 80
+const COMES = { duration: 170, delay: 40, fill: 'backwards' } as const
 /** Without a gray base the edge of the paper lies outside of the card, with its round corners. */
 const OUTSIDE = 18
 
@@ -99,6 +99,13 @@ export function turn(
     return baseOf(one)?.animate({ transform: [down(from.edge - end), down(edge - end)] }, how)
   })
 
+  // What stands further down than the edge of the paper isn't seen yet, or it would lie on the words of the base.
+  const papers = [page, copy].map((one) => {
+    const paper = paperOf(one)
+    const cut = (edge: number) => `inset(0 0 ${Math.max(0, paper.offsetHeight - edge)}px)`
+    return paper.animate({ clipPath: [cut(from.edge), cut(edge)] }, how)
+  })
+
   calm(page)
   const { translate, opacity, filter } = copy.style
   copy.animate({ translate: [translate, `${-way * FAR}px 0`] }, how)
@@ -117,6 +124,7 @@ export function turn(
     run.oncancel = null
     run.cancel()
     bases.forEach((one) => one?.cancel())
+    papers.forEach((one) => one.cancel())
     copy.remove()
     sheet.remove()
     delete box.dataset.morphs

@@ -37,7 +37,7 @@
   width: 232px;
   outline: 0;
   opacity: 0;
-  transform: translateY(-6px) scale(0.94);
+  transform: translateY(-4px) scale(0.96);
   transform-origin: 0 0;
   translate: 0 calc(-1 * var(--low));
   pointer-events: none;
@@ -55,14 +55,14 @@
 
 /* Above its button its lower edge stays where it is, also while a list in it opens. */
 .menu[data-up] {
-  transform: translateY(6px) scale(0.94);
+  transform: translateY(4px) scale(0.96);
   transform-origin: 50% calc(100% - var(--cut));
   translate: 0 var(--cut);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .menu:not([data-swap], [data-faint]) {
-    --menu-enter: 260ms cubic-bezier(0.16, 1, 0.3, 1);
+    --menu-enter: 210ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   /* Only while measuring. On close the menu still fades all the way out. */
@@ -162,22 +162,25 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 0 6px 2px;
+  height: 32px;
+  margin-bottom: 2px;
+  /* The logo is wider than the icons, so it starts further left. Its middle and its word are on their lines. */
+  padding: 0 10px 0 8px;
 }
 
 .menu-head img {
-  border-radius: 9px;
+  border-radius: 8px;
 }
 
 .menu h2 {
   display: flex;
   align-items: center;
   margin: 0;
-  padding: 5px 9px 4px;
+  /* As high as a line, so the first one is as far from it as from the next. */
+  padding: 7px 10px;
   color: var(--ink-5);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
 }
 
@@ -187,7 +190,7 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  margin: -4px 5px -4px -5px;
+  margin: -4px 6px -4px -4px;
   padding: 0;
   border-radius: 12px;
 }
@@ -202,10 +205,10 @@
   isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   width: 100%;
-  height: 28px;
-  padding: 0 9px;
+  height: 30px;
+  padding: 0 10px;
   border-radius: 14px;
   color: var(--ink);
   text-align: left;
@@ -280,6 +283,8 @@
 
 .menu-turn {
   fill: none;
+  /* Right below the checks. */
+  margin-right: 2px;
   stroke: var(--ink-5);
   stroke-width: 1.5;
   stroke-linecap: round;
@@ -297,7 +302,7 @@
 }
 
 .menu-list button {
-  padding-left: 34px;
+  padding-left: 36px;
   opacity: 0;
   translate: 0 -8px;
   transition:

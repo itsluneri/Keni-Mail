@@ -1,15 +1,15 @@
 import { CLEAR, still } from './motion.ts'
 
-const duration = 500
-const stagger = 32
+const duration = 400
+const stagger = 20
 const delay = 19.5
-const rise = 20
-const start = 0.737
-const overshoot = 0.016
+const rise = 14
+const start = 0.85
+const overshoot = 0.006
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 const out = (x: number) => 1 - (1 - clamp(x)) ** 4
 
-// Sample the spring every 5ms, including its peak at 295ms.
+// Sample the spring every 4ms, including its peak at 236ms.
 function play(element: Element, frame: (p: number) => Keyframe, wait = 0) {
   return element.animate(
     Array.from({ length: 101 }, (_, i) => frame(i / 100)),
@@ -22,7 +22,7 @@ function play(element: Element, frame: (p: number) => Keyframe, wait = 0) {
 }
 
 function focus(x: number) {
-  const radius = 5 * (1 - x) ** 2.2
+  const radius = 3 * (1 - x) ** 2.2
   return radius > 0.02 ? `blur(${radius}px)` : 'none'
 }
 
@@ -56,12 +56,12 @@ export function closeComposer(box: HTMLElement, opening: Animation[], gone: () =
   for (const run of opening) if (run.playState === 'running') run.pause()
   const pose = getComputedStyle(box).transform
   const current = new DOMMatrixReadOnly(pose === 'none' ? undefined : pose)
-  const duration = 200
-  const hold = 33
+  const duration = 170
+  const hold = 25
   // An early close can catch the sheet below 95%. Don't shrink it any further.
   const end = `translateY(${current.f + 18}px) scale(${Math.min(current.a, 0.95)})`
   const motion = box.animate(
-    { transform: [pose, end], filter: ['blur(0px)', 'blur(8px)'] },
+    { transform: [pose, end], filter: ['blur(0px)', 'blur(4px)'] },
     { duration, easing: 'cubic-bezier(0.553, 0.42, 0.763, 0.237)', fill: 'forwards' },
   )
   const fade = box.animate(
@@ -176,13 +176,13 @@ export function resizeComposer(box: HTMLElement, from: ReturnType<typeof compose
       { width: from.width, height: from.height, translate: `${from.left - to.left}px 0` },
       { width: to.width, height: to.height, translate: '0px 0' },
     ],
-    { duration: 480, easing: expanding ? expand : restore },
+    { duration: 380, easing: expanding ? expand : restore },
   )
   const runs = [motion]
   // Keep the address popup attached to the first row as the fields settle.
   const parts = box.querySelectorAll('.write-row, .write-scroll, .write-base, .suggest')
   parts.forEach((part, index) => {
-    const delay = part.matches('.suggest') ? 0 : Math.min(index, 4) * 22
+    const delay = part.matches('.suggest') ? 0 : Math.min(index, 4) * 14
     runs.push(
       part.animate(
         [
@@ -190,7 +190,7 @@ export function resizeComposer(box: HTMLElement, from: ReturnType<typeof compose
           { translate: expanding ? '0 5px' : '0 -5px', offset: 0.28 },
           { translate: '0 0' },
         ],
-        { duration: 340, delay, easing: 'cubic-bezier(0.65, 0, 0.3, 1)' },
+        { duration: 280, delay, easing: 'cubic-bezier(0.65, 0, 0.3, 1)' },
       ),
       part.animate(
         [
@@ -198,7 +198,7 @@ export function resizeComposer(box: HTMLElement, from: ReturnType<typeof compose
           { filter: 'blur(1.6px)', easing: CLEAR.easing, offset: 0.25 },
           { filter: 'blur(0px)' },
         ],
-        { duration: 480, delay },
+        { duration: 380, delay },
       ),
     )
   })

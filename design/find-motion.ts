@@ -84,8 +84,8 @@ export function settle(line: HTMLElement, before: Map<Element, DOMRect>, how = M
 export function popTag(target: Element | null) {
   if (!target || still()) return
   target.animate(
-    { scale: [0.82, 1] },
-    { duration: 265, easing: 'cubic-bezier(0.2, 0.88, 0.29, 1.42)' },
+    { scale: [0.9, 1] },
+    { duration: 265, easing: 'cubic-bezier(0.2, 0.88, 0.29, 1.2)' },
   )
   target.animate({ opacity: [0, 1] }, { duration: 105, easing: 'ease-out' })
 }
@@ -134,8 +134,8 @@ export function searchMotion(panel: HTMLElement) {
   const clamp = (x: number) => Math.max(0, Math.min(1, x))
   const smooth = (x: number) => x * x * (3 - 2 * x)
   const out = (x: number) => 1 - (1 - clamp(x)) ** 4
-  const duration = 500
-  const leave = 220
+  const duration = 400
+  const leave = 190
   let rows: { element: HTMLElement; delay: number }[] = []
   let elapsed = 0
   let exit = 0
@@ -155,11 +155,11 @@ export function searchMotion(panel: HTMLElement) {
     card.style.setProperty('--surface', String(fade * (2 - fade) * (1 - away)))
     card.style.setProperty('--content', String(1 - away))
     const scale = 1 + 0.008 * (256 / 27) * p * (1 - p) ** 3
-    card.style.transform = `translateX(${10 * (1 - p) ** 4 + 16 * away}px) scale(${scale})`
+    card.style.transform = `translateX(${6 * (1 - p) ** 4 + 10 * away}px) scale(${scale})`
     const radius = 1.1 * (1 - clamp(p * 1.1)) ** 2 * (1 - away)
     face.style.filter = radius > 0 ? `blur(${radius}px)` : ''
     slide(line, p, 4.5)
-    for (const { element, delay } of rows) slide(element, (elapsed - delay) / duration, 10)
+    for (const { element, delay } of rows) slide(element, (elapsed - delay) / duration, 6)
   }
 
   function finish() {
@@ -188,7 +188,7 @@ export function searchMotion(panel: HTMLElement) {
       const columns = getComputedStyle(list).gridTemplateColumns.split(' ').length
       rows = Array.from(list.children, (element, i) => ({
         element: element as HTMLElement,
-        delay: 30 + Math.floor(i / columns) * 45,
+        delay: 30 + Math.floor(i / columns) * 26,
       }))
     }
     panel.dataset.moving = ''

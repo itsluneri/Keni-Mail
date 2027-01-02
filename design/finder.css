@@ -35,8 +35,8 @@
 @starting-style {
   .finder[data-there] {
     opacity: 0;
-    translate: 0 -14px;
-    scale: 0.95;
+    translate: 0 -8px;
+    scale: 0.97;
   }
 }
 

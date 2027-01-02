@@ -1,5 +1,5 @@
-/* The bar at the bottom. It opens out of a small one and folds back into it, and when it has something
-   else to say, it only changes its width. What stood on it fades in the first half of that, and what comes
+/* The bar at the bottom. It rises a little and is there at once in its full width, and sinks again when it goes. When
+   it has something else to say, it only changes its width. What stood on it fades in the first half of that, and what comes
    is seen in the second. */
 @property --bar {
   syntax: '<length>';
@@ -53,26 +53,36 @@
 
 .bar[data-gone] {
   opacity: 0;
-  translate: 0 12px;
+  translate: 0 8px;
   transition:
-    --bar var(--move),
-    translate var(--move),
-    opacity var(--fade) var(--late);
+    translate 200ms ease-in,
+    opacity var(--fade);
 }
 
 @starting-style {
   .bar {
-    --bar: 42px;
     opacity: 0;
-    translate: 0 12px;
+    translate: 0 10px;
   }
+}
+
+/* A message swings up the last bit, like the buttons for answering below it. */
+.bar[data-fresh] {
+  transition:
+    translate 320ms cubic-bezier(0.2, 1.08, 0.35, 1),
+    opacity var(--fade);
+}
+
+.bar[data-fresh] .bar-in {
+  opacity: 1;
+  transition: none;
 }
 
 /* Answering springs up from below the edge, already in its full width and with everything on it. Its buttons
    follow one after the other. */
 .bar[data-dock] {
-  --enter: 460ms cubic-bezier(0.2, 1.25, 0.35, 1);
-  --leave: 220ms cubic-bezier(0.5, 0, 0.9, 0.5);
+  --enter: 360ms cubic-bezier(0.2, 1.08, 0.35, 1);
+  --leave: 190ms cubic-bezier(0.5, 0, 0.9, 0.5);
   bottom: var(--low);
   transition:
     --bar var(--move),
@@ -115,7 +125,7 @@
 }
 
 .bar[data-rising] .bar-in > * {
-  --after: calc((sibling-index() - 1) * 40ms);
+  --after: calc((sibling-index() - 1) * 20ms);
   animation:
     bar-follow var(--enter) var(--after) backwards,
     bar-show var(--fade) var(--after) backwards;
@@ -128,7 +138,7 @@
 
 @keyframes bar-follow {
   from {
-    translate: 0 12px;
+    translate: 0 7px;
   }
 }
 
@@ -165,11 +175,6 @@
   height: 42px;
 }
 
-/* Its ends are half circles, just like those of its shadow. */
-.bar :is(.bar-edge, .bar-face) {
-  --k: calc(var(--q) * 0.448);
-}
-
 .bar-edge {
   --l: var(--side);
   --r: var(--side);
@@ -183,7 +188,7 @@
   --r: calc(var(--side) + 1px);
   --t: 1px;
   --b: 1px;
-  --q: 20px;
+  --q: 19.6px;
   display: grid;
   place-items: center;
   background: var(--raised);
