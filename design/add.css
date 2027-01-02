@@ -519,7 +519,8 @@
 
 /* ---- the window, in the look of the first start: thin lines with small rings where they meet, a big headline of two
    colors, and the blue button */
-.dialog:has(.add-window) {
+/* Not the one that only leaves (morph.ts), or the next window would have its color until that is gone. */
+.dialog:has(> .dialog-in:not([data-leaves]) .add-window) {
   background: var(--raised);
 }
 
