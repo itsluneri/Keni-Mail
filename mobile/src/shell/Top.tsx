@@ -3,114 +3,75 @@ import { StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { between } from '../theme/motion.ts'
-import { EDGE, ROUND, TOP } from '../theme/space.ts'
+import type { Role } from '../theme/palette.ts'
+import { SIDE } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
-import { Count } from '../ui/Count.tsx'
-import { Swap } from '../ui/Swap.tsx'
 import { Text } from '../ui/Text.tsx'
+import { Edge } from './Fade.tsx'
 
-export const useTop = () => useSafeAreaInsets().top + TOP
+/** How far down the big title ends. */
+const BIG = 62
 
-/** The row with the round buttons. The title shows up between them once the big one is gone. */
+/** The row at the top of a page. Whatever is below it fades out in front of it. */
 export function Top({
   left,
-  middle,
   right,
   title,
-  chosen,
   y,
-  at = 34,
-  bare,
+  ground = 'sheet',
 }: {
   left: ReactNode
-  /** Takes all the room beside the button, instead of a title. */
-  middle?: ReactNode
   right?: ReactNode
   title?: string
-  chosen?: number
+  /** With it the title only shows once the big one is gone. */
   y?: SharedValue<number>
-  /** How far down the big title ends. */
-  at?: number
-  /** Without a ground of its own. */
-  bare?: boolean
+  ground?: Role
 }) {
   const theme = useTheme()
   const { top } = useSafeAreaInsets()
   const small = useAnimatedStyle(() => {
-    const p = y ? between(y.get(), at - 6, at + 16) : 1
+    const p = y ? between(y.get(), BIG - 14, BIG + 6) : 1
     return { opacity: p, transform: [{ translateY: 8 * (1 - p) }] }
   })
   return (
-    <View style={[styles.top, { paddingTop: top + 8 }, !bare && { backgroundColor: theme.page }]}>
-      {left}
-      {middle ?? (
-        <>
-          <Animated.View style={[styles.title, small]}>
-            {!!title && (
-              <Heading title={title} {...(chosen ? { chosen } : {})} kind="title" rise={8} />
-            )}
-          </Animated.View>
-          {right ?? <View style={styles.empty} />}
-        </>
+    <View style={[styles.place, { paddingTop: top + 4, backgroundColor: theme[ground] }]}>
+      <View style={styles.row}>
+        {left}
+        <Animated.View style={[styles.title, small]}>
+          {!!title && (
+            <Text kind="head" numberOfLines={1} accessibilityRole="header">
+              {title}
+            </Text>
+          )}
+        </Animated.View>
+        {right}
+      </View>
+      <Edge color={theme[ground]} style={styles.edge} />
+    </View>
+  )
+}
+
+/** The big title of a page. It moves away with it, and the small one in the row takes its place. */
+export function Big({ title, text }: { title: string; text?: string }) {
+  return (
+    <View style={styles.big}>
+      <Text kind="display" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
+        {title}
+      </Text>
+      {!!text && (
+        <Text weight={400} color="dim">
+          {text}
+        </Text>
       )}
     </View>
   )
 }
 
-type Heading = {
-  title: string
-  /** How many are selected. That takes the place of the title. */
-  chosen?: number
-  /** Stands quietly behind the title. */
-  number?: number
-}
-
-/** The title of a page. It changes as a whole, and only the number moves while that counts. */
-function Heading({
-  title,
-  chosen = 0,
-  number = 0,
-  kind,
-  rise,
-}: Heading & { kind: 'display' | 'title'; rise: number }) {
-  return (
-    <Swap id={chosen ? 'chosen' : title} rise={rise} align="flex-start">
-      <View style={[styles.words, { gap: kind === 'title' ? 5 : 9 }]}>
-        {chosen > 0 && <Count value={chosen} kind={kind} />}
-        <Text kind={kind} numberOfLines={1} accessibilityRole="header" style={styles.shrink}>
-          {chosen ? 'selected' : title}
-        </Text>
-        {!chosen && number > 0 && <Count value={number} kind={kind} weight={400} color="faint" />}
-      </View>
-    </Swap>
-  )
-}
-
-/** The big title. It moves away with the list. */
-export function Big(heading: Heading) {
-  return (
-    <View style={styles.big}>
-      <Heading {...heading} kind="display" rise={14} />
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
-  top: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: EDGE,
-    paddingBottom: 10,
-    pointerEvents: 'box-none',
-  },
-  title: { flex: 1, height: ROUND, justifyContent: 'center', pointerEvents: 'none' },
-  empty: { width: ROUND },
-  big: { paddingHorizontal: EDGE, paddingBottom: 22 },
-  words: { flexDirection: 'row', alignItems: 'center' },
-  shrink: { flexShrink: 1 },
+  place: { zIndex: 2 },
+  row: { height: 54, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5 },
+  title: { flex: 1, paddingHorizontal: 8, pointerEvents: 'none' },
+  // From the bottom: Android doesn’t count the room for the clock in when it measures from the top.
+  edge: { position: 'absolute', left: 0, right: 0, bottom: -10, height: 10 },
+  big: { paddingHorizontal: SIDE + 2, paddingTop: 22, paddingBottom: 22, gap: 4 },
 })

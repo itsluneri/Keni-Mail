@@ -7,9 +7,14 @@ export function Fade({ color, style }: { color: string; style?: StyleProp<ViewSt
   return (
     <LinearGradient
       pointerEvents="none"
-      colors={[alpha(color, 0), alpha(color, 0.9), color]}
-      locations={[0, 0.42, 0.7]}
+      colors={[alpha(color, 0), alpha(color, 0.86), color]}
+      locations={[0, 0.55, 0.9]}
       style={style}
     />
   )
+}
+
+/** The same at the top, below a row that stays. */
+export function Edge({ color, style }: { color: string; style?: StyleProp<ViewStyle> }) {
+  return <LinearGradient pointerEvents="none" colors={[color, alpha(color, 0)]} style={style} />
 }

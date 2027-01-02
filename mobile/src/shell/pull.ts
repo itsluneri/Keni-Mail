@@ -1,80 +1,99 @@
-import { useSafeAreaFrame } from 'react-native-safe-area-context'
 import { usePanGesture } from 'react-native-gesture-handler'
-import { makeMutable, withSpring, type SharedValue } from 'react-native-reanimated'
+import { makeMutable, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import { useSafeAreaFrame } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
-import { between, move } from '../theme/motion.ts'
+import { between, FADE, THROW } from '../theme/motion.ts'
 import { snap } from '../ui/buzz.ts'
 import { swiping } from '../ui/swiped.ts'
 
-/** The corners of a page while it isn’t filling the screen. About those of the phone itself. */
-export const CORNER = 32
-/** How much smaller a page gets when it is pulled. */
-const SMALLER = 0.12
-
-/** It stays this far from the edges of the screen. */
+/** How much smaller a page gets when it is pulled, and how far it stays from the edges then. */
+const SMALLER = 0.13
 const EDGE = 8
+/** From here on letting go means going back. */
+const FAR = 0.24
 
-export type Pull = { part: SharedValue<number>; x: SharedValue<number>; y: SharedValue<number> }
-export const makePull = (): Pull => ({ part: makeMutable(0), x: makeMutable(0), y: makeMutable(0) })
-
-export const mailPull = makePull()
-export const settingsPull = makePull()
-export const subPull = makePull()
-
-/** The page fills the screen again. */
-export function letGo({ part, x, y }: Pull) {
-  part.set(withSpring(0, move.normal))
-  x.set(withSpring(0, move.normal))
-  y.set(withSpring(0, move.normal))
-}
-
-/** What a pull does to a page: how small it is, and how far it has moved. */
-export function pulled(pull: Pull, width: number, height: number) {
-  'worklet'
-  const part = pull.part.get()
-  const scale = 1 - SMALLER * part
-  return {
-    scale,
-    x: (width * (1 - scale)) / 2 + pull.x.get(),
-    y: (height * (1 - scale)) / 2 + pull.y.get(),
-  }
+/** The arrow at the edge: how far it has come out, how high, on which side, and whether it counts. */
+export const arrow = {
+  part: makeMutable(0),
+  y: makeMutable(0),
+  side: makeMutable(1),
+  sure: makeMutable(0),
 }
 
 /**
- * Pulls a page away to the right to go back, from anywhere on it. It gets smaller and comes along
- * with the finger, the way Android shows it, and `onBack` is called when it is let go far enough.
+ * Going back the way Android shows it: a finger that goes sideways from either edge, or from anywhere
+ * on the page, makes the window smaller, it comes along with the finger, and what is behind it shows.
+ * An arrow comes out of the edge, and turns blue once letting go counts.
  */
-export function usePull(pull: Pull, enabled: boolean, onBack: () => void) {
+export function usePull(enabled: boolean, onBack: () => void) {
   const { width, height } = useSafeAreaFrame()
-  const { part, x, y } = pull
+  const part = useSharedValue(0)
+  const x = useSharedValue(0)
+  const y = useSharedValue(0)
+  const sure = useSharedValue(0)
+  const start = useSharedValue(0)
 
-  return usePanGesture({
+  const gesture = usePanGesture({
     enabled,
-    // Only to the right. Up, down and left belong to what is on the page.
-    activeOffsetX: 20,
-    failOffsetX: -12,
-    failOffsetY: [-14, 14],
-    onUpdate: ({ translationX, translationY, changeX }) => {
+    activeOffsetX: [-22, 22],
+    failOffsetY: [-16, 16],
+    onBegin: ({ absoluteX }) => {
       'worklet'
-      const to = between(translationX, 0, width * 0.62)
+      start.set(absoluteX)
+    },
+    onActivate: ({ absoluteX, absoluteY }) => {
+      'worklet'
+      // How far it went is counted from here on, so only its start says which way it goes.
+      arrow.y.set(absoluteY)
+      arrow.side.set(absoluteX > start.get() ? 1 : -1)
+      arrow.sure.set(0)
+      sure.set(0)
+    },
+    onUpdate: ({ translationX, translationY }) => {
+      'worklet'
+      const side = arrow.side.get()
+      const way = Math.max(0, translationX * side)
+      const to = between(way, 0, width * 0.6)
       // Quick at first, then it resists.
       const eased = 1 - (1 - to) * (1 - to)
       part.set(eased)
-      x.set(eased * ((width * SMALLER) / 2 - EDGE))
+      x.set(side * eased * ((width * SMALLER) / 2 - EDGE))
       const room = (height * SMALLER * eased) / 2 - EDGE * eased
-      y.set(Math.max(-room, Math.min(room, translationY * 0.12)))
-      const line = width * 0.26
-      if (translationX > line && translationX - changeX <= line) scheduleOnRN(snap)
+      y.set(Math.max(-room, Math.min(room, translationY * 0.14)))
+      arrow.part.set(between(way, 0, width * 0.14))
+      const now = way > width * FAR ? 1 : 0
+      if (now !== sure.get()) {
+        sure.set(now)
+        arrow.sure.set(withTiming(now, FADE))
+        if (now) scheduleOnRN(snap)
+      }
     },
     onDeactivate: ({ translationX, velocityX, canceled }) => {
       'worklet'
+      const side = arrow.side.get()
+      const way = translationX * side
       scheduleOnRN(swiping)
-      if (!canceled && (translationX > width * 0.26 || velocityX > 700)) scheduleOnRN(onBack)
+      arrow.part.set(withTiming(0, FADE))
+      if (!canceled && way > 0 && (way > width * FAR || velocityX * side > 700))
+        scheduleOnRN(onBack)
       else {
-        part.set(withSpring(0, move.normal))
-        x.set(withSpring(0, move.normal))
-        y.set(withSpring(0, move.normal))
+        part.set(withSpring(0, THROW))
+        x.set(withSpring(0, THROW))
+        y.set(withSpring(0, THROW))
       }
     },
   })
+  /** The page fills the screen again. */
+  const letGo = () => {
+    part.set(withSpring(0, THROW))
+    x.set(withSpring(0, THROW))
+    y.set(withSpring(0, THROW))
+  }
+  return { gesture, part, x, y, letGo }
+}
+
+/** How a page looks that is pulled by this much, from its middle. */
+export function smaller(part: number) {
+  'worklet'
+  return 1 - SMALLER * part
 }

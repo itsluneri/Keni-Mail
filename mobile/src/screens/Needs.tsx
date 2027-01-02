@@ -1,48 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
+import Animated from 'react-native-reanimated'
 import { ago, short } from '../data/format.ts'
-import { act, openRow, set, snooze, useApp } from '../data/store.ts'
+import { act, openRow, snooze, useApp } from '../data/store.ts'
 import type { Shelves, ThreadRow } from '../data/types.ts'
-import { tops } from '../shell/Nav.tsx'
-import { Big, Top, useTop } from '../shell/Top.tsx'
-import { useScroll } from '../shell/stage.ts'
-import { APART, BIG, INSET, SEAM, SIDE, SMALL } from '../theme/space.ts'
+import { Edge } from '../shell/Fade.tsx'
+import { tops, useFolding } from '../shell/Nav.tsx'
+import { BOXES, SIDE } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
-import { IconButton, Round } from '../ui/Button.tsx'
+import { Arrow } from '../ui/Arrow.tsx'
+import { IconButton } from '../ui/Button.tsx'
 import { Fold } from '../ui/Fold.tsx'
-import { Icon, type IconName } from '../ui/Icon.tsx'
-import { Loader } from '../ui/Loader.tsx'
+import type { IconName } from '../ui/Icon.tsx'
+import { Item } from '../ui/Item.tsx'
+import { Ring } from '../ui/Mark.tsx'
 import { Press } from '../ui/Press.tsx'
-import { Ring } from '../ui/Ring.tsx'
+import { Sketch } from '../ui/Sketch.tsx'
 import { Text } from '../ui/Text.tsx'
 import { yes } from '../ui/buzz.ts'
-import { soft } from '../ui/ease.ts'
 import { usePresence } from '../ui/presence.ts'
 import type { ScrollRef } from '../ui/refs.ts'
-import { useSpring } from '../ui/useSpring.ts'
-import { Empty, useEnd } from './MailList.tsx'
+import { Empty, END } from './MailList.tsx'
 
-const SHAPE = soft(
-  'borderTopLeftRadius',
-  'borderTopRightRadius',
-  'borderBottomLeftRadius',
-  'borderBottomRightRadius',
-)
-
-type Keyed = { key: string; row: ThreadRow; first: boolean; last: boolean }
-const keyed = (rows: ThreadRow[]): Keyed[] =>
-  rows.map((row, n) => ({ key: row.id, row, first: n === 0, last: n === rows.length - 1 }))
+const keyed = (rows: ThreadRow[]) => rows.map((row, n) => ({ key: row.id, row, first: n === 0 }))
 const NONE: ThreadRow[] = []
 
+/** Questions nobody has answered yet: yours to answer, or theirs. */
 export function Needs() {
   const theme = useTheme()
-  const top = useTop()
-  const end = useEnd()
+  const onScroll = useFolding()
   const shelves = useApp((s) => s.shelves)
   const scope = useApp((s) => s.scope)
-  const y = useSharedValue(0)
-  const onScroll = useScroll(y)
   const page = useRef<ScrollRef>(null)
   const needs = shelves?.needs ?? NONE
   const items = useMemo(() => keyed(needs), [needs])
@@ -53,104 +41,90 @@ export function Needs() {
   }, [])
 
   return (
-    <View style={[styles.fill, { backgroundColor: theme.page }]}>
-      <Animated.ScrollView
-        ref={page}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: top, paddingBottom: end, flexGrow: 1 }}
-      >
-        <Big title="Needs you" number={needs.length} />
-        {!shelves && (
-          <View style={styles.middle}>
-            <Loader />
-          </View>
+    <View style={styles.fill}>
+      <View style={styles.head}>
+        <Text kind="title" accessibilityRole="header">
+          Needs you
+        </Text>
+        {needs.length > 0 && (
+          <Text kind="title" weight={500} color="faint">
+            {needs.length}
+          </Text>
         )}
-        {shown.map(({ key, item, gone, fresh }) => (
-          <Fold key={key} open={!gone} still={!fresh} side={56} onGone={() => drop(key)}>
-            <Need row={item.row} first={item.first} last={item.last} />
-          </Fold>
-        ))}
-        {shelves && !needs.length && (
-          <Fold open still={!shown.length}>
+      </View>
+      <View style={styles.fill}>
+        <Animated.ScrollView
+          ref={page}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: END, flexGrow: 1 }}
+        >
+          {!shelves && <Sketch />}
+          {shown.map(({ key, item, gone, fresh }) => (
+            <Fold key={key} open={!gone} still={!fresh} onGone={() => drop(key)}>
+              <Need row={item.row} first={item.first} />
+            </Fold>
+          ))}
+          {shelves && !needs.length && !shown.length && (
             <View style={styles.none}>
               <Empty title="Nothing needs you" text="Questions and unanswered mail show up here." />
             </View>
-          </Fold>
-        )}
-        {shelves && <Shelf shelves={shelves} />}
-      </Animated.ScrollView>
-      <Top
-        title="Needs you"
-        y={y}
-        left={
-          <Round icon="menu" label="Mailboxes and accounts" onPress={() => set({ menu: true })} />
-        }
-      />
+          )}
+          {shelves && <Shelf shelves={shelves} />}
+        </Animated.ScrollView>
+        <Edge color={theme.sheet} style={styles.edge} />
+      </View>
     </View>
   )
 }
 
-function NeedFace({ row }: { row: ThreadRow }) {
-  const { task } = row
-  const old = task ? ago(task.since) : ''
-  return (
-    <View style={styles.face}>
-      <Text kind="strong" numberOfLines={2}>
-        {task?.asks || row.subject}
-      </Text>
-      <Text color="dim" numberOfLines={1}>
-        {`${row.sender}, ${task?.kind === 'follow' ? `no answer for ${old}` : `${old} ago`}`}
-      </Text>
-    </View>
-  )
-}
-
-/** A tap opens the mail, the check ticks it off. */
-function Need({ row, first, last }: { row: ThreadRow; first: boolean; last: boolean }) {
+/** A tap opens the mail, the circle ticks it off. */
+function Need({ row, first }: { row: ThreadRow; first: boolean }) {
   const theme = useTheme()
   const [done, setDone] = useState(false)
-  const over = first ? BIG : SMALL
-  const under = last ? BIG : SMALL
-  const shape = {
-    borderTopLeftRadius: over,
-    borderTopRightRadius: over,
-    borderBottomLeftRadius: under,
-    borderBottomRightRadius: under,
-  }
+  const { task } = row
+  const old = task ? ago(task.since) : ''
   // Undo brings it back while it may still be here.
   useEffect(() => setDone(false), [row])
   return (
-    <Animated.View
-      collapsable={false}
-      style={[styles.need, { backgroundColor: theme.card }, shape, SHAPE]}
-    >
-      <Press
-        onPress={() => openRow(row)}
-        label={`${row.sender}, ${row.task?.asks || row.subject}`}
-        style={styles.fill}
-      >
-        <NeedFace row={row} />
-      </Press>
-      <Press
-        role="checkbox"
-        label="Done"
-        state={{ checked: done }}
-        radius={26}
-        style={styles.tick}
-        onPress={() => {
-          yes()
-          setDone(true)
-          // Long enough to see that it was ticked off.
-          setTimeout(() => void act([row.id], 'done'), 200)
-        }}
-      >
-        <View style={styles.center}>
-          <Ring on={done} />
-        </View>
-      </Press>
-    </Animated.View>
+    <View>
+      {!first && <View style={[styles.line, { backgroundColor: theme.line }]} />}
+      <View style={styles.need}>
+        <Press
+          role="checkbox"
+          label="Done"
+          state={{ checked: done }}
+          radius={22}
+          style={styles.tick}
+          onPress={() => {
+            yes()
+            setDone(true)
+            // Long enough to see that it was ticked off.
+            setTimeout(() => void act([row.id], 'done'), 320)
+          }}
+        >
+          <View style={styles.middle}>
+            <Ring on={done} />
+          </View>
+        </Press>
+        <Press
+          radius={14}
+          onPress={() => openRow(row)}
+          label={`${row.sender}, ${task?.asks || row.subject}`}
+          style={styles.fill}
+        >
+          <View style={styles.says}>
+            <Text kind="strong" numberOfLines={2}>
+              {task?.asks || row.subject}
+            </Text>
+            <Text kind="small" color="dim" numberOfLines={1}>
+              {`${row.sender}, ${task?.kind === 'follow' ? `no answer for ${old}` : `${old} ago`}`}
+            </Text>
+          </View>
+        </Press>
+      </View>
+    </View>
   )
 }
 
@@ -177,7 +151,7 @@ const KINDS: Record<
   snoozed: {
     title: 'Snoozed',
     icon: 'clock',
-    back: 'reply',
+    back: 'undo',
     label: 'Bring it back',
     when: (row) => `until ${short(row.snoozed)}`,
     run: (row) => void snooze([row.id], 0),
@@ -185,7 +159,7 @@ const KINDS: Record<
   done: {
     title: 'Done',
     icon: 'done',
-    back: 'reply',
+    back: 'undo',
     label: 'Not done',
     when: () => '',
     run: (row) => void act([row.id], 'undone', true),
@@ -198,75 +172,57 @@ function Shelf({ shelves }: { shelves: Shelves }) {
   return (
     <View style={styles.shelf}>
       {kinds.map((kind, n) => (
-        <Drawer
-          key={kind}
-          kind={kind}
-          rows={shelves[kind]}
-          first={n === 0}
-          last={n === kinds.length - 1}
-        />
+        <Drawer key={kind} kind={kind} rows={shelves[kind]} first={n === 0} />
       ))}
     </View>
   )
 }
 
-function Drawer({
-  kind,
-  rows,
-  first,
-  last,
-}: {
-  kind: Kind
-  rows: ThreadRow[]
-  first: boolean
-  last: boolean
-}) {
+function Drawer({ kind, rows, first }: { kind: Kind; rows: ThreadRow[]; first: boolean }) {
   const theme = useTheme()
   const [open, setOpen] = useState(false)
-  const { title, icon } = KINDS[kind]
+  const { title, icon, back, label, when, run } = KINDS[kind]
   const items = useMemo(() => keyed(rows), [rows])
   const [shown, drop] = usePresence(items, kind)
-  const turn = useSpring(open ? 1 : 0)
-  const under = useSpring(last && !open ? BIG : SMALL)
-  const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 90}deg` }] }))
-  const head = useAnimatedStyle(() => ({
-    borderBottomLeftRadius: under.get(),
-    borderBottomRightRadius: under.get(),
-  }))
   return (
     <View>
-      <Animated.View
-        style={[
-          styles.drawer,
-          {
-            backgroundColor: theme.card,
-            borderTopLeftRadius: first ? BIG : SMALL,
-            borderTopRightRadius: first ? BIG : SMALL,
-          },
-          head,
-        ]}
-      >
-        <Press
-          onPress={() => setOpen(!open)}
-          state={{ expanded: open }}
-          label={`${title}, ${rows.length}`}
-        >
-          <View style={styles.head}>
-            <Icon name={icon} color={theme.text} />
-            <Text kind="strong" weight={400} style={styles.fill}>
-              {title}
-            </Text>
+      {!first && <View style={[styles.line, { backgroundColor: theme.line, marginLeft: SIDE }]} />}
+      <Item
+        icon={icon}
+        title={title}
+        end={
+          <View style={styles.end}>
             <Text color="dim">{rows.length}</Text>
-            <Animated.View style={arrow}>
-              <Icon name="right" size={18} color={theme.faint} />
-            </Animated.View>
+            <Arrow open={open} />
           </View>
-        </Press>
-      </Animated.View>
+        }
+        onPress={() => setOpen(!open)}
+      />
       <Fold open={open}>
-        {shown.map(({ key, item, gone, fresh }, n) => (
-          <Fold key={key} open={!gone} still={!fresh} side={56} onGone={() => drop(key)}>
-            <Put row={item.row} kind={kind} last={last && n === shown.length - 1} />
+        {shown.map(({ key, item: { row }, gone, fresh }) => (
+          <Fold key={key} open={!gone} still={!fresh} onGone={() => drop(key)}>
+            <View style={styles.put}>
+              <Press
+                radius={14}
+                onPress={() => openRow(row)}
+                label={`${row.sender}, ${row.subject}`}
+                style={styles.fill}
+              >
+                <View style={styles.other}>
+                  <Text numberOfLines={1}>{row.subject}</Text>
+                  <Text kind="small" color="dim" numberOfLines={1}>
+                    {[row.sender, when(row)].filter(Boolean).join(', ')}
+                  </Text>
+                </View>
+              </Press>
+              <IconButton
+                icon={back}
+                label={label}
+                color="dim"
+                size={19}
+                onPress={() => run(row)}
+              />
+            </View>
           </Fold>
         ))}
       </Fold>
@@ -274,65 +230,24 @@ function Drawer({
   )
 }
 
-function PutFace({ row, kind }: { row: ThreadRow; kind: Kind }) {
-  const when = KINDS[kind].when(row)
-  return (
-    <View style={styles.put}>
-      <Text numberOfLines={1}>{row.subject}</Text>
-      <Text kind="small" color="dim" numberOfLines={1}>
-        {[row.sender, when].filter(Boolean).join(', ')}
-      </Text>
-    </View>
-  )
-}
-
-function Put({ row, kind, last }: { row: ThreadRow; kind: Kind; last: boolean }) {
-  const theme = useTheme()
-  const { back, label, run } = KINDS[kind]
-  const corner = last ? BIG : SMALL
-  return (
-    <View
-      collapsable={false}
-      style={[
-        styles.drawer,
-        styles.putRow,
-        {
-          backgroundColor: theme.card,
-          borderBottomLeftRadius: corner,
-          borderBottomRightRadius: corner,
-        },
-      ]}
-    >
-      <Press
-        onPress={() => openRow(row)}
-        style={styles.fill}
-        label={`${row.sender}, ${row.subject}`}
-      >
-        <PutFace row={row} kind={kind} />
-      </Press>
-      <IconButton icon={back} label={label} onPress={() => run(row)} />
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  none: { paddingVertical: 64 },
-  need: { marginHorizontal: SIDE, marginBottom: SEAM, flexDirection: 'row', overflow: 'hidden' },
-  tick: { width: 52, height: 52, alignSelf: 'center', marginRight: 3 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  face: { paddingLeft: INSET, paddingRight: 12, paddingVertical: 14, gap: 3 },
-  shelf: { marginHorizontal: SIDE, marginTop: APART - SEAM, gap: SEAM },
-  drawer: { overflow: 'hidden' },
   head: {
-    height: 56,
+    height: BOXES,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 13,
-    paddingLeft: INSET - 2,
-    paddingRight: 12,
+    gap: 8,
+    paddingHorizontal: SIDE,
   },
-  putRow: { marginTop: SEAM, borderRadius: SMALL, flexDirection: 'row', alignItems: 'center' },
-  put: { paddingLeft: INSET + 31, paddingRight: 8, paddingVertical: 11 },
+  edge: { position: 'absolute', left: 0, right: 0, top: 0, height: 10 },
+  none: { height: 300 },
+  line: { height: 1, marginLeft: 54, marginRight: SIDE },
+  need: { flexDirection: 'row', paddingLeft: 5, paddingRight: 6 },
+  tick: { width: 44, height: 48, marginTop: 1 },
+  middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  says: { paddingLeft: 5, paddingRight: 10, paddingVertical: 13, gap: 2 },
+  shelf: { paddingTop: 28 },
+  end: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  put: { flexDirection: 'row', alignItems: 'center', paddingLeft: 40, paddingRight: 6 },
+  other: { paddingHorizontal: 10, paddingVertical: 8 },
 })

@@ -1,76 +1,101 @@
-import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, type ReactElement } from 'react'
 import { RefreshControl, StyleSheet, View, type FlatList } from 'react-native'
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  type SharedValue,
-} from 'react-native-reanimated'
+import Animated from 'react-native-reanimated'
+import type { Nothing } from '../data/boxes.ts'
 import { era } from '../data/format.ts'
-import type { Tab } from '../data/store.ts'
+import { useApp, type Tab } from '../data/store.ts'
 import type { ThreadRow } from '../data/types.ts'
-import { tops, useNav } from '../shell/Nav.tsx'
-import { useScroll } from '../shell/stage.ts'
-import { fade } from '../theme/motion.ts'
-import { TEXT } from '../theme/space.ts'
+import { tops, useFolding } from '../shell/Nav.tsx'
+import { FAB, SIDE } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
 import { Fold } from '../ui/Fold.tsx'
-import { Loader } from '../ui/Loader.tsx'
-import { Rise } from '../ui/Rise.tsx'
+import { Sketch } from '../ui/Sketch.tsx'
 import { Text } from '../ui/Text.tsx'
 import { usePresence, type Shown } from '../ui/presence.ts'
 import { MailRow } from './MailRow.tsx'
 
 type Entry =
-  | { key: string; kind: 'head'; text: string }
-  | { key: string; kind: 'mail'; row: ThreadRow; first: boolean; last: boolean }
+  | { key: string; kind: 'head'; text: string; first: boolean }
+  | { key: string; kind: 'mail'; row: ThreadRow; first: boolean }
 
-const headOf = (row: ThreadRow, plain: boolean) => (plain ? '' : era(row.date))
-
-/** Puts the days between the mails, and finds the ends of every group. */
+/** Puts the days between the mails, and finds the first one of every group. */
 function entries(rows: ThreadRow[], plain: boolean): Entry[] {
   const out: Entry[] = []
+  let before = ''
   rows.forEach((row, n) => {
-    const head = headOf(row, plain)
-    const first = n === 0 || headOf(rows[n - 1]!, plain) !== head
-    const last = n === rows.length - 1 || headOf(rows[n + 1]!, plain) !== head
-    // Today needs no name, it is what someone sees first.
-    if (first && head && head !== 'Today')
-      out.push({ key: `head ${head}`, kind: 'head', text: head })
-    out.push({ key: row.id, kind: 'mail', row, first, last })
+    const head = plain ? '' : era(row.date)
+    const first = n === 0 || head !== before
+    if (first && head) out.push({ key: `head ${head}`, kind: 'head', text: head, first: n === 0 })
+    out.push({ key: row.id, kind: 'mail', row, first })
+    before = head
   })
   return out
 }
 
-export type Nothing = { title: string; text: string }
+/** What a list keeps free at its end, so its last mail can stand above the button to write. */
+export const END = FAB + SIDE * 2 + 8
 
-/** What a list keeps free at its end. */
-export const useEnd = () => useNav() + 28
+/** One line of the list. It is only drawn again when something in it is different. */
+const Line = memo(function Line({
+  one: { key, item, gone, fresh },
+  drop,
+  words,
+}: {
+  one: Shown<Entry>
+  drop: (key: string) => void
+  words: string[] | undefined
+}) {
+  return (
+    <Fold open={!gone} still={!fresh} onGone={() => drop(key)}>
+      {item.kind === 'head' ? (
+        <Text
+          kind="head"
+          numberOfLines={1}
+          style={[styles.head, !item.first && styles.later]}
+          accessibilityRole="header"
+        >
+          {item.text}
+        </Text>
+      ) : (
+        <MailRow row={item.row} first={item.first} gone={gone} {...(words ? { words } : {})} />
+      )}
+    </Fold>
+  )
+})
 
-export function MailList({
+/** Lines that are the same as last time stay the same thing. */
+function useEntries(rows: ThreadRow[] | null, plain: boolean) {
+  const last = useRef(new Map<string, Entry>())
+  return useMemo(() => {
+    const now = entries(rows ?? [], plain).map((one) => {
+      const old = last.current.get(one.key)
+      if (!old || old.first !== one.first || old.kind !== one.kind) return one
+      const same = old.kind === 'mail' ? one.kind === 'mail' && old.row === one.row : true
+      return same ? old : one
+    })
+    last.current = new Map(now.map((one) => [one.key, one]))
+    return now
+  }, [rows, plain])
+}
+
+export const MailList = memo(function MailList({
   rows,
-  page,
   turn = '',
   tab,
-  y,
-  top,
   plain = false,
   words,
   header,
   nothing,
   refreshing,
   onRefresh,
+  onEnd,
+  footer,
 }: {
   /** null while they are still on the way. */
   rows: ThreadRow[] | null
-  /** Another page comes in as a whole instead of row by row. */
-  page: string
   /** When this changes the mails are swapped at once, without any of them moving. */
   turn?: string
   tab: Tab
-  y: SharedValue<number>
-  /** Where the list starts, below the round buttons. */
-  top: number
   /** Without days between the mails. */
   plain?: boolean
   words?: string[]
@@ -78,112 +103,70 @@ export function MailList({
   nothing: Nothing
   refreshing?: boolean
   onRefresh?: () => void
+  /** Somebody gets close to the last one. */
+  onEnd?: () => void
+  footer?: ReactElement
 }) {
   const theme = useTheme()
-  const end = useEnd()
+  const onScroll = useFolding()
+  const headings = useApp((s) => s.settings.headings)
   const list = useRef<FlatList<Shown<Entry>>>(null)
-  const items = useMemo(() => entries(rows ?? [], plain), [rows, plain])
-  const [shown, drop] = usePresence(items, `${page} ${turn} ${rows ? '' : 'loading'}`)
-  const onScroll = useScroll(y)
+  const items = useEntries(rows, plain || !headings)
+  const [shown, drop] = usePresence(items, `${turn} ${rows ? '' : 'loading'}`)
 
   useEffect(() => {
     tops.set(tab, () => list.current?.scrollToOffset({ offset: 0, animated: true }))
   }, [tab])
   useEffect(() => {
     list.current?.scrollToOffset({ offset: 0, animated: false })
-  }, [page, turn])
-
-  // Only until the first mails have come in.
-  const early = useRef(!turn)
-  const arrived = !!rows
-  useEffect(() => {
-    if (!arrived) return
-    const timer = setTimeout(() => (early.current = false), 700)
-    return () => clearTimeout(timer)
-  }, [arrived])
-
-  const come = useSharedValue(0)
-  useEffect(() => {
-    come.set(0)
-    come.set(withSpring(1, fade.slow))
-  }, [page, !rows, come])
-  const coming = useAnimatedStyle(() => ({
-    opacity: come.get(),
-    transform: [{ translateY: 16 * (1 - come.get()) }],
-  }))
+  }, [turn])
 
   const draw = useCallback(
-    ({ item: { key, item, gone, fresh }, index }: { item: Shown<Entry>; index: number }) => (
-      <Rise turn={early.current && index < 12 ? index : -1}>
-        <Fold
-          open={!gone}
-          still={!fresh}
-          side={item.kind === 'mail' ? 56 : 0}
-          onGone={() => drop(key)}
-        >
-          {item.kind === 'head' ? (
-            <Text kind="small" color="dim" style={styles.head} accessibilityRole="header">
-              {item.text}
-            </Text>
-          ) : (
-            <MailRow
-              row={item.row}
-              first={item.first}
-              last={item.last}
-              gone={gone}
-              {...(words ? { words } : {})}
-            />
-          )}
-        </Fold>
-      </Rise>
-    ),
+    ({ item }: { item: Shown<Entry> }) => <Line one={item} drop={drop} words={words} />,
     [drop, words],
   )
 
   return (
-    <Animated.View style={[styles.fill, coming]}>
-      <Animated.FlatList
-        ref={list}
-        data={shown}
-        renderItem={draw}
-        keyExtractor={(one) => one.key}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        showsVerticalScrollIndicator={false}
-        // Behind a keyboard there is room for less.
-        initialNumToRender={turn ? 7 : 11}
-        maxToRenderPerBatch={turn ? 4 : 6}
-        windowSize={turn ? 3 : 5}
-        contentContainerStyle={{ paddingTop: top, paddingBottom: end, flexGrow: 1 }}
-        {...(header ? { ListHeaderComponent: header } : {})}
-        ListEmptyComponent={
-          <View style={styles.middle}>{rows ? <Empty {...nothing} /> : <Loader />}</View>
-        }
-        {...(onRefresh
-          ? {
-              refreshControl: (
-                <RefreshControl
-                  refreshing={!!refreshing}
-                  onRefresh={onRefresh}
-                  progressViewOffset={top}
-                  colors={[theme.onPrimary]}
-                  tintColor={theme.text}
-                  progressBackgroundColor={theme.primary}
-                />
-              ),
-            }
-          : {})}
-      />
-    </Animated.View>
+    <Animated.FlatList
+      ref={list}
+      data={shown}
+      renderItem={draw}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      keyExtractor={(one) => one.key}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      showsVerticalScrollIndicator={false}
+      // Behind a keyboard there is room for less.
+      initialNumToRender={turn ? 8 : 12}
+      maxToRenderPerBatch={turn ? 4 : 6}
+      windowSize={turn ? 3 : 5}
+      contentContainerStyle={{ paddingTop: 4, paddingBottom: END, flexGrow: 1 }}
+      {...(header ? { ListHeaderComponent: header } : {})}
+      {...(footer ? { ListFooterComponent: footer } : {})}
+      {...(onEnd ? { onEndReached: onEnd, onEndReachedThreshold: 1.5 } : {})}
+      ListEmptyComponent={rows ? <Empty {...nothing} /> : <Sketch />}
+      {...(onRefresh
+        ? {
+            refreshControl: (
+              <RefreshControl
+                refreshing={!!refreshing}
+                onRefresh={onRefresh}
+                colors={[theme.accent]}
+                tintColor={theme.dim}
+                progressBackgroundColor={theme.float}
+              />
+            ),
+          }
+        : {})}
+    />
   )
-}
+})
 
 export function Empty({ title, text }: Nothing) {
   return (
     <View style={styles.empty}>
-      <Text kind="strong" weight={500} style={styles.center}>
+      <Text kind="head" style={styles.center}>
         {title}
       </Text>
       {!!text && (
@@ -196,9 +179,15 @@ export function Empty({ title, text }: Nothing) {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  head: { paddingHorizontal: TEXT, paddingTop: 22, paddingBottom: 8 },
-  middle: { flex: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center' },
-  empty: { alignItems: 'center', paddingHorizontal: 48, gap: 4 },
+  head: { paddingHorizontal: SIDE, paddingTop: 10, paddingBottom: 6 },
+  later: { paddingTop: 30 },
+  empty: {
+    flex: 1,
+    minHeight: 320,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 48,
+    gap: 4,
+  },
   center: { textAlign: 'center' },
 })

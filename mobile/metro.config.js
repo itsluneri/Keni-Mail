@@ -2,6 +2,13 @@ const { getDefaultConfig } = require('expo/metro-config')
 const { resolve, sep } = require('node:path')
 require('./scripts/fresh.js')
 
+// The mail engine comes from the desktop app. Made again whenever something in there has changed.
+require('node:child_process').execFileSync(
+  process.execPath,
+  [resolve(__dirname, 'scripts', 'engine.js')],
+  { stdio: 'inherit' },
+)
+
 const config = getDefaultConfig(__dirname)
 
 // The desktop app one folder up has its own React. Nothing here may come from there.

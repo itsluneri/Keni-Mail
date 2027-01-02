@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
-import { between, fade } from '../theme/motion.ts'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { between, MOVE } from '../theme/motion.ts'
 
-type Align = 'center' | 'flex-start' | 'flex-end'
+type Align = 'center' | 'flex-start' | 'flex-end' | 'stretch'
 
-/** Lets one thing fade into another when `id` changes. */
+/** When `id` changes the old one is gone before the new one comes, so they never lie on each other. */
 export function Swap({
   id,
   rise = 0,
@@ -14,7 +14,7 @@ export function Swap({
   children,
 }: {
   id: string
-  /** How far the new one comes up from below. 0 lets it grow instead. */
+  /** For numbers: how far the new one comes from below. */
   rise?: number
   align?: Align
   style?: StyleProp<ViewStyle>
@@ -52,24 +52,16 @@ function Side({
 }) {
   const part = useSharedValue(still ? 1 : 0)
   useEffect(() => {
-    part.set(withSpring(1, fade.slow))
+    part.set(withTiming(1, MOVE))
   }, [part])
   const look = useAnimatedStyle(() => {
-    const p = leaving ? between(part.get(), 0, 0.35) : between(part.get(), 0.3, 1)
-    const away = leaving ? p : 1 - p
-    return {
-      opacity: 1 - away,
-      transform: [
-        { translateY: rise * away * (leaving ? -0.5 : 1) },
-        { scale: rise ? 1 : 1 - 0.3 * away },
-      ],
-    }
+    const p = leaving ? 1 - between(part.get(), 0, 0.5) : between(part.get(), 0.5, 1)
+    return { opacity: p, transform: [{ translateY: rise * (1 - p) * (leaving ? -1 : 1) }] }
   })
   return (
     <Animated.View
-      {...(leaving
-        ? { 'aria-hidden': true, importantForAccessibility: 'no-hide-descendants' as const }
-        : {})}
+      aria-hidden={!!leaving}
+      importantForAccessibility={leaving ? 'no-hide-descendants' : 'auto'}
       style={[{ alignItems: align }, leaving && styles.old, look]}
     >
       {children}

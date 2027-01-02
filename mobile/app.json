@@ -2,14 +2,31 @@
   "expo": {
     "name": "Keni Mail",
     "slug": "keni-mail",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "scheme": "kenimail",
+    "description": "All your mail, straight from your providers to your phone.",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "platforms": ["android", "ios", "web"],
+    "platforms": [
+      "android",
+      "ios",
+      "web"
+    ],
     "android": {
-      "package": "dev.luneri.kenimail"
+      "package": "dev.luneri.kenimail",
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-sign.png",
+        "monochromeImage": "./assets/icon-sign.png",
+        "backgroundImage": "./assets/icon-ground.png",
+        "backgroundColor": "#1332D3"
+      },
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "ios": {
       "bundleIdentifier": "dev.luneri.kenimail"
@@ -24,7 +41,29 @@
       "expo-system-ui",
       [
         "expo-splash-screen",
-        { "backgroundColor": "#ffffff", "dark": { "backgroundColor": "#121318" } }
+        {
+          "backgroundColor": "#F4F4F5",
+          "dark": {
+            "backgroundColor": "#0B0B0D"
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon-note.png",
+          "color": "#1332D3"
+        }
+      ],
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-background-task",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Keni Mail reads the code on your computer with it.",
+          "recordAudioAndroid": false
+        }
       ]
     ]
   }

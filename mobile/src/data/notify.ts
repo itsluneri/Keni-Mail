@@ -1,5 +1,5 @@
-import { LogBox, Platform } from 'react-native'
-import { SEED } from '../theme/seed.ts'
+import { Linking, LogBox, Platform } from 'react-native'
+import { palette } from '../theme/palette.ts'
 import { spaced } from './sense.ts'
 import type { ThreadRow } from './types.ts'
 
@@ -14,6 +14,7 @@ export type Tap =
   | { kind: 'reply'; id: string; text: string }
 
 const CHANNEL = 'mail'
+const BLUE = palette(false).accent
 
 /** Expo Go complains about push there, which isn’t used. */
 LogBox.ignoreLogs([/expo-notifications/])
@@ -59,7 +60,7 @@ export async function startNotifications(onTap: (tap: Tap) => void) {
       name: 'New mail',
       importance: all.AndroidImportance.HIGH,
       vibrationPattern: [0, 40, 60, 40],
-      lightColor: SEED,
+      lightColor: BLUE,
     }),
     all.setNotificationCategoryAsync('code', [
       { identifier: 'copy', buttonTitle: 'Copy code', options: quiet },
@@ -107,6 +108,55 @@ export async function mayNotify() {
   }
 }
 
+/** Lets Android ask. `settings` means that it won’t ask again, `none` that there is nothing to ask. */
+export async function askAndroid(): Promise<'yes' | 'no' | 'settings' | 'none'> {
+  const all = load()
+  if (!all) return 'none'
+  try {
+    const now = await all.getPermissionsAsync()
+    if (now.granted) return 'yes'
+    if (!now.canAskAgain) return 'settings'
+    return (await all.requestPermissionsAsync()).granted ? 'yes' : 'no'
+  } catch {
+    return 'none'
+  }
+}
+
+/** Whether they come through right now, without asking anybody. */
+export async function allowed() {
+  const all = load()
+  if (!all) return true
+  return (await all.getPermissionsAsync().catch(() => null))?.granted ?? false
+}
+
+export const openPhoneSettings = () => Linking.openSettings().catch(() => {})
+
+/** The first one of all, right after the yes. */
+export async function hello() {
+  await load()
+    ?.scheduleNotificationAsync({
+      content: {
+        title: 'Notifications are on',
+        body: 'Keni only calls for important mail and codes to sign in.',
+        color: BLUE,
+      },
+      trigger: { channelId: CHANNEL },
+    })
+    .catch(() => {})
+}
+
+/** Many at once make one notification. */
+export async function tellMany({ title, body }: { title: string; body: string }) {
+  const all = load()
+  if (!all || !(await allowed())) return
+  await all
+    .scheduleNotificationAsync({
+      content: { title, body, color: BLUE },
+      trigger: { channelId: CHANNEL },
+    })
+    .catch(() => {})
+}
+
 /** Shows a mail, right away or after some seconds. */
 export async function notify(row: ThreadRow, seconds = 0) {
   const all = load()
@@ -118,7 +168,7 @@ export async function notify(row: ThreadRow, seconds = 0) {
         body: row.code ? row.sender : `${row.subject}\n${row.snippet}`,
         data: { id: row.id, code: row.code },
         categoryIdentifier: row.code ? 'code' : row.category === 'important' ? 'person' : 'machine',
-        color: SEED,
+        color: BLUE,
       },
       trigger: seconds
         ? {

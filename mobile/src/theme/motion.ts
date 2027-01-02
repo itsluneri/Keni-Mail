@@ -1,39 +1,28 @@
 import { Easing, type WithSpringConfig } from 'react-native-reanimated'
 
-const spring = (ratio: number, stiffness: number, clamp = false): WithSpringConfig => ({
+/*
+ * The ways things move, the same ones as on the computer. There are no others, so everything feels
+ * like one piece.
+ */
+
+/** Opens, folds, grows or gets another place: a soft start and a long soft stop. */
+export const MOVE = { duration: 300, easing: Easing.bezier(0.3, 0, 0.1, 1) }
+/** Answers a finger: sets off right away. */
+export const TOUCH = { duration: 300, easing: Easing.bezier(0.25, 1, 0.5, 1) }
+/** Whatever comes or goes without moving. */
+export const FADE = { duration: 150, easing: Easing.bezier(0.25, 0.1, 0.25, 1) }
+/** One page makes room for the next. It sets off right away and takes its time to stop. */
+export const TURN = { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }
+
+/** Goes on from a finger with the speed that had, and never too far. */
+export const THROW: WithSpringConfig = {
   mass: 1,
-  stiffness,
-  damping: 2 * ratio * Math.sqrt(stiffness),
-  overshootClamping: clamp,
-})
-
-/** For things that move or change size. Material’s expressive springs, with a little less bounce. */
-export const move = {
-  fast: spring(0.72, 800),
-  normal: spring(0.84, 420),
-  slow: spring(0.92, 260),
-  /** For whole pages. Fast at first, and it never goes too far. */
-  page: spring(1, 320),
-  /** For small things that pop. */
-  pop: spring(0.52, 620),
+  stiffness: 300,
+  damping: 2 * Math.sqrt(300),
+  overshootClamping: true,
 }
-
-/** For opacity, which must never overshoot. */
-export const fade = {
-  fast: spring(1, 3000, true),
-  normal: spring(1, 1400, true),
-  slow: spring(1, 700, true),
-}
-
-/** For pages that grow out of something. Slow at both ends, and never more than a bit at once. */
-const EVEN = Easing.bezier(0.3, 0, 0.2, 1)
-export const grow = {
-  open: { duration: 420, easing: EVEN },
-  close: { duration: 390, easing: EVEN },
-}
-
-/** Colors change on a clock, because a spring can’t blend them well. */
-export const TINT = { duration: 180 }
+/** Only for switches: it swings a little past its place and back. */
+export const SWING: WithSpringConfig = { mass: 1, stiffness: 420, damping: 24 }
 
 export function mix(from: number, to: number, part: number) {
   'worklet'

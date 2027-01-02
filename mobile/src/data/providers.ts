@@ -1,8 +1,8 @@
-import type { LogoName } from '../ui/logos.ts'
+import type { Maker } from '../ui/Logo.tsx'
 import type { Found, Server } from './types.ts'
 
 export type Provider = {
-  id: LogoName | 'other'
+  id: Maker
   name: string
   /** What an address there looks like. */
   hint: string
@@ -95,6 +95,16 @@ export const PROVIDERS: Provider[] = [
     smtp: 'smtp.web.de:587',
   },
   {
+    id: 'fastmail',
+    name: 'Fastmail',
+    hint: 'you@fastmail.com',
+    secret: 'App password',
+    help: 'Fastmail uses an app password here, not your normal one.',
+    domains: ['fastmail.com', 'fastmail.fm'],
+    imap: 'imap.fastmail.com',
+    smtp: 'smtp.fastmail.com:465',
+  },
+  {
     id: 'ionos',
     name: 'IONOS',
     hint: OWN,
@@ -113,6 +123,16 @@ export const PROVIDERS: Provider[] = [
     domains: [],
     imap: 'mail.spacemail.com',
     smtp: 'mail.spacemail.com:465',
+  },
+  {
+    id: 'migadu',
+    name: 'Migadu',
+    hint: OWN,
+    secret: 'Password',
+    help: 'Use the password of this mailbox.',
+    domains: [],
+    imap: 'imap.migadu.com',
+    smtp: 'smtp.migadu.com:465',
   },
   {
     id: 'resend',
