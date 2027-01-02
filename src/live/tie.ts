@@ -302,7 +302,9 @@ function folders(was: Folder[], now: Folder[]) {
         const patch = { name: it.name, color: it.color }
         if (mine.length) for (const { id } of mine) await engine.changeFolder(id, patch)
         else {
-          const [first] = known.accounts.filter((account) => account.provider !== 'resend')
+          const [first] = known.accounts.filter(
+            (account) => !['resend', 'cloudflare'].includes(account.provider),
+          )
           if (first) await engine.addFolder(first.id, it.name, it.color)
         }
         await loadAccounts()

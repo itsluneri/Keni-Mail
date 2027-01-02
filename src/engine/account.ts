@@ -174,7 +174,93 @@ export function rolesOf(list: ListResponse[]) {
   return rows.map(({ path, name, role }) => ({ path, name, role }))
 }
 
+/** What is kept about a mail. */
+export function incoming(
+  store: Store,
+  message: FetchMessageObject,
+  folder: Pick<FolderRow, 'role'>,
+  me: AccountRow,
+  gate: string | null,
+): Incoming {
+  const headers = readHeaders(message.headers)
+  const envelope = message.envelope ?? {}
+  const from = addresses(envelope.from)[0] ?? { name: '', address: '' }
+  const to = addresses(envelope.to)
+  const cc = addresses(envelope.cc)
+  const head = readHead(headers, gate)
+  const mineAll = ownAddresses(me)
+  const own = mineAll.includes(from.address)
+  const written = folder.role === 'sent' || folder.role === 'drafts'
+  const filed = folder.role !== 'inbox' && folder.role !== 'junk'
+  const unmarked = !headers['authentication-results'] && !headers['received-spf']
+  const mine = own && (written || verified(head, from.address) || (filed && unmarked))
+  const parents = [
+    ...(headers.references?.match(/<[^<>\s]+>/g) ?? []),
+    ...(envelope.inReplyTo?.match(/<[^<>\s]+>/g) ?? []),
+  ]
+  const refs = [...new Set(parents)]
+  const sorted = mine
+    ? 'important'
+    : classify({
+        from: from.address,
+        to: [...to, ...cc].map((one) => one.address),
+        me:
+          meIn(
+            me,
+            [...to, ...cc].map((who) => who.address),
+          ) || me.email,
+        subject: envelope.subject ?? '',
+        headers,
+        known: store.knows(me.id, from.address),
+        replyToMe: store.wroteAny(me.id, refs),
+      })
+  const category = (!mine && store.senderCategory(me.id, from.address)) || sorted
+  return {
+    uid: message.uid,
+    messageId: envelope.messageId?.trim() ?? '',
+    refs,
+    threadKey: message.threadId ? `server:${message.threadId}` : '',
+    subject: visible(envelope.subject ?? '')
+      .slice(0, 1000)
+      .trim(),
+    from,
+    to,
+    cc,
+    replyTo: addresses(envelope.replyTo),
+    date: messageDate(message, folder.role === 'inbox'),
+    seen: !!message.flags?.has('\\Seen'),
+    starred: !!message.flags?.has('\\Flagged'),
+    answered: !!message.flags?.has('\\Answered'),
+    draft: !!message.flags?.has('\\Draft') || folder.role === 'drafts',
+    category,
+    sorted,
+    mine,
+    sent: folder.role === 'sent',
+    unsubscribe: headers['list-unsubscribe'] ?? '',
+    structure: readStructure(message.bodyStructure),
+    head,
+  }
+}
+
+/** The words of a mail, out of the parts that hold them. */
+export function wordsOf(parts: Structure, get: (part: string) => Buffer | undefined) {
+  const read = (part: TextPart) => {
+    const text = decodeText(get(part.part) ?? Buffer.alloc(0), part.encoding, part.charset)
+    return part.flowed ? unflow(text, part.delSp) : text
+  }
+  const html = parts.html
+    .map((part) => (part.plain ? plainHtml(read(part)) : read(part)))
+    .join('\n')
+  const text = parts.text.map(read).join('\n').replace(/\r\n/g, '\n')
+  return { html, text: text.trim() ? text : htmlToText(html) }
+}
+
+/** How much it gets at once, and how far it goes back by itself. A phone wants less than a computer. */
+export type Pace = { page?: number; backfill?: Partial<Record<Role, number>> }
+
 export class AccountSync {
+  readonly #page: number
+  readonly #goals: Partial<Record<Role, number>>
   readonly id: number
   #store: Store
   #hooks: AccountHooks
@@ -192,7 +278,9 @@ export class AccountSync {
   #again = false
   #ready = false
 
-  constructor(id: number, store: Store, hooks: AccountHooks) {
+  constructor(id: number, store: Store, hooks: AccountHooks, pace: Pace = {}) {
+    this.#page = pace.page ?? PAGE
+    this.#goals = pace.backfill ?? BACKFILL
     this.id = id
     this.#store = store
     this.#hooks = hooks
@@ -439,7 +527,7 @@ export class AccountSync {
     await this.run(async (client) => {
       const box = await client.mailboxOpen(inbox.path)
       if (!box.exists) return
-      const list = await client.fetchAll(`${Math.max(1, box.exists - PAGE + 1)}:*`, {
+      const list = await client.fetchAll(`${Math.max(1, box.exists - this.#page + 1)}:*`, {
         uid: true,
         envelope: true,
         headers: ['authentication-results'],
@@ -509,11 +597,11 @@ export class AccountSync {
     let arrivals: Arrival[] = []
     if (folder.low_uid === null) {
       if (box.exists > 0) {
-        const from = Math.max(1, box.exists - PAGE + 1)
+        const from = Math.max(1, box.exists - this.#page + 1)
         const got = await this.#fetch(client, folder, `${from}:*`, false)
         if (got.uids.length) this.#store.saveFolder(folder.id, { low_uid: Math.min(...got.uids) })
       }
-      this.#store.saveFolder(folder.id, { complete: +(box.exists <= PAGE) })
+      this.#store.saveFolder(folder.id, { complete: +(box.exists <= this.#page) })
       if (box.exists === 0) this.#store.saveFolder(folder.id, { low_uid: 1 })
     } else {
       arrivals = await this.#refresh(client, folder, box)
@@ -559,8 +647,8 @@ export class AccountSync {
     }
     const have = new Set(known)
     const missed = [...present].filter((uid) => uid >= low && uid <= high && !have.has(uid))
-    for (let at = 0; at < missed.length; at += PAGE) {
-      const some = missed.slice(at, at + PAGE).join(',')
+    for (let at = 0; at < missed.length; at += this.#page) {
+      const some = missed.slice(at, at + this.#page).join(',')
       arrivals.push(...(await this.#fetch(client, folder, some, true)).arrivals)
     }
     const gone = known.filter((uid) => !present.has(uid))
@@ -602,7 +690,7 @@ export class AccountSync {
       for (const message of list) {
         if (message.uid <= above) continue
         uids.push(message.uid)
-        const input = this.#incoming(message, folder, me, gate)
+        const input = incoming(this.#store, message, folder, me, gate)
         const saved = this.#store.insert(this.id, folder.id, input)
         if (saved.fresh)
           arrivals.push({
@@ -628,72 +716,6 @@ export class AccountSync {
         if (site) this.#store.sawGate(this.id, gateIn(readHeaders(one.headers)) ?? '', site)
       }
     return this.#store.gate(this.id)
-  }
-
-  #incoming(
-    message: FetchMessageObject,
-    folder: FolderRow,
-    me: AccountRow,
-    gate: string | null,
-  ): Incoming {
-    const headers = readHeaders(message.headers)
-    const envelope = message.envelope ?? {}
-    const from = addresses(envelope.from)[0] ?? { name: '', address: '' }
-    const to = addresses(envelope.to)
-    const cc = addresses(envelope.cc)
-    const head = readHead(headers, gate)
-    const mineAll = ownAddresses(me)
-    const own = mineAll.includes(from.address)
-    const written = folder.role === 'sent' || folder.role === 'drafts'
-    const filed = folder.role !== 'inbox' && folder.role !== 'junk'
-    const unmarked = !headers['authentication-results'] && !headers['received-spf']
-    const mine = own && (written || verified(head, from.address) || (filed && unmarked))
-    const parents = [
-      ...(headers.references?.match(/<[^<>\s]+>/g) ?? []),
-      ...(envelope.inReplyTo?.match(/<[^<>\s]+>/g) ?? []),
-    ]
-    const refs = [...new Set(parents)]
-    const sorted = mine
-      ? 'important'
-      : classify({
-          from: from.address,
-          to: [...to, ...cc].map((one) => one.address),
-          me:
-            meIn(
-              me,
-              [...to, ...cc].map((who) => who.address),
-            ) || me.email,
-          subject: envelope.subject ?? '',
-          headers,
-          known: this.#store.knows(this.id, from.address),
-          replyToMe: this.#store.wroteAny(this.id, refs),
-        })
-    const category = (!mine && this.#store.senderCategory(this.id, from.address)) || sorted
-    return {
-      uid: message.uid,
-      messageId: envelope.messageId?.trim() ?? '',
-      refs,
-      threadKey: message.threadId ? `server:${message.threadId}` : '',
-      subject: visible(envelope.subject ?? '')
-        .slice(0, 1000)
-        .trim(),
-      from,
-      to,
-      cc,
-      replyTo: addresses(envelope.replyTo),
-      date: messageDate(message, folder.role === 'inbox'),
-      seen: !!message.flags?.has('\\Seen'),
-      starred: !!message.flags?.has('\\Flagged'),
-      answered: !!message.flags?.has('\\Answered'),
-      draft: !!message.flags?.has('\\Draft') || folder.role === 'drafts',
-      category,
-      sorted,
-      mine,
-      sent: folder.role === 'sent',
-      unsubscribe: headers['list-unsubscribe'] ?? '',
-      structure: readStructure(message.bodyStructure),
-      head,
-    }
   }
 
   async loadBodies(folderId: number, limit: number) {
@@ -783,19 +805,10 @@ export class AccountSync {
             this.#store.setBody(item.id, '', 'Keni Mail couldn’t read this message.')
             continue
           }
-          const read = (part: TextPart) => {
-            const text = decodeText(
-              found?.bodyParts?.get(part.part.toLowerCase()) ?? Buffer.alloc(0),
-              part.encoding,
-              part.charset,
-            )
-            return part.flowed ? unflow(text, part.delSp) : text
-          }
-          const html = item.parts.html
-            .map((part) => (part.plain ? plainHtml(read(part)) : read(part)))
-            .join('\n')
-          const text = item.parts.text.map(read).join('\n').replace(/\r\n/g, '\n')
-          this.#store.setBody(item.id, html, text.trim() ? text : htmlToText(html))
+          const { html, text } = wordsOf(item.parts, (part) =>
+            found?.bodyParts?.get(part.toLowerCase()),
+          )
+          this.#store.setBody(item.id, html, text)
         }
       })
       this.#hooks.loaded(done)
@@ -807,7 +820,7 @@ export class AccountSync {
     for (const role of ['junk', 'inbox', 'archive'] as const) {
       const folder = this.#store.role(this.id, role)
       while (folder && !this.#stopped) {
-        const rows = this.#store.missingHeads(folder.id, PAGE)
+        const rows = this.#store.missingHeads(folder.id, this.#page)
         if (!rows.length) break
         const list = await this.run(async (client) => {
           await this.#enter(client, folder)
@@ -868,20 +881,20 @@ export class AccountSync {
       await client.mailboxOpen(folder.path)
       const found = await find(client, { uid: `1:${folder.low_uid - 1}` })
       const all = found.sort((a, b) => a - b)
-      const batch = all.slice(-PAGE)
+      const batch = all.slice(-this.#page)
       if (batch.length) await this.#fetch(client, folder, `${batch[0]}:${batch.at(-1)}`, true)
       this.#store.saveFolder(folderId, {
         low_uid: batch[0] ?? 1,
-        complete: +(all.length <= PAGE),
+        complete: +(all.length <= this.#page),
       })
       return batch.length
     })
-    if (count) void this.loadBodies(folderId, PAGE).catch(() => {})
+    if (count) void this.loadBodies(folderId, this.#page).catch(() => {})
     return count
   }
 
   async #backfill() {
-    for (const [role, target] of Object.entries(BACKFILL) as [Role, number][]) {
+    for (const [role, target] of Object.entries(this.#goals) as [Role, number][]) {
       if (this.#stopped) return
       const folder = this.#store.role(this.id, role)
       if (!folder) continue

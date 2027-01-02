@@ -15,6 +15,7 @@ export type ProviderId =
   | 'webde'
   | 'proton'
   | 'resend'
+  | 'cloudflare'
   | 'custom'
 
 export type Preferred = 'proton' | 'resend' | 'spacemail'
@@ -539,6 +540,10 @@ export type EngineApi = {
   /** Signs in at Cloudflare in the browser. */
   cloudflareConnect(domain: string): Promise<void>
   makeAddress(input: NewAddress): Promise<Made>
+  /** Makes it with a mailbox of its own, in the Cloudflare account of the user. `key` means that takes another key. */
+  makeMailbox(address: string): Promise<{ state: 'ready' | 'key'; note: string }>
+  /** Deletes such a mailbox at Cloudflare, with everything in it. */
+  dropMailbox(accountId: number): Promise<void>
   /** Mail to it bounces from then on. */
   dropAddress(accountId: number, address: string): Promise<void>
   sendFrom(accountId: number, address: string, on: boolean): Promise<void>

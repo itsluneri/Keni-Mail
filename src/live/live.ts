@@ -1248,6 +1248,19 @@ export const live: Source = {
       await engine.sendFrom(idOf(owner), address, on)
       await loadAccounts()
     },
+    async makeOwn(address) {
+      const { state, note } = await engine.makeMailbox(address)
+      await loadAccounts()
+      return state === 'key' ? { key: note, note: '' } : { key: '', note }
+    },
+    async dropOwn(address) {
+      await engine.dropMailbox(idOf(address))
+      await loadAccounts()
+    },
+    async drop(owner, address) {
+      await engine.dropAddress(idOf(owner), address)
+      await loadAccounts()
+    },
   },
   license: async (key) => {
     if (key) await engine.activateLicense(key)

@@ -77,6 +77,7 @@ const GATES: Record<string, string> = {
   'me.com': 'icloud.com',
   'yahoo.com': 'yahoo.com',
   'fastmail.com': 'messagingengine.com',
+  'cloudflare.com': 'cloudflare.net',
 }
 
 export const gateOf = (host: string) => GATES[siteOf(host)]

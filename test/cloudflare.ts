@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
+import { DatabaseSync } from 'node:sqlite'
 
 type Rule = {
   id: string
@@ -49,11 +50,20 @@ export async function startCloudflare({
     keyEnds: '',
     /** What the registry of the domain says. */
     ends: '',
+    /** The databases, storages and programs in the account. */
+    bases: [] as { uuid: string; name: string; db: DatabaseSync }[],
+    spaces: [] as { id: string; title: string; all: Map<string, Buffer> }[],
+    programs: new Map<string, { text: string; bindings: Record<string, string>[] }>(),
+    /** New mail can’t be read right after it came. */
+    slow: false,
   }
   let next = 1
   const server = createServer(async (request, response) => {
-    let text = ''
-    for await (const chunk of request) text += String(chunk)
+    const chunks: Buffer[] = []
+    for await (const chunk of request) chunks.push(chunk as Buffer)
+    const data = Buffer.concat(chunks)
+    const type = request.headers['content-type'] ?? ''
+    const text = /json|urlencoded/.test(type) ? data.toString() : ''
     const url = new URL(request.url ?? '', 'http://x')
     const path = url.pathname
     const say = (status: number, body: object) => {
@@ -112,6 +122,72 @@ export async function startCloudflare({
     if (shown !== KEY && !state.passes.has(shown)) return no(401, 1000, 'Invalid API Token')
     if (state.deny && path.includes(state.deny)) return no(403, 10000, 'Authentication error')
     const body = text ? (JSON.parse(text) as any) : {}
+    if (path === '/accounts/a1/d1/database') {
+      const named = state.bases.filter((one) => one.name === url.searchParams.get('name'))
+      if (request.method === 'GET') return ok(named.map(({ uuid, name }) => ({ uuid, name })))
+      const base = {
+        uuid: `d${next++}`,
+        name: body.name as string,
+        db: new DatabaseSync(':memory:'),
+      }
+      state.bases.push(base)
+      return ok({ uuid: base.uuid, name: base.name })
+    }
+    const [, uuid] = /^\/accounts\/a1\/d1\/database\/(\w+)\/query$/.exec(path) ?? []
+    if (uuid) {
+      const db = state.bases.find((one) => one.uuid === uuid)!.db
+      try {
+        if (!body.params) return (db.exec(body.sql), ok([{ results: [], success: true }]))
+        if (body.params.length > 100) return no(400, 7500, 'too many SQL variables')
+        return ok([{ results: db.prepare(body.sql).all(...body.params), success: true }])
+      } catch (error) {
+        return no(400, 7500, (error as Error).message)
+      }
+    }
+    if (path === '/accounts/a1/storage/kv/namespaces') {
+      if (request.method === 'GET')
+        return say(200, {
+          success: true,
+          result: state.spaces.map(({ id, title }) => ({ id, title })),
+          result_info: { page: 1, per_page: 50, total_count: state.spaces.length },
+        })
+      const space = {
+        id: `k${next++}`,
+        title: body.title as string,
+        all: new Map<string, Buffer>(),
+      }
+      state.spaces.push(space)
+      return ok({ id: space.id, title: space.title })
+    }
+    const [, space, what] =
+      /^\/accounts\/a1\/storage\/kv\/namespaces\/(\w+)\/(.+)$/.exec(path) ?? []
+    if (space && what) {
+      const { all } = state.spaces.find((one) => one.id === space)!
+      if (what === 'bulk/delete')
+        return ((body as string[]).forEach((one) => all.delete(one)), ok({}))
+      const name = what.replace('values/', '')
+      if (request.method === 'PUT') return (all.set(name, data), ok({}))
+      const value = state.slow ? undefined : all.get(name)
+      if (!value) return no(404, 10009, "get: 'key not found'")
+      response.writeHead(200, { 'content-type': 'application/octet-stream' })
+      return void response.end(value)
+    }
+    const [, script, rest] =
+      /^\/accounts\/a1\/workers\/scripts\/([\w-]+)(\/settings)?$/.exec(path) ?? []
+    if (script) {
+      const there = state.programs.get(script)
+      if (rest)
+        return there
+          ? ok({ bindings: there.bindings })
+          : no(404, 10007, 'This Worker does not exist')
+      const form = await new Response(new Uint8Array(data), {
+        headers: { 'content-type': type },
+      }).formData()
+      const part = async (key: string) => (await (form.get(key) as Blob).text()) as string
+      const { bindings, main_module: main } = JSON.parse(await part('metadata'))
+      state.programs.set(script, { text: await part(main), bindings })
+      return ok({ id: script })
+    }
     if (path === '/user/tokens/verify')
       return ok({ id: 't1', status: 'active', ...(state.keyEnds && { expires_on: state.keyEnds }) })
     if (path === '/accounts/a1/subscriptions')
@@ -179,8 +255,10 @@ export async function startCloudflare({
     }
     if (path === '/zones/z1/email/routing/rules') {
       if (request.method === 'GET') return ok(state.rules)
-      const goal = state.goals.find((one) => one.email === body.actions[0].value[0])
-      if (!goal?.verified) return no(400, 2054, 'Destination address is not verified')
+      const [action] = body.actions
+      const goal = state.goals.find((one) => one.email === action.value[0])
+      if (action.type === 'worker' ? !state.programs.has(action.value[0]) : !goal?.verified)
+        return no(400, 2054, 'Destination address is not verified')
       const rule = { ...body, id: `r${next++}` } as Rule
       state.rules.push(rule)
       return ok(rule)
@@ -209,6 +287,37 @@ export async function startCloudflare({
     base: `http://127.0.0.1:${typeof at === 'object' && at ? at.port : 0}`,
     /** The click in the mail that Cloudflare sends. */
     confirm: () => state.goals.forEach((one) => (one.verified ??= new Date().toISOString())),
+    /** A mail comes in from outside. It runs the program that the app has put there. */
+    async arrive(to: string, raw: string) {
+      const rule = state.rules.find((one) => one.enabled && one.matchers[0]?.value === to)
+      const [action] = rule?.actions ?? []
+      if (action?.type !== 'worker') return false
+      const { text, bindings } = state.programs.get(action.value[0]!)!
+      const code = `data:text/javascript;base64,${Buffer.from(text).toString('base64')}`
+      const { default: program } = await import(code)
+      const env = Object.fromEntries(
+        bindings.map((one) => {
+          const all = state.spaces.find(({ id }) => id === one.namespace_id)?.all
+          const db = state.bases.find(({ uuid }) => uuid === one.id)?.db
+          const space = {
+            put: async (key: string, value: ReadableStream) =>
+              void all!.set(key, Buffer.from(await new Response(value).arrayBuffer())),
+            delete: async (key: string) => void all!.delete(key),
+          }
+          const base = {
+            prepare: (sql: string) => ({
+              bind: (...values: (string | number)[]) => ({
+                run: async () => void db!.prepare(sql).run(...values),
+              }),
+            }),
+          }
+          return [one.name, one.type === 'd1' ? base : space]
+        }),
+      )
+      const bytes = Buffer.from(raw, 'latin1')
+      await program.email({ to, raw: new Blob([bytes]).stream(), rawSize: bytes.length }, env)
+      return true
+    },
     async stop() {
       server.closeAllConnections()
       await new Promise((done) => server.close(done))

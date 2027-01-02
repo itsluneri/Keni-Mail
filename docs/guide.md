@@ -55,7 +55,11 @@ No address on your domain yet? **Set up a new address on your own domain** below
 
 ### An address at Cloudflare
 
-If your domain is at Cloudflare, Keni Mail makes the address for you, like `hello@your-domain.com`. Cloudflare has no mailboxes, so its mail lands in an account you already have in Keni Mail.
+If your domain is at Cloudflare, Keni Mail makes the address for you, like `hello@your-domain.com`. Cloudflare has no mailboxes, so you choose: its mail lands in an account you already have in Keni Mail, or Keni Mail builds a mailbox for it.
+
+**A mailbox of its own.** Keni Mail puts a small program and two storages called `keni-mail-boxes` into your own Cloudflare account. New mail goes in there, and only your key can read it. The program has no address on the web. This takes a key that may also edit Workers Scripts, Workers KV Storage and D1, and the link in the app opens a form with all of that filled in. On the free plan there is room for 1 GB and 1,000 new mails a day, for all your mailboxes there together. Once it is full, new mail goes back to whoever wrote it. Other mail apps can’t open this mailbox. **Remove account** only takes it out of Keni Mail, **Delete mailbox at Cloudflare** deletes it with every mail in it.
+
+**Into an account you have:**
 
 1. Choose **Add account** and type the address you want. Keni Mail notices that the domain is at Cloudflare and offers to make it.
 2. Press **Connect Cloudflare** and say yes in your browser. If this copy of Keni Mail isn’t registered at Cloudflare (see below), paste a key instead. It needs **Zone: Read**, **Zone Settings: Edit**, **Email Routing Rules: Edit** and **Email Routing Addresses: Edit**, and **Email Sending: Edit** if you want to send from the address too. Both are encrypted on your computer and only go to Cloudflare.

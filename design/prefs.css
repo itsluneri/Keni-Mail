@@ -201,6 +201,14 @@
   font-size: 12px;
 }
 
+/* Something one can only read. */
+.pref-value {
+  overflow: hidden;
+  color: var(--ink-5);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Only there when there is something to take back. */
 .prefs-undo {
   background: var(--button);

@@ -12,7 +12,15 @@ export const ui = store<{
     | { name: 'settings'; tab?: Tab; inside?: string }
     /** With `back` it was opened from the settings, and goes back there. `why` is what somebody wanted to write
         and couldn’t without an account. */
-    | { name: 'add'; step?: 'new'; kind?: string; back?: true; why?: 'new' | 'support' }
+    | {
+        name: 'add'
+        step?: 'new'
+        kind?: string
+        back?: true
+        why?: 'new' | 'support'
+        /** The one that gets a mailbox of its own. */
+        address?: string
+      }
     /** The code for the phone. */
     | { name: 'sync' }
     /** Everything that’s new. */
