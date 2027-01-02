@@ -492,6 +492,8 @@ export type EngineEvent =
   | { type: 'rules' }
   | { type: 'templates' }
   | { type: 'license' }
+  /** A phone has read the code. It gets nothing before the user says yes. */
+  | { type: 'phone'; state: 'asks' | 'left' | 'synced' | 'over'; device: string }
   | { type: 'apps' }
   | { type: 'local'; info: LocalInfo }
   | { type: 'chat'; chat: Chat }
@@ -555,6 +557,11 @@ export type EngineApi = {
   /** Asks Cloudflare and the domain’s registry how it is doing. */
   checkAddress(address: string): Promise<void>
   hushWarning(id: string): void
+  /** Waits for a phone in the same network. What it says goes into a code, and `until` is when that stops. */
+  phoneCode(): Promise<{ link: string; until: number }>
+  /** Whether the phone that asks gets the accounts, with their sign-ins, and the settings. */
+  answerPhone(yes: boolean): void
+  closePhone(): void
   addAccount(input: NewAccount): Promise<number>
   addOAuth(input: { email: string; name: string; provider: 'gmail' | 'outlook' }): Promise<number>
   updateAccount(id: number, patch: AccountPatch): void

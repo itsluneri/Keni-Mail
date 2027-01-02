@@ -7,7 +7,7 @@ import { DAYS, post, type Mail, type Query } from '../../design/mails.ts'
 import { ownerOf, settings } from '../../design/settings.ts'
 import { arrange, isHere, NEEDS } from '../../design/sorting.ts'
 import { hasLeft } from '../shared/leave.ts'
-import { aiApps, mind, type Source, type Where } from '../../design/source.ts'
+import { aiApps, mind, phone, type Source, type Where } from '../../design/source.ts'
 import { blank, wordsOf } from '../../design/threads.ts'
 import { nameOf } from '../shared/domain.ts'
 import { blankDraft } from '../shared/draft.ts'
@@ -1321,6 +1321,11 @@ export const live: Source = {
     else bridge.edit(what === 'all' ? 'selectAll' : what)
   },
   update: () => bridge.installUpdate(),
+  phone: {
+    code: () => engine.phoneCode(),
+    answer: (yes) => void engine.answerPhone(yes),
+    close: () => void engine.closePhone(),
+  },
 }
 
 /** Brings a mail from outside onto the page: a notification that was clicked, or another window. */
@@ -1348,6 +1353,7 @@ export function hear() {
     if (event.type === 'labels' && !isTyping()) void loadLabels().catch(fails)
     if (event.type === 'rules' && !isTyping()) void loadRules().catch(fails)
     if (event.type === 'templates' && !isTyping()) void loadTemplates().catch(fails)
+    if (event.type === 'phone') phone.save({ state: event.state, device: event.device })
     if (event.type === 'license') void loadLicense().catch(fails)
     if (event.type === 'apps') void lookApps().catch(fails)
     if (event.type === 'local') showMind(event.info)
