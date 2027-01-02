@@ -15,6 +15,7 @@ import {
   get,
   say,
   source,
+  star,
   goView,
   set,
   tune,
@@ -22,6 +23,8 @@ import {
   type Sheet as Open,
 } from '../data/store.ts'
 import type { Action, Sort } from '../data/types.ts'
+import { updates } from '../data/phone'
+import { connectComputer, installUpdate } from '../data/updates.ts'
 import { Sheet } from '../shell/Sheet.tsx'
 import { useKept } from '../shell/kept.ts'
 import { Arrow } from '../ui/Arrow.tsx'
@@ -51,7 +54,7 @@ export function Sheets() {
   const [kept, forget] = useKept(sheet)
   if (!kept) return null
   const title =
-    kept.kind === 'notify'
+    kept.kind === 'notify' || kept.kind === 'update' || kept.kind === 'computer'
       ? undefined
       : kept.kind === 'boxes'
         ? 'Mailboxes'
@@ -77,6 +80,8 @@ export function Sheets() {
         {kept.kind === 'choose' && <Choose {...kept} />}
         {kept.kind === 'more' && <More {...kept} />}
         {kept.kind === 'notify' && <Ask />}
+        {kept.kind === 'update' && <Fresh />}
+        {kept.kind === 'computer' && <Near {...kept} />}
         {kept.kind === 'name' && <Name {...kept} />}
       </ScrollView>
     </Sheet>
@@ -222,6 +227,67 @@ function Ask() {
   )
 }
 
+/** Somebody scanned the code of a computer that builds the app. */
+function Near({ at }: Of<'computer'>) {
+  return (
+    <View style={styles.ask}>
+      <Image source={require('../../assets/icon.png')} style={styles.app} />
+      <Text kind="title" style={styles.center}>
+        Get new versions from your computer?
+      </Text>
+      <Text weight={400} color="dim" style={styles.center}>
+        Keni also looks for updates at {at.host} while you’re in the same wifi. Only say yes if you
+        just scanned the code there.
+      </Text>
+      <View style={styles.answers}>
+        <Button wide look="main" text="Connect" onPress={() => void connectComputer(at)} />
+        <Button wide look="bare" text="Not now" onPress={closeSheet} />
+      </View>
+    </View>
+  )
+}
+
+/** A new version is here, and only has to be put in. */
+function Fresh() {
+  // What it says stays while it closes.
+  const now = useApp((s) => s.update)
+  const [{ next, notes }] = useState(now)
+  const [may, setMay] = useState(true)
+  useEffect(() => {
+    void updates?.may().then(setMay, () => {})
+  }, [])
+  return (
+    <View style={styles.ask}>
+      <Image source={require('../../assets/icon.png')} style={styles.app} />
+      <Text kind="title" style={styles.center}>
+        Keni Mail {next} is ready
+      </Text>
+      <Text weight={400} color="dim" style={styles.center}>
+        {may
+          ? 'Keni closes for a moment. Your accounts and mail stay.'
+          : 'Android asks once whether Keni may install it. Turn that on and go back, the rest happens by itself.'}
+      </Text>
+      {!!notes.length && (
+        <View style={styles.notes}>
+          <Group title="What’s new">
+            <View style={styles.list}>
+              {notes.map((one) => (
+                <Text key={one} weight={400}>
+                  {one}
+                </Text>
+              ))}
+            </View>
+          </Group>
+        </View>
+      )}
+      <View style={styles.answers}>
+        <Button wide look="main" text="Update" onPress={() => void installUpdate()} />
+        <Button wide look="bare" text="Later" onPress={closeSheet} />
+      </View>
+    </View>
+  )
+}
+
 /** When something comes back or leaves. The month opens in place. */
 function When({ pick, now }: Of<'when'>) {
   const [open, setOpen] = useState(false)
@@ -330,7 +396,7 @@ function More({ thread }: Of<'more'>) {
           onPress={() => {
             tick()
             set({ sheet: null })
-            void act([id], starred ? 'unstar' : 'star', true)
+            star(id, !starred)
           }}
         />
         <Item icon="mail" title="Mark as unread" onPress={leave('unread')} />
@@ -386,5 +452,7 @@ const styles = StyleSheet.create({
   ask: { alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 22 },
   app: { width: 76, height: 76, marginBottom: 8 },
   center: { textAlign: 'center' },
+  notes: { alignSelf: 'stretch', paddingTop: 14 },
+  list: { gap: 10, paddingHorizontal: 18, paddingVertical: 16 },
   answers: { alignSelf: 'stretch', gap: 4, paddingTop: 18 },
 })

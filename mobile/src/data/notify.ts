@@ -1,6 +1,6 @@
 import { Linking, LogBox, Platform } from 'react-native'
 import { palette } from '../theme/palette.ts'
-import { spaced } from './sense.ts'
+import { line, toldOf } from './told.ts'
 import type { ThreadRow } from './types.ts'
 
 type Library = typeof import('expo-notifications')
@@ -151,7 +151,7 @@ export async function tellMany({ title, body }: { title: string; body: string })
   if (!all || !(await allowed())) return
   await all
     .scheduleNotificationAsync({
-      content: { title, body, color: BLUE },
+      content: { title, body: line(body, 120), color: BLUE },
       trigger: { channelId: CHANNEL },
     })
     .catch(() => {})
@@ -164,10 +164,13 @@ export async function notify(row: ThreadRow, seconds = 0) {
   try {
     await all.scheduleNotificationAsync({
       content: {
-        title: row.code ? `${spaced(row.code)} is your code` : row.sender,
-        body: row.code ? row.sender : `${row.subject}\n${row.snippet}`,
+        ...toldOf(row),
         data: { id: row.id, code: row.code },
-        categoryIdentifier: row.code ? 'code' : row.category === 'important' ? 'person' : 'machine',
+        categoryIdentifier: row.code
+          ? 'code'
+          : row.category === 'important' && row.verdict === 'ok'
+            ? 'person'
+            : 'machine',
         color: BLUE,
       },
       trigger: seconds

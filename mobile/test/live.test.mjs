@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { startImap, startSmtp } from '../../test/servers.ts'
 import { core } from './core.mjs'
+import { ANY, boxIcon, customsFrom } from '../src/data/custom.ts'
+import { letterIn } from '../src/data/mailto.ts'
 import { liveSource } from '../src/data/live.ts'
 import { phone } from './platform.mjs'
 
@@ -25,8 +27,8 @@ async function until(check, label, ms = 6000) {
   assert.fail(`Timed out: ${label}`)
 }
 
-async function setup(boxes) {
-  const imap = await startImap(ME, PASS, boxes)
+async function setup(boxes, options) {
+  const imap = await startImap(ME, PASS, boxes, options)
   const smtp = await startSmtp(ME, PASS)
   const dir = (await mkdtemp(join(tmpdir(), 'keni-live-'))).replaceAll('\\', '/')
   const platform = phone()
@@ -168,4 +170,68 @@ test('many mails: older ones come while one scrolls', async () => {
   }
   console.log(took)
   await rm(dir, { recursive: true, force: true }).catch(() => {})
+})
+
+// Gmail and others offer to pack everything that goes over the line, right after somebody signed in. They also have
+// more to say than a small server, and all of that has to work with what a phone has.
+test('a server that offers as much as Gmail', async () => {
+  const { imap, rows, source } = await setup(
+    { INBOX: [mail('Dinner on Friday', 40), mail('Plan', 20, { files: [{ filename: 'plan.txt', content: 'the plan' }] })] },
+    {
+      gmail: true,
+      plugins: [
+        'ID', 'IDLE', 'MOVE', 'UIDPLUS', 'ENABLE', 'CONDSTORE', 'SPECIAL-USE', 'NAMESPACE', 'UNSELECT', 'LITERALPLUS',
+        'ESEARCH', 'UTF8=ACCEPT', 'LIST-EXTENDED', 'LIST-STATUS', 'QUOTA', 'SASL-IR', 'X-GM-EXT-1', 'COMPRESS',
+      ],
+    },
+  )
+  assert.ok(imap.server.capabilities['COMPRESS=DEFLATE'], 'the server offers it')
+  await until(async () => (await rows()).length === 2, 'both mails')
+  const plan = (await rows()).find((one) => one.subject === 'Plan')
+  const thread = await source.thread(plan.id)
+  assert.match(await source.file(thread.messages[0].attachments[0]), /plan\.txt$/)
+  await imap.deliver(mail('Just now', 0))
+  await until(async () => (await rows()).length === 3, 'a new one comes by itself')
+})
+
+test('a mailbox that shows what somebody wants to see', async () => {
+  const { source, rows } = await setup({
+    INBOX: [
+      mail('Dinner on Friday', 40),
+      mail('Invoice 12', 30, { from: ['Shop', 'billing@shop.example'] }),
+      mail('Sale', 20, { from: ['Shop', 'ads@shop.example'] }),
+    ],
+  })
+  await until(async () => (await rows()).length === 3, 'all mails')
+  const want = { ...ANY, from: '@shop.example', never: 'sale' }
+  const { total, rows: some } = await source.peek(want)
+  assert.equal(total, 1)
+  assert.equal(some[0].subject, 'Invoice 12')
+  source.wants([{ id: 4, name: 'Shop', icon: 'cart', want }])
+  assert.deepEqual((await rows('want:4')).map((one) => one.subject), ['Invoice 12'])
+  const undo = await source.act([some[0].id], 'star')
+  await until(async () => (await rows('starred')).length === 1, 'the star')
+  await undo()
+  await until(async () => !(await rows('starred')).length, 'no star')
+})
+
+test('what comes from outside: links to addresses, and mailboxes from the computer', () => {
+  const one = letterIn('mailto:ida@example.com,not-one?subject=Hi%20there&body=A%0D%0AB&cc=nora@example.com&attach=/data/secret')
+  assert.deepEqual(one, {
+    to: [{ name: '', address: 'ida@example.com' }],
+    cc: [{ name: '', address: 'nora@example.com' }],
+    bcc: [],
+    subject: 'Hi there',
+    text: 'A\nB',
+  })
+  assert.equal(letterIn('https://example.com'), null)
+  assert.equal(letterIn('mailto:%E0%A4%A?subject=%').subject, '%')
+  const from = customsFrom({ customs: [
+    { id: 1, name: 'Shop', icon: 'starred', want: { from: '@shop.example' } },
+    { id: 2, name: 'Only a label', icon: 'tag', want: { ...ANY, label: 3 } },
+    'nonsense',
+  ] })
+  assert.deepEqual(from.map((each) => each.name), ['Shop'])
+  assert.equal(from[0].want.where, 'inbox')
+  assert.equal(boxIcon('starred'), 'star')
 })

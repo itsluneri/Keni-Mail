@@ -85,7 +85,8 @@ export const isPut = (role?: string) => role === 'archive' || role === 'trash' |
 function useBoxes() {
   const accounts = useApp((s) => s.accounts)
   const scope = useApp((s) => s.scope)
-  return useMemo(() => allBoxes({ accounts, scope }), [accounts, scope])
+  const customs = useApp((s) => s.settings.customs)
+  return useMemo(() => allBoxes({ accounts, scope }), [accounts, scope, customs])
 }
 
 function Clear({ text, onPress }: { text: string; onPress: () => void }) {

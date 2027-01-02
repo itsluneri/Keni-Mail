@@ -13,16 +13,15 @@ import { SIDE } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
 import { Button, IconButton } from '../ui/Button.tsx'
 import { Icon } from '../ui/Icon.tsx'
-import { Group, Item } from '../ui/Item.tsx'
 import { Text } from '../ui/Text.tsx'
 import { Turning } from '../ui/Turning.tsx'
 import { no, yes } from '../ui/buzz.ts'
 
 const STEPS = [
-  ['phone', 'Open Keni Mail on your computer'],
-  ['settings', 'Go to Settings, then Phone'],
-  ['qr', 'Show the code there and scan it'],
-] as const
+  'Open Keni Mail on your computer',
+  'Go to Settings, then Phone',
+  'Show the code there and scan it',
+]
 
 /** Scans the code on the computer and takes over its accounts. */
 export function Scan() {
@@ -129,11 +128,20 @@ export function Scan() {
             {error}
           </Text>
         ) : null}
-        <Group color="sheet">
-          {STEPS.map(([icon, text]) => (
-            <Item key={icon} icon={icon} title={text} />
+        <View style={styles.steps} accessibilityRole="list">
+          {STEPS.map((text, n) => (
+            <View key={text} style={styles.step}>
+              {/* A line leads from each number to the next. */}
+              {n > 0 && <View style={[styles.lead, { backgroundColor: theme.soft }]} />}
+              <View style={[styles.number, { backgroundColor: theme.tone }]}>
+                <Text kind="small" weight={600} color="onTone" maxFontSizeMultiplier={1}>
+                  {n + 1}
+                </Text>
+              </View>
+              <Text style={styles.fill}>{text}</Text>
+            </View>
           ))}
-        </Group>
+        </View>
         <Text kind="label" weight={400} color="dim" style={styles.note}>
           Both have to be in the same wifi. Your accounts go straight to your phone, encrypted.
           After that your phone gets its mail by itself.
@@ -182,6 +190,16 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   row: { flexDirection: 'row', paddingTop: 12 },
+  steps: { paddingHorizontal: SIDE + 2, paddingVertical: 4, gap: 16 },
+  step: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  number: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lead: { position: 'absolute', left: 12, top: -13, width: 2, height: 10, borderRadius: 1 },
   center: { textAlign: 'center' },
   note: { paddingHorizontal: SIDE + 2 },
 })

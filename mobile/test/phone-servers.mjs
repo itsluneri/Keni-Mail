@@ -23,7 +23,7 @@ const INBOX = Array.from({ length: 160 }, (_, n) => {
     ...(n === 2 ? { files: [{ filename: 'plan.txt', content: 'the plan' }] } : {}),
   }
 })
-const imap = await startImap(ME, PASS, { INBOX }, { port: 1143 })
+const imap = await startImap(ME, PASS, { INBOX }, { port: 1143, gmail: true, plugins: ['ID', 'IDLE', 'MOVE', 'UIDPLUS', 'ENABLE', 'CONDSTORE', 'SPECIAL-USE', 'NAMESPACE', 'UNSELECT', 'LITERALPLUS', 'ESEARCH', 'UTF8=ACCEPT', 'LIST-EXTENDED', 'LIST-STATUS', 'QUOTA', 'SASL-IR', 'X-GM-EXT-1', 'COMPRESS'] })
 const smtp = await startSmtp(ME, PASS, 1025)
 console.log(`${ME}, IMAP ${imap.port}, SMTP ${smtp.port}`)
 let n = 0

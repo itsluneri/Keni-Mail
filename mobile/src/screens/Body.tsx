@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Linking, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
+import { openLink } from '../data/links.ts'
 import Animated from 'react-native-reanimated'
 import { hasInline, isLetter, pageOf, prepare, runsOf } from '../data/html.ts'
 import { splitQuote } from '../data/quote.ts'
@@ -27,7 +28,7 @@ export function Body({ message }: { message: Message }) {
   return <Written text={text} html={html} />
 }
 
-const go = (to: string) => () => void Linking.openURL(to).catch(() => {})
+const go = (to: string) => () => openLink(to)
 const LINK = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'’])/g
 
 function Written({ text, html }: { text: string; html: string }) {

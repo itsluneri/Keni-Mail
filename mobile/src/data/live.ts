@@ -5,6 +5,7 @@ import { prepare } from './html.ts'
 import { long } from './format.ts'
 import { nameOf } from './people.ts'
 import type { Arrival, Handover, MailSource } from './source.ts'
+import type { Custom } from './custom.ts'
 import type {
   Account,
   Action,
@@ -40,7 +41,11 @@ const labelFrom = ({ name, color }: T.Label): Label => ({
   tint: TINTS[color] ?? (color as Label['tint']),
 })
 
-const viewOf = (view: View, sort: Sort = 'all'): T.View => {
+const viewOf = (view: View, sort: Sort = 'all', customs: Custom[] = []): T.View => {
+  if (view.startsWith('want:')) {
+    const own = customs.find((one) => view === `want:${one.id}`)
+    return own ? { kind: 'custom', want: own.want } : { kind: 'role', role: 'inbox' }
+  }
   if (view === 'starred' || view === 'snoozed') return { kind: view }
   if (view.startsWith('box:')) return { kind: 'folder', id: Number(view.slice(4)) }
   if (view === 'inbox' && sort !== 'all') return { kind: 'category', category: sort }
@@ -63,6 +68,7 @@ export function liveSource(begin: () => Promise<Phone>): MailSource {
   const watchers = new Set<() => void>()
   const listeners = new Set<(came: Arrival) => void>()
   const sayers = new Set<(note: Note) => void>()
+  let customs: Custom[] = []
   const say = (note: Note) => sayers.forEach((one) => one(note))
   let soon: ReturnType<typeof setTimeout> | undefined
   /** Much changes at once while mail comes in. The lists follow a few times a second at most. */
@@ -413,9 +419,24 @@ export function liveSource(begin: () => Promise<Phone>): MailSource {
       return fresh
     },
 
+    wants(all) {
+      customs = all
+    },
+    async peek(want) {
+      await ready
+      const { rows, total } = api.threads(0, { kind: 'custom', want }, 3)
+      return { total, rows: rows.map(from) }
+    },
+    async labels() {
+      await ready
+      return api
+        .labels()
+        .filter((one) => one.on)
+        .map(({ id, name }) => ({ id, name }))
+    },
     async list(scope, view, sort, limit) {
       await ready
-      const { rows, more } = api.threads(scope, viewOf(view, sort), limit)
+      const { rows, more } = api.threads(scope, viewOf(view, sort, customs), limit)
       const out = rows.map(from)
       if (view !== 'drafts') return { rows: out, more }
       const own = api.drafts(scope)
@@ -432,7 +453,7 @@ export function liveSource(begin: () => Promise<Phone>): MailSource {
     },
     async older(scope, view) {
       await ready
-      return api.older(scope, viewOf(view)).catch(() => false)
+      return api.older(scope, viewOf(view, 'all', customs)).catch(() => false)
     },
     async further(scope, query) {
       await ready
@@ -627,7 +648,7 @@ export function liveSource(begin: () => Promise<Phone>): MailSource {
     },
     async readAll(scope, view, sort) {
       await ready
-      api.readAll(scope, viewOf(view, sort))
+      api.readAll(scope, viewOf(view, sort, customs))
     },
     async snooze(ids, until) {
       await ready

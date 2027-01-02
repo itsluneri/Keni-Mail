@@ -30,6 +30,7 @@ cd mobile; npx expo start
 | Pages that come in from the side           | `src/shell/Slide.tsx`                                                |
 | Swiping back: smaller window, arrow        | `src/shell/pull.ts`, `src/shell/Arrow.tsx`                           |
 | Notifications, and our question for them   | `src/data/notify.ts`, `Ask` in `src/sheets/Sheets.tsx`               |
+| New versions of the app                    | `src/data/update.ts`, `src/data/updates.ts`, `Updates.kt` in `modules/keni-net` |
 | The page a main button turns into          | `src/shell/Grow.tsx`                                                 |
 | Android’s Back                             | `src/shell/Back.android.tsx`                                         |
 
@@ -45,3 +46,5 @@ Add libraries with `npx expo install`, and only ones that Expo Go already has.
 `engine/dist/engine.js` is made from `../src/engine` whenever Expo starts and something there has changed.
 
 The app itself: `node scripts/apk.js` builds `dist/Keni-Mail.apk`, `node scripts/hand.js` hands it to a phone in the same wifi. Java, the Android parts and the key that signs the app are in `C:\dev\android-tools`, and it is built in a copy at `C:\kb`, because Windows can’t take longer paths. Never lose that key or put it into the project: a phone only takes updates with the same one.
+
+New versions: say what is new in `news.json`, then `node scripts/apk.js --next`. A phone that was connected once on the page of `hand.js` gets it by itself. Everybody else gets what lies in `dist/phone` once both files are in the release `phone` of `itsluneri/Keni-Mail-Downloads`, the app first and `phone.json` last. That release has to stay a pre-release, or the computer app takes it for its own. A version for Google Play must not have the updater.

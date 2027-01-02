@@ -42,7 +42,7 @@ export type NewAccount = Omit<Found, 'provider'> & {
   password: string
 }
 
-export type View = Role | 'starred' | 'snoozed' | `box:${number}`
+export type View = Role | 'starred' | 'snoozed' | `box:${number}` | `want:${number}`
 /** Inside the inbox: everything, or only one kind of mail. */
 export type Sort = Sorted | OwnKind | 'all'
 export type Page = { rows: ThreadRow[]; more: boolean }
