@@ -249,7 +249,7 @@ You decide what it may do. Each ability is **Off**, **Ask** or **Allow**:
 
 ## Spam
 
-Keni Mail reads the checks your provider made (SPF, DKIM, DMARC), compares names, addresses and links, and knows common scams. Clear spam goes to Spam. Anything doubtful stays where it is with a warning that says why. People you have written to are never moved. Press `!` for spam and **Not spam** to bring mail back: both teach the filter. Under Settings you can have it only warn, or turn it off. All of this happens on your computer.
+Keni Mail reads the checks your provider made (SPF, DKIM, DMARC), compares names, addresses and links, and knows common scams. That includes fake copyright and account warnings, like “your post violates our rules” in the name of X, Instagram or YouTube from an address that isn’t theirs. Clear spam goes to Spam. Anything doubtful stays where it is with a warning that says why. People you have written to are never moved. Press `!` for spam and **Not spam** to bring mail back: both teach the filter. Under Settings you can have it only warn, or turn it off. All of this happens on your computer.
 
 If a sender can’t be answered or asks you not to pass a mail on, Keni Mail says so before you write.
 

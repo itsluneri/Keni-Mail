@@ -18,10 +18,20 @@ import { Rule } from "@/components/GuideLines";
 import { pageMetadata } from "@/components/metadata";
 import { PADDING } from "@/components/Section";
 
-export const metadata = pageMetadata({
-  title: "Docs",
-  description: "How to set up Keni, add your accounts and feel at home in it.",
-});
+export const metadata = pageMetadata(
+  {
+    title: "Docs",
+    description:
+      "How to set up Keni, add your accounts and feel at home in it.",
+  },
+  {
+    search: {
+      title: "Docs and help for the Keni mail app",
+      description:
+        "How to install Keni, add Gmail, Outlook, iCloud and other accounts, and use search, snooze, newsletters, shortcuts and local AI.",
+    },
+  },
+);
 
 const LOGOS = [
   gmail,

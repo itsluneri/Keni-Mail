@@ -1,7 +1,21 @@
-import { FREE, hostOf, nameOfSite, shownHost, siteOf } from '../shared/domain.ts'
+import { FREE, hostOf, shownHost, siteOf } from '../shared/domain.ts'
 import type { Address, Verdict } from '../shared/types.ts'
 import { isPage, runs } from '../shared/files.ts'
+import {
+  borrows,
+  imitates,
+  isBrand,
+  isCommon,
+  owns,
+  plainly,
+  poses,
+  signs,
+  sounds,
+  titled,
+} from './brands.ts'
 import type { FilePart } from './parse.ts'
+
+export { borrows, imitates, isBrand }
 
 export type Head = {
   spf: string
@@ -134,100 +148,6 @@ export function verified(head: Head | null, from: string) {
   return head.signed.includes(siteOf(hostOf(from)))
 }
 
-const BRANDS: Record<string, string[]> = {
-  paypal: [],
-  amazon: ['amazonses.com', 'aws.com'],
-  apple: ['icloud.com', 'itunes.com'],
-  google: ['youtube.com', 'gmail.com', 'withgoogle.com'],
-  microsoft: ['outlook.com', 'live.com', 'office.com', 'microsoftonline.com', 'office365.com'],
-  netflix: [],
-  spotify: [],
-  dhl: ['deutschepost.de', 'dpdhl.com'],
-  fedex: [],
-  ebay: [],
-  klarna: [],
-  coinbase: [],
-  binance: [],
-  metamask: ['consensys.net', 'consensys.io'],
-  facebook: ['facebookmail.com', 'meta.com', 'fb.com'],
-  instagram: ['facebookmail.com', 'meta.com'],
-  whatsapp: ['meta.com', 'facebookmail.com'],
-  linkedin: [],
-  ionos: ['1und1.de', 'united-internet.de'],
-  strato: [],
-  github: [],
-  docusign: ['docusign.net'],
-  dropbox: ['dropboxmail.com'],
-  adobe: ['adobesign.com', 'echosign.com'],
-  telekom: ['t-online.de', 'magenta.de', 'telekom-dienste.de'],
-  vodafone: [],
-  commerzbank: [],
-  'deutsche bank': ['db.com', 'deutsche-bank.de'],
-  postbank: [],
-  revolut: [],
-  wise: ['transferwise.com'],
-  steam: ['steampowered.com', 'valvesoftware.com', 'steamcommunity.com'],
-  elster: [],
-}
-const HOME =
-  /\.(com|de|net|org|eu|at|ch|fr|es|it|nl|be|pl|io|ca|us|co\.uk|com\.au|co\.jp|com\.br|se|dk|no|fi|ie|pt)$/
-
-const key = (brand: string) => brand.replace(/\s/g, '')
-
-function owns(brand: string, site: string) {
-  return (nameOfSite(site) === key(brand) && HOME.test(site)) || !!BRANDS[brand]?.includes(site)
-}
-
-export const isBrand = (site: string) => Object.keys(BRANDS).some((brand) => owns(brand, site))
-
-export function borrows(name: string, site: string) {
-  const words = ` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `
-  return Object.keys(BRANDS).find((one) => words.includes(` ${one} `) && !owns(one, site)) ?? ''
-}
-
-const skeleton = (word: string) =>
-  word
-    .toLowerCase()
-    .replace(/rn/g, 'm')
-    .replace(/vv/g, 'w')
-    .replace(/0/g, 'o')
-    .replace(/[1!|]/g, 'l')
-    .replace(/i/g, 'l')
-    .replace(/3/g, 'e')
-    .replace(/5/g, 's')
-    .replace(/-/g, '')
-
-function near(a: string, b: string) {
-  if (Math.abs(a.length - b.length) > 1 || a === b) return a === b
-  let i = 0
-  while (i < a.length && a[i] === b[i]) i++
-  let j = 0
-  while (j < a.length - i && j < b.length - i && a.at(-1 - j) === b.at(-1 - j)) j++
-  const left = Math.max(a.length, b.length) - i - j
-  if (left <= 1) return true
-  return a.length === b.length && left === 2 && a[i] === b[i + 1] && a[i + 1] === b[i]
-}
-
-export function imitates(host: string) {
-  const site = siteOf(host)
-  const label = nameOfSite(site)
-  if (Object.keys(BRANDS).some((brand) => owns(brand, site))) return ''
-  for (const brand of Object.keys(BRANDS)) {
-    const name = key(brand)
-    if (name.length < 5) {
-      if (label !== name && skeleton(label) === skeleton(name)) return brand
-      continue
-    }
-    if (skeleton(label) === skeleton(name) && label !== name) return brand
-    if (name.length >= 6 && label !== name && near(label, name)) return brand
-    const parts = label.split('-')
-    if (parts.length > 1 && parts.some((one) => skeleton(one) === skeleton(name))) return brand
-    const below = host.slice(0, -site.length).split(/[.-]/)
-    if (below.includes(name) && parts.length > 1) return brand
-  }
-  return ''
-}
-
 const MIXED =
   /\p{Script=Latin}[\p{Script=Cyrillic}\p{Script=Greek}]|[\p{Script=Cyrillic}\p{Script=Greek}]\p{Script=Latin}/u
 
@@ -278,7 +198,55 @@ const SCAMS: [RegExp, number][] = [
     1.6,
   ],
   [/\b(password|passwort)\b.{0,40}\b(expires?|expired|läuft ab|abgelaufen)\b/is, 1.1],
+  [
+    /\b(mailbox|storage|quota|postfach|speicher)\b.{0,60}\b(full|exceeded|voll|überschritten)\b/is,
+    1,
+  ],
+  [
+    /\b(pending|undelivered|quarantined|withheld|zurückgehaltene) (messages?|e-?mails?|nachrichten)\b/i,
+    1.1,
+  ],
+  [
+    /\b(unpaid|outstanding|overdue|unbezahlte|offene) (toll|fine|parking|ticket|maut|bußgeld|strafzettel)/i,
+    1.4,
+  ],
+  [/\b(tax refund|steuer(rück)?erstattung|remboursement d.imp[oô]ts?)\b/i, 1.2],
+  [/\b(blue|verified|verification) (badge|check ?mark|tick)\b/i, 1.1],
+  // “You were charged, call us if that wasn’t you.”
+  [
+    /\b(charged|renew(ed|al)|invoice|subscription|order)\b.{0,400}\b(cancel|refund|dispute|not authori[sz]e|wasn.t you)\b.{0,160}\(?\b8(00|33|44|55|66|77|88)\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/is,
+    2,
+  ],
 ]
+
+const YOURS =
+  /\b(your|deine?[mnrs]?|ihre?[mnrs]?|votre|vos|ton|tu|tus|su|sus|tuo|tua|suo|sua|seu|uw|je|jouw) (?:[\p{L}\d-]+ ){0,3}?(posts?|tweets?|videos?|vidéos?|reels?|stor(?:y|ies)|page|channel|accounts?|profile?|content|web ?site|ads?|listing|images?|photos?|uploads?|beitr(?:ag|äge)|seite|kanal|konto|kontos|inhalte?|anzeigen?|publications?|compte|contenu|publicaci(?:ón|ones)|cuenta|página|contenido|profilo|contenut[oi]|pagina|conta|publicaç(?:ão|ões)|conteúdo|bericht|kanaal)(?![\p{L}])/iu
+const BREAKS =
+  /(?<![\p{L}])(violat(?:e[sd]?|ing|ions?)|infring\p{L}*|breach\p{L}*|(?:does|do|did) not (?:align|comply|meet|follow)|(?:doesn|don|didn).t (?:align|comply|meet|follow)|goes against|went against|dmca|copyright|trademark|intellectual property|verst(?:öß|oß|oss|oess)\p{L}*|verletz\p{L}*|urheberrecht\p{L}*|markenrecht\p{L}*|enfrei\p{L}*|droits? d.auteur|infracci\p{L}*|infringe\p{L}*|derechos de autor|viola(?:zion[ei]|to|ção|ções|ción)|diritt[oi] d.autore|direitos autorais|schend\p{L}*|auteursrecht\p{L}*)(?![\p{L}])/iu
+const RULES =
+  /(?<![\p{L}])(standards?|guidelines|polic(?:y|ies)|terms|rules|copyright|dmca|trademark|intellectual property|richtlinien|gemeinschaftsstandards|nutzungsbedingungen|urheberrecht\p{L}*|markenrecht\p{L}*|règles|conditions|droits? d.auteur|normas|políticas?|derechos de autor|norme|regole|diritt[oi] d.autore|diretrizes|termos|direitos autorais|regels|richtlijnen|auteursrecht\p{L}*)(?![\p{L}])/iu
+const CASE =
+  /\b(dmca|copyright|trademark|violation|infringement|policy|case|urheberrecht\p{L}*|verstoß|verletzung)\b[\s:–-]{0,3}(?:(?:notice|claim|case|report|complaint|strike|meldung|fall)[\s:–-]{0,3})?(?:#|no\.?|nr\.?|id)?\s{0,2}#?\d{4,}/iu
+const ANSWER =
+  /(?<![\p{L}])(appeal|counter.?notice|explanation|dispute|review the (?:case|details|report|violation)|case details|(?:submit|file) an? (?:appeal|objection|request)|einspruch|widerspruch|stellungnahme|faire appel|contester|apel(?:ar|ación)|recurso|ricorso|contest(?:ar|azione)|bezwaar)(?![\p{L}])/iu
+const SHUT = SCAMS[6]![0]
+
+/** “Your post breaks our rules”: how much it sounds like that, in the same few lines. */
+function accuses(text: string) {
+  let best = 0
+  for (const found of text.slice(0, 6000).matchAll(new RegExp(YOURS, 'giu'))) {
+    const near = text.slice(Math.max(0, found.index - 160), found.index + 260)
+    if (BREAKS.test(near) && RULES.test(near)) best = 1.6
+    if (best) break
+  }
+  const numbered = CASE.test(text.slice(0, 1500))
+  if (!best && !numbered) return 0
+  return best + (numbered ? 1 : 0) + (ANSWER.test(text) ? 0.6 : 0)
+}
+
+/** Pages anybody can make in a minute, and links that hide where they go. */
+const QUICK =
+  /(^|\.)(vercel\.app|netlify\.app|pages\.dev|workers\.dev|r2\.dev|web\.app|firebaseapp\.com|herokuapp\.com|onrender\.com|glitch\.me|github\.io|gitlab\.io|blogspot\.com|weebly\.com|weeblysite\.com|wixsite\.com|wixstudio\.com|webflow\.io|framer\.app|framer\.website|carrd\.co|godaddysites\.com|square\.site|notion\.site|my\.canva\.site|typeform\.com|jotform\.com|forms\.gle|sites\.google\.com|docs\.google\.com|forms\.office\.com|t\.me|wa\.me|bit\.ly|tinyurl\.com|cutt\.ly|rebrand\.ly|is\.gd|rb\.gy|shorturl\.at|ow\.ly|lnkd\.in|qrco\.de)$/
 
 export type Link = { shown: string; host: string; raw: string }
 
@@ -338,9 +306,10 @@ export function judge(it: Case): Judgement {
   const why: { text: string; weight: number }[] = []
   let score = 0
   let danger = false
-  const add = (weight: number, text = '') => {
+  /** The reason with the highest rank is said first, normally that’s how much it weighs. */
+  const add = (weight: number, text = '', rank = weight) => {
     score += weight
-    if (text) why.push({ text, weight })
+    if (text) why.push({ text, weight: rank })
   }
   const host = hostOf(it.from.address)
   const site = siteOf(host)
@@ -372,11 +341,12 @@ export function judge(it: Case): Judgement {
   const copied = imitates(host)
   if (copied && !it.known) {
     danger = true
-    add(4.2, `${host} looks like ${copied}, but it’s a different address.`)
+    add(4.2, `${host} looks like ${titled(copied)}, but it’s a different address.`)
   }
   const brand = borrows(name, site)
   if (brand && !copied && !it.known) {
-    if (FREE.has(host)) {
+    // Many people have “YouTube” in their name because that’s what they do.
+    if (FREE.has(host) && (!isCommon(brand) || poses(name) === brand)) {
       danger = true
       add(4, `It’s signed “${name}”, but it comes from a private ${host} address.`)
     } else if (!sure || !list) {
@@ -405,16 +375,58 @@ export function judge(it: Case): Judgement {
     // Small shops often do this, and their mail often fails the check too. That alone isn’t spam.
     add(failed ? 1.5 : 2, `Replies would go to a private address, ${back.address}.`)
 
+  const text = `${it.subject}\n${it.text.slice(0, 12_000)}`
+    .normalize('NFKC')
+    .replace(/[\p{Cf}\u034f]/gu, '')
+  // Somebody says that your post breaks the rules, or that your account is locked.
+  const accused = accuses(text)
+  const threat = accused >= 1.6 || SHUT.test(text)
+  const posed = poses(name)
+  // Whose name that is. Newsletters write about such things too, so there it has to be the whole name.
+  const said = list ? posed : brand || posed || (threat && !isBrand(site) ? signs(text) : '')
+  const poser = threat && !!said && !owns(said, site) && !it.known
+  if (poser) {
+    danger = true
+    add(
+      2.8,
+      `It warns you in the name of ${titled(said)}, but ${titled(said)} doesn’t write from ${host}.`,
+      4.1,
+    )
+  }
+  if (!copied && !it.known && sounds(host)) {
+    danger ||= threat
+    add(threat ? 2.4 : 1.4, `${host} is only made to sound official.`)
+  }
+  if (
+    posed &&
+    plainly(name) !== name.toLowerCase().normalize('NFC') &&
+    !/^[\p{Script=Latin}\P{L}]*$/u.test(name)
+  ) {
+    danger = true
+    if (!MIXED.test(name)) add(2.4, 'It mixes alphabets to look like something else.')
+  }
+
   const links = linksOf(it.html)
   let opened = 0
+  let quick = ''
+  const seen = new Map<string, boolean>()
+  const fake = (host: string) => {
+    const known = seen.get(host) ?? !!imitates(host)
+    seen.set(host, known)
+    return known
+  }
   for (const one of links) {
+    if (!quick && QUICK.test(one.host.toLowerCase())) quick = one.host
     if (/^\d{1,3}(\.\d{1,3}){3}$/.test(one.host)) opened = Math.max(opened, 3)
     else if (/^https?:\/\/[^/?#]*@/i.test(one.raw)) opened = Math.max(opened, 4)
-    else if (imitates(one.host)) opened = Math.max(opened, 3.6)
+    else if (fake(one.host)) opened = Math.max(opened, 3.6)
     else if (one.shown && siteOf(one.shown) !== siteOf(one.host) && !sure) {
-      const famous = Object.keys(BRANDS).some((brand) => owns(brand, siteOf(one.shown)))
-      opened = Math.max(opened, famous ? 3 : 1.4)
+      opened = Math.max(opened, isBrand(siteOf(one.shown)) ? 3 : 1.4)
     }
+  }
+  if (quick && threat && !it.known && !isBrand(site)) {
+    danger = true
+    add(1.8, `Its link goes to ${quick}, where anybody can make a page.`)
   }
   if (opened) {
     danger ||= opened >= 3
@@ -431,12 +443,12 @@ export function judge(it: Case): Judgement {
     add(2.6, `“${page.name}” opens as a web page. Such files are often fake sign-ins.`)
   }
 
-  const text = `${it.subject}\n${it.text.slice(0, 12_000)}`
-  let scam = 0
+  // A real forum or host writes this as well, and then the mail is really from there.
+  let scam = sure && !poser ? accused / 2 : accused
   for (const [pattern, weight] of SCAMS) if (pattern.test(text)) scam += weight
   if (scam)
     add(
-      Math.min(sure && list ? 1.2 : 5.5, FREE.has(host) && scam >= 2 ? scam + 0.8 : scam),
+      Math.min(sure && list && !poser ? 1.2 : 5.5, FREE.has(host) && scam >= 2 ? scam + 0.8 : scam),
       scam >= 1.5 ? 'It’s worded like a known scam.' : '',
     )
   const letters = it.subject.replace(/[^\p{L}]/gu, '')

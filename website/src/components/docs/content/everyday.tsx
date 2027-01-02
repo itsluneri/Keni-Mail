@@ -15,6 +15,11 @@ export const EVERYDAY: Doc[] = [
     slug: "inbox",
     title: "Your inbox",
     lead: "How Keni sorts your mail, and how to get through it quickly.",
+    search: {
+      title: "How Keni sorts your inbox",
+      description:
+        "Keni sorts your inbox into important mail, news and notifications. How to read, answer and archive it, with the mouse or the keyboard.",
+    },
     sections: [
       {
         id: "sorted",
@@ -140,6 +145,11 @@ export const EVERYDAY: Doc[] = [
     slug: "writing",
     title: "Writing and sending",
     lead: "Write, send it later, or take it back when it’s already gone.",
+    search: {
+      title: "Undo send, send later and email templates",
+      description:
+        "How to write email in Keni: take back what you just sent, send it later, use templates, and format text while you type.",
+    },
     sections: [
       {
         id: "write",
@@ -252,6 +262,11 @@ export const EVERYDAY: Doc[] = [
     slug: "search",
     title: "Search",
     lead: "Every mail is on your computer, so you find it right away, also without internet.",
+    search: {
+      title: "Search all your email, even offline",
+      description:
+        "Find any email by person, date, file or exact words. Your mail is on your computer, so the search also works without internet.",
+    },
     sections: [
       {
         id: "find",
@@ -340,6 +355,11 @@ export const EVERYDAY: Doc[] = [
     slug: "snooze",
     title: "Snooze and reminders",
     lead: "Let mail come back when you need it, and never forget an answer.",
+    search: {
+      title: "Snooze email and get reminders",
+      description:
+        "Let an email come back when you need it, see who still waits for your answer, and get a reminder when nobody replies to you.",
+    },
     sections: [
       {
         id: "snooze",
@@ -425,6 +445,11 @@ export const EVERYDAY: Doc[] = [
     slug: "newsletters",
     title: "Newsletters",
     lead: "They have their own mailbox, and leaving takes one click.",
+    search: {
+      title: "Unsubscribe from newsletters in one click",
+      description:
+        "See everybody who sends you newsletters and unsubscribe with one click. The ones you like stay in a mailbox of their own.",
+    },
     sections: [
       {
         id: "leave",
@@ -491,6 +516,11 @@ export const EVERYDAY: Doc[] = [
     slug: "spam",
     title: "Spam and scams",
     lead: "Keni looks at every mail before you do, and tells you when something’s wrong.",
+    search: {
+      title: "Spam, scam and phishing warnings",
+      description:
+        "Keni warns you about scam emails, like false names or links that lead somewhere else, and shows you why before you see the mail.",
+    },
     sections: [
       {
         id: "warning",
@@ -569,6 +599,11 @@ export const EVERYDAY: Doc[] = [
     slug: "shortcuts",
     title: "Shortcuts",
     lead: "Every key on one page. You can change all of them.",
+    search: {
+      title: "Keyboard shortcuts for Mac, Windows and Linux",
+      description:
+        "Every keyboard shortcut in Keni on one page, for reading, writing, sorting and searching email. You can change all of them.",
+    },
     sections: [
       {
         id: "everywhere",

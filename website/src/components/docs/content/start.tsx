@@ -17,6 +17,11 @@ export const START: Doc[] = [
     slug: "install",
     title: "Install Keni",
     lead: "Download it, open it, done. It takes about two minutes.",
+    search: {
+      title: "Install Keni on Mac, Windows and Linux",
+      description:
+        "Download Keni for Mac, Windows or Linux and install it in about two minutes. Also what to click if your computer warns you the first time.",
+    },
     sections: [
       {
         id: "download",
@@ -131,6 +136,11 @@ export const START: Doc[] = [
     slug: "tour",
     title: "A quick tour",
     lead: "Where everything is, and the three keys that are worth knowing.",
+    search: {
+      title: "A quick tour of the Keni mail app",
+      description:
+        "Where everything is in Keni: accounts, mailboxes, search and the list of mails. And the three keyboard shortcuts that are worth knowing.",
+    },
     sections: [
       {
         id: "window",
@@ -233,6 +243,11 @@ export const START: Doc[] = [
     slug: "accounts",
     title: "Add your accounts",
     lead: "Gmail, Outlook, iCloud or your own domain. As many as you like.",
+    search: {
+      title: "Add Gmail, Outlook, iCloud and other accounts",
+      description:
+        "How to add Gmail, Outlook, iCloud, Proton, GMX, Fastmail or any other IMAP account to Keni, with the steps to get an app password.",
+    },
     sections: [
       {
         id: "add",
@@ -486,6 +501,11 @@ export const START: Doc[] = [
     slug: "license",
     title: "Your license",
     lead: "One key, two computers, yours for good.",
+    search: {
+      title: "Your Keni license key and computers",
+      description:
+        "How to use your license key, move it to a new computer, add more computers, or buy Keni for several people.",
+    },
     sections: [
       {
         id: "trial",
