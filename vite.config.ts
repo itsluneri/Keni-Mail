@@ -19,6 +19,9 @@ export default defineConfig({
     outDir: '../../dist/web',
     emptyOutDir: true,
     target: 'chrome140',
+    // Making it smaller also writes `animation-timeline` into `animation`. Chrome doesn't know that and drops the whole
+    // line, so everything that moves with the scrolling stood still, but only in the real app.
+    cssMinify: false,
     rolldownOptions: { input: ['src/web/index.html', 'src/web/desk.html'] },
   },
 })
