@@ -79,6 +79,18 @@ function look(box: HTMLElement): Stood {
   return { tall: height, parts }
 }
 
+/** How high it is in the end. Something in it may be on its way to another height itself, and isn't there yet. */
+function tallIn(box: HTMLElement) {
+  const runs = box
+    .getAnimations({ subtree: true })
+    .filter((run) => run.id === MINE && (run.effect as KeyframeEffect).target !== box)
+  const were = runs.map((run) => run.currentTime)
+  for (const run of runs) run.currentTime = Number(run.effect!.getComputedTiming().endTime)
+  const { height } = box.getBoundingClientRect()
+  runs.forEach((run, nth) => (run.currentTime = were[nth]!))
+  return height
+}
+
 /** What it lies in and is scrolled right now. */
 function scrolled(box: HTMLElement) {
   for (let one = box.parentElement; one; one = one.parentElement) if (one.scrollTop > 0) return one
@@ -123,7 +135,7 @@ function play(
   for (const one of [box, ...box.children] as HTMLElement[])
     if (one.dataset.goes === undefined) stop(one)
   // First look at everything, then move it. The other way round, every look would cost a layout.
-  const now = look(box)
+  const now = { ...look(box), tall: tallIn(box) }
   const grows = now.tall > before.tall + 0.5
   // Floating cards don't push the page around. Clipping their stack would cut off their shadows.
   if (!how.floats) stretch(box, before.tall, now.tall, how.pace)

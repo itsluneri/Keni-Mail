@@ -160,9 +160,10 @@ export function Write(props: {
     for (const run of resizing.current) run.cancel()
     resizing.current = resizeComposer(box.current!, from)
     const motion = resizing.current[0]
-    if (motion) motion.onfinish = () => {
-      if (box.current && !box.current.inert) props.tall(box.current.offsetHeight + 12)
-    }
+    if (motion)
+      motion.onfinish = () => {
+        if (box.current && !box.current.inert) props.tall(box.current.offsetHeight + 12)
+      }
   }, [expanded])
   // To clean a long mail takes a while. It is the same one with every letter that is typed above it.
   const below = useMemo(() => (quote ? cleanSimple(draft.quote) : ''), [quote, draft.quote])
@@ -272,8 +273,10 @@ export function Write(props: {
     const { focusNode: node } = at
     const line =
       range.getClientRects()[0] ??
-      (node instanceof Element ? (node.children[at.focusOffset] ?? node) : node.parentElement!)
-        .getBoundingClientRect()
+      (node instanceof Element
+        ? (node.children[at.focusOffset] ?? node)
+        : node.parentElement!
+      ).getBoundingClientRect()
     const hidden = line.bottom + 14 - (room.getBoundingClientRect().bottom - STYLES_TALL)
     if (hidden > 0 && hidden <= STYLES_TALL + 14) scrollTo(room, room.scrollTop + hidden)
   }
@@ -806,12 +809,7 @@ export function Write(props: {
                   />
                 )}
                 <span className="grow" />
-                <Tool
-                  icon="type"
-                  label="Text style"
-                  on={styling}
-                  onClick={() => style(!styling)}
-                />
+                <Tool icon="type" label="Text style" on={styling} onClick={() => style(!styling)} />
                 {ai && !support && (
                   <Tool
                     icon="ask"
@@ -1009,7 +1007,11 @@ function People(props: {
       // Measure before transforms. The list shares the composer's scale and origin.
       let left = 0
       let top = row.current!.offsetHeight + 4
-      for (let node = row.current; node && !node.classList.contains('write'); node = node.offsetParent as HTMLElement | null) {
+      for (
+        let node = row.current;
+        node && !node.classList.contains('write');
+        node = node.offsetParent as HTMLElement | null
+      ) {
         left += node.offsetLeft
         top += node.offsetTop
       }
@@ -1019,7 +1021,8 @@ function People(props: {
     return () => clearTimeout(done)
   }, [names, query])
   useLayoutEffect(() => {
-    if (list && names) return openSuggestions(suggestions.current!, performance.now() - born.current)
+    if (list && names)
+      return openSuggestions(suggestions.current!, performance.now() - born.current)
   }, [!!list, !!names])
   // Pop new recipients in place, whether picked with the mouse or keyboard.
   const previous = useRef(value.length)
@@ -1029,9 +1032,13 @@ function People(props: {
     if (added <= 0 || still()) return
     const chips = row.current!.querySelectorAll('.person:not([inert])')
     for (const chip of Array.from(chips).slice(-added)) {
-      chip.animate({ scale: [0.86, 1] }, {
-        duration: 230, easing: 'cubic-bezier(0.2, 1.5, 0.4, 1)',
-      })
+      chip.animate(
+        { scale: [0.86, 1] },
+        {
+          duration: 230,
+          easing: 'cubic-bezier(0.2, 1.5, 0.4, 1)',
+        },
+      )
     }
   }, [value])
 
@@ -1102,7 +1109,9 @@ function People(props: {
                 <span>{match(one.name, list.query)}</span>
                 {list.query && !one.name.toLowerCase().includes(list.query) ? (
                   <small style={{ color: 'inherit' }}>{match(one.address, list.query)}</small>
-                ) : <small>{one.address}</small>}
+                ) : (
+                  <small>{one.address}</small>
+                )}
               </button>
             ))}
           </div>,

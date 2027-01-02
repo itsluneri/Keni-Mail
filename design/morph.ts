@@ -3,7 +3,7 @@ import { MOVE, still } from './motion.ts'
 
 /** A card that has just made room for another one: where it was, and a copy of what stood on it. `foot` is how much
     of the gray base one saw below its white paper. */
-type Last = { card: DOMRect; copy: HTMLElement; tops: [nth: number, top: number][]; foot: number }
+type Last = { card: DOMRect; copy: HTMLElement; tops: [what: Element, top: number][]; foot: number }
 let last: Last | undefined
 
 /** What scrolls in a box goes on below the edge one sees, so there the box says where that is. */
@@ -25,9 +25,12 @@ export function handOver(card: Element, inside: HTMLElement) {
   freeze(inside, copy)
   // How far something was scrolled isn't copied along.
   const tops: Last['tops'] = []
+  const copies = copy.querySelectorAll('*')
   inside.querySelectorAll('*').forEach(({ scrollTop }, nth) => {
-    if (scrollTop) tops.push([nth, scrollTop])
+    if (scrollTop) tops.push([copies[nth]!, scrollTop])
   })
+  // What was on its way out already doesn't come along, or it would stand there until the end.
+  for (const one of copy.querySelectorAll('[data-goes]')) one.remove()
   const at = card.getBoundingClientRect()
   last = { card: at, copy, tops, foot: footOf(at, inside) }
   setTimeout(() => (last = undefined))
@@ -76,8 +79,7 @@ export function morph(
   copy.dataset.leaves = ''
   copy.inert = true
   inside.after(copy)
-  const all = copy.querySelectorAll('*')
-  for (const [nth, top] of from.tops) if (all[nth]) all[nth].scrollTop = top
+  for (const [what, top] of from.tops) what.scrollTop = top
   const sheet = document.createElement('div')
   sheet.className = 'morph-sheet'
   ground.prepend(sheet)

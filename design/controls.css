@@ -417,13 +417,14 @@ textarea.input {
    it grows. */
 .dialog {
   position: fixed;
-  inset: 0;
+  inset: 0 0 mod(100vh, 2px);
   z-index: 15;
   display: flex;
   flex-direction: column;
   width: min(var(--wide), 100vw - 24px);
-  height: var(--tall, fit-content);
-  max-height: calc(100vh - 24px);
+  /* An even height, so its middle is a whole pixel. Or while it grows, its thin lines would each jump on their own. */
+  height: var(--tall, calc-size(fit-content, round(up, size, 2px)));
+  max-height: round(down, 100vh - 24px, 2px);
   margin: auto;
   border-radius: var(--round-card);
   background: var(--base);

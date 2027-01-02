@@ -18,6 +18,7 @@ import type {
   Account,
   Label,
   License,
+  LocalInfo,
   Settings as Kept,
   Sorted,
   Template,
@@ -473,6 +474,12 @@ function toKept(was: Settings, now: Settings): Partial<Kept> {
 }
 
 function changed(was: Settings, now: Settings) {
+  if (was.brain !== now.brain)
+    mind.save(
+      now.brain === 'local'
+        ? (heard.get('local') ?? { state: 'looking' })
+        : { state: now.keys[now.brain] ? 'ready' : 'keyless' },
+    )
   const patch = toKept(was, now)
   if (Object.keys(patch).length)
     then(async () => {
@@ -512,8 +519,13 @@ export function tie(failed: (error: Error) => void) {
   addEventListener('beforeunload', flush)
 }
 
-export const showMind = (info: Parameters<typeof mind.save>[0] & { keys?: string[] }) => {
-  const { keys = [], ...rest } = info
-  mind.save(rest)
+/** What is known about each one that can answer, so after a change nothing stands there that was about another one. */
+const heard = new Map<Settings['brain'], Partial<ReturnType<typeof mind.get>>>()
+
+export const showMind = (info: LocalInfo) => {
+  const { keys = [], from: _, ...rest } = info
+  // It can still be about the one that was chosen before.
+  heard.set(info.from, rest)
+  if (info.from === settings.get().brain) mind.save(rest)
   put({ keys: { claude: keys.includes('claude'), openai: keys.includes('openai') } })
 }

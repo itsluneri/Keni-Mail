@@ -74,13 +74,16 @@ export function slideCard(row: HTMLElement, tab: HTMLElement, from: CardStart) {
     return effect.getComputedTiming().progress!
   }
   const gain = clamp((from.velocity ?? 0) * time, -length * 2.7, length * 2.7)
-  const initial = dist * (ease(0.005) - ease(0)) / 0.005
+  const initial = (dist * (ease(0.005) - ease(0))) / 0.005
   const carry = interrupted ? (gain - initial) * 0.84 : 0
   const stretch = Math.min(1, length / 72)
   function frame(t: number) {
     const p = ease(t)
     const widthAt = ease(clamp(t - 0.12 * t * (1 - t) * 1.8))
-    const w = Math.max(32, from.w + (to.w - from.w) * widthAt + stretch * 16 * t ** 2 * (1 - t) ** 2)
+    const w = Math.max(
+      32,
+      from.w + (to.w - from.w) * widthAt + stretch * 16 * t ** 2 * (1 - t) ** 2,
+    )
     const x = from.x + (from.w - w) / 2 + dist * p + carry * t * (1 - t) ** 5
     return { x, w }
   }

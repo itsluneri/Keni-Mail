@@ -11,9 +11,14 @@ const out = (x: number) => 1 - (1 - clamp(x)) ** 4
 
 // Sample the spring every 5ms, including its peak at 295ms.
 function play(element: Element, frame: (p: number) => Keyframe, wait = 0) {
-  return element.animate(Array.from({ length: 101 }, (_, i) => frame(i / 100)), {
-    duration, delay: wait, fill: 'backwards',
-  })
+  return element.animate(
+    Array.from({ length: 101 }, (_, i) => frame(i / 100)),
+    {
+      duration,
+      delay: wait,
+      fill: 'backwards',
+    },
+  )
 }
 
 function focus(x: number) {
@@ -22,20 +27,25 @@ function focus(x: number) {
 }
 
 function lift(element: Element, distance: number, wait: number) {
-  return play(element, p => ({
-    opacity: out(p * 3),
-    translate: `0 ${distance * (1 - out(p))}px`,
-  }), wait)
+  return play(
+    element,
+    (p) => ({
+      opacity: out(p * 3),
+      translate: `0 ${distance * (1 - out(p))}px`,
+    }),
+    wait,
+  )
 }
 
 export function openComposer(box: HTMLElement) {
   return [
-    play(box, p => {
+    play(box, (p) => {
       const t = clamp((p - 0.59) / 0.41)
-      const scale = start + (1 - start + overshoot) * out(p / 0.59) - overshoot * t * t * (3 - 2 * t)
+      const scale =
+        start + (1 - start + overshoot) * out(p / 0.59) - overshoot * t * t * (3 - 2 * t)
       return { transform: `translateY(${rise * (1 - out(p * 1.35))}px) scale(${scale})` }
     }),
-    play(box.querySelector('.write-face')!, p => ({ filter: focus(p * 1.32) })),
+    play(box.querySelector('.write-face')!, (p) => ({ filter: focus(p * 1.32) })),
     lift(box.querySelector('.write-row')!, rise * 0.45, stagger),
     lift(box.querySelector('.write-base')!, rise * 0.6, stagger * 2),
   ]
@@ -76,13 +86,17 @@ export function openSuggestions(list: HTMLElement, elapsed: number) {
   if (still()) return
   const wait = Math.max(0, delay - elapsed)
   const runs = [
-    play(list, p => ({
-      transform: `translateY(${rise * (1 - out(p))}px) scale(${1 - 0.16 * (1 - out(p))})`,
-      filter: focus(p * 1.2),
-    }), wait),
+    play(
+      list,
+      (p) => ({
+        transform: `translateY(${rise * (1 - out(p))}px) scale(${1 - 0.16 * (1 - out(p))})`,
+        filter: focus(p * 1.2),
+      }),
+      wait,
+    ),
     ...Array.from(list.children, (row, i) => lift(row, rise, wait + i * stagger)),
   ]
-  return () => runs.forEach(run => run.cancel())
+  return () => runs.forEach((run) => run.cancel())
 }
 
 // Blur along the flight path only. Feather the exit at the inbox boundary.
@@ -91,7 +105,8 @@ export function flyOut(box: HTMLElement, gone: () => void) {
   const height = box.offsetHeight
   const distance = bottom + 180
   // Extend the mask past the element to include the blur and shadow.
-  box.style.mask = 'linear-gradient(transparent 8px, #0002 46px, #000c 128px, black 180px) center top / 140% calc(100% + 540px) no-repeat no-clip'
+  box.style.mask =
+    'linear-gradient(transparent 8px, #0002 46px, #000c 128px, black 180px) center top / 140% calc(100% + 540px) no-repeat no-clip'
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   const id = 'flight-' + crypto.randomUUID()
   svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none'
@@ -104,7 +119,7 @@ export function flyOut(box: HTMLElement, gone: () => void) {
   let frame: number
   function move(now: number) {
     const p = clamp((now - started) / 440)
-    const dip = 7 * Math.sin(clamp(p / 0.16) * Math.PI / 2) ** 2
+    const dip = 7 * Math.sin((clamp(p / 0.16) * Math.PI) / 2) ** 2
     const t = clamp((p - 0.16) / 0.84)
     const travel = t * t * (0.32 + 0.68 * t)
     const y = dip - (distance + 7) * travel
@@ -168,11 +183,16 @@ export function resizeComposer(box: HTMLElement, from: ReturnType<typeof compose
   const parts = box.querySelectorAll('.write-row, .write-scroll, .write-base, .suggest')
   parts.forEach((part, index) => {
     const delay = part.matches('.suggest') ? 0 : Math.min(index, 4) * 22
-    runs.push(part.animate([
-      { filter: 'blur(0px)', translate: '0 0' },
-      { filter: 'blur(1.6px)', translate: expanding ? '0 5px' : '0 -5px', offset: 0.28 },
-      { filter: 'blur(0px)', translate: '0 0' },
-    ], { duration: 340, delay, easing: 'cubic-bezier(0.65, 0, 0.3, 1)' }))
+    runs.push(
+      part.animate(
+        [
+          { filter: 'blur(0px)', translate: '0 0' },
+          { filter: 'blur(1.6px)', translate: expanding ? '0 5px' : '0 -5px', offset: 0.28 },
+          { filter: 'blur(0px)', translate: '0 0' },
+        ],
+        { duration: 340, delay, easing: 'cubic-bezier(0.65, 0, 0.3, 1)' },
+      ),
+    )
   })
   return runs
 }
