@@ -6,7 +6,8 @@ import { MOVE, still } from './motion.ts'
 type Last = { card: DOMRect; copy: HTMLElement; tops: [nth: number, top: number][]; foot: number }
 let last: Last | undefined
 
-const PAPER = '.paper, .menu-sheet'
+/** What scrolls in a box goes on below the edge one sees, so there the box says where that is. */
+const PAPER = '.paper-box, .paper, .menu-sheet'
 
 /** While it still turns, its paper has the color of nothing and lies on one that all of them share. */
 const footOf = (card: DOMRect, inside: HTMLElement) => {
@@ -97,6 +98,21 @@ export function morph(
   if (!o.middle) {
     inside.animate({ translate: [`${-x}px ${-y}px`, '0 0'] }, move)
     copy.animate({ translate: ['0 0', `${x}px ${y}px`] }, move)
+  }
+  // What stands on the gray base keeps to it while the edge of the paper moves, so it never lies on the white.
+  const keep = (page: HTMLElement) => {
+    const base = page.querySelector<HTMLElement>(':scope > .dialog-base')
+    if (!base) return
+    const off = (tall: number, foot: number) =>
+      `translateY(${(tall - page.offsetHeight) / 2 + base.offsetHeight - foot}px)`
+    base.animate(
+      { transform: [off(from.card.height, from.foot), off(now.height, foot)] },
+      { ...move, fill: 'forwards' },
+    )
+  }
+  if (o.middle) {
+    keep(inside)
+    keep(copy)
   }
   calm(inside)
   calm(copy)
