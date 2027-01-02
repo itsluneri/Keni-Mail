@@ -1,4 +1,4 @@
-import { still } from './motion.ts'
+import { CLEAR, still } from './motion.ts'
 
 const duration = 500
 const stagger = 32
@@ -22,7 +22,7 @@ function play(element: Element, frame: (p: number) => Keyframe, wait = 0) {
 }
 
 function focus(x: number) {
-  const radius = 5 * (1 - clamp(x) ** 2) ** 3
+  const radius = 5 * (1 - x) ** 2.2
   return radius > 0.02 ? `blur(${radius}px)` : 'none'
 }
 
@@ -45,7 +45,7 @@ export function openComposer(box: HTMLElement) {
         start + (1 - start + overshoot) * out(p / 0.59) - overshoot * t * t * (3 - 2 * t)
       return { transform: `translateY(${rise * (1 - out(p * 1.35))}px) scale(${scale})` }
     }),
-    play(box.querySelector('.write-face')!, (p) => ({ filter: focus(p * 1.32) })),
+    play(box.querySelector('.write-face')!, (p) => ({ filter: focus(p) })),
     lift(box.querySelector('.write-row')!, rise * 0.45, stagger),
     lift(box.querySelector('.write-base')!, rise * 0.6, stagger * 2),
   ]
@@ -92,7 +92,7 @@ export function openSuggestions(list: HTMLElement, elapsed: number) {
       list,
       (p) => ({
         transform: `translateY(${rise * (1 - out(p))}px) scale(${1 - 0.16 * (1 - out(p))})`,
-        filter: focus(p * 1.2),
+        filter: focus(p),
       }),
       wait,
     ),
@@ -190,11 +190,19 @@ export function resizeComposer(box: HTMLElement, from: ReturnType<typeof compose
     runs.push(
       part.animate(
         [
-          { filter: 'blur(0px)', translate: '0 0' },
-          { filter: 'blur(1.6px)', translate: expanding ? '0 5px' : '0 -5px', offset: 0.28 },
-          { filter: 'blur(0px)', translate: '0 0' },
+          { translate: '0 0' },
+          { translate: expanding ? '0 5px' : '0 -5px', offset: 0.28 },
+          { translate: '0 0' },
         ],
         { duration: 340, delay, easing: 'cubic-bezier(0.65, 0, 0.3, 1)' },
+      ),
+      part.animate(
+        [
+          { filter: 'blur(0px)', easing: 'ease-in-out' },
+          { filter: 'blur(1.6px)', easing: CLEAR.easing, offset: 0.25 },
+          { filter: 'blur(0px)' },
+        ],
+        { duration: 480, delay },
       ),
     )
   })

@@ -1,51 +1,38 @@
-import { still } from './motion.ts'
+import { CLEAR, still } from './motion.ts'
 
 /** One page turns into the next piece by piece. What was there goes first and quickly, all nearly at once. Then what
     comes follows line by line, in the order in which one reads it. Both ways set off right away and land softly. */
 const EASE = 'cubic-bezier(0.306, 0.168, 0.1, 1)'
 /** The card, and whatever flies along with it. */
 export const GROW = { duration: 500, easing: EASE }
-/** In and out of focus. */
-const FOCUS = 'cubic-bezier(0.45, 0, 0.55, 1)'
 const BLUR = 3
 
 type Pace = {
   comes: number
+  /** It gets into focus for a little longer than it moves, so the blur never just stops. */
+  clears: number
   goes: number
   /** When the first one comes, and how long after one line the next one does. */
   first: number
   step: number
   /** A long page doesn't take longer than this until its last line sets off. */
   most: number
-  /** What stands on the gray base waits until that is where it belongs. */
-  base: number
   rise: number
 }
 export const PAGE: Pace = {
   comes: 380,
+  clears: 560,
   goes: 150,
   first: 130,
   step: 48,
   most: 340,
-  base: 0,
   rise: 8,
 }
 /** The way back. One knows that page already, so it is there sooner. */
-export const BACK: Pace = { ...PAGE, comes: 340, first: 90, step: 30, most: 240 }
-/** Menus are small and one is in a hurry. */
-export const SMALL: Pace = {
-  comes: 210,
-  goes: 90,
-  first: 70,
-  step: 14,
-  most: 90,
-  base: 160,
-  rise: 4,
-}
+export const BACK: Pace = { ...PAGE, comes: 340, clears: 500, first: 90, step: 30, most: 240 }
 
 /** Only holds other things, so those come one by one. */
-const HOLDS =
-  '.glides, .add-form, .sync, .digits, .kinds, .phone-top > div, .menu-sheet, .menu-base'
+const HOLDS = '.glides, .add-form, .sync, .digits, .kinds, .phone-top > div'
 /** Comes as a whole, and what stands on it comes a little later. */
 const CARRIES = '.phone-top'
 /** Small ones in a row follow each other twice as fast. */
@@ -168,15 +155,14 @@ export function come(
   })
   const step = Math.min(pace.step, pace.most / Math.max(1, at.at(-1) ?? 1))
   all.forEach((one, nth) => {
-    const when = pace.first + at[nth]! * step
-    appear(one, one.closest('.menu-base') ? Math.max(pace.base, when) : when, way, pace)
+    appear(one, pace.first + at[nth]! * step, way, pace)
   })
 }
 
 /** Solid while it is still out of focus, so one never sees a sharp ghost of it. */
 export function appear(one: HTMLElement, delay: number, way: 1 | -1, pace = PAGE) {
   const time = { duration: pace.comes, delay, fill: 'backwards' as const }
-  one.animate({ filter: [GONE.filter, 'blur(0)'] }, { ...time, easing: FOCUS })
+  one.animate({ filter: [GONE.filter, 'blur(0)'] }, { ...time, ...CLEAR, duration: pace.clears })
   one.animate({ translate: [`0 ${way * pace.rise}px`, '0 0'] }, { ...time, easing: EASE })
   one.animate({ opacity: [0, 1] }, { ...time, duration: pace.comes / 3 })
 }

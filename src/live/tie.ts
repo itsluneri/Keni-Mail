@@ -126,7 +126,16 @@ function put(patch: Partial<Settings>) {
 }
 
 /** The ones only the page knows. They are kept in one piece. */
-const LOOK = ['layout', 'row', 'attached', 'top', 'related', 'keymap', 'news'] as const
+const LOOK = [
+  'layout',
+  'row',
+  'accountIcons',
+  'attached',
+  'top',
+  'related',
+  'keymap',
+  'news',
+] as const
 
 function fromKept(now: Kept): Partial<Settings> {
   const look = Object.fromEntries(

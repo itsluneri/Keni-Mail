@@ -1,6 +1,7 @@
 import type { PointerEvent } from 'react'
 import { nameOf } from '../src/shared/domain.ts'
 import type { Address, Message } from '../src/shared/types.ts'
+import { accountIcon, setIcon } from './account-icon.tsx'
 import { openSettings, ui, desk } from './desk.ts'
 import { hintOf } from './keymap.ts'
 import type { What } from './list.tsx'
@@ -200,7 +201,32 @@ const moves = ({ left, right, down }: Moves): Item[] => [
     : []),
 ]
 
-export const accountMenu = (o: Moves & { name: string; read: () => void }): Content => ({
+/** Compact mode is only there once an account has an icon, and off until somebody wants it. */
+const iconItems = (address: string, pick: () => void): Item[] => {
+  const mine = accountIcon(address)
+  return [
+    { label: mine ? 'Change icon' : 'Add an icon', icon: mine?.icon ?? 'image', run: pick },
+    ...(mine
+      ? [
+          {
+            label: 'Compact mode',
+            icon: 'hide' as const,
+            on: mine.compact,
+            run: () => setIcon(address, { compact: !mine.compact }),
+          },
+        ]
+      : []),
+  ]
+}
+
+export const accountMenu = (
+  o: Moves & {
+    name: string
+    read: () => void
+    /** Goes to the menu with the icons. */
+    icon: () => void
+  },
+): Content => ({
   title: o.name === 'All' ? 'All accounts' : o.name,
   sheet: [
     { label: 'Check for mail', icon: 'fetch', run: () => desk.sync() },
@@ -218,6 +244,7 @@ export const accountMenu = (o: Moves & { name: string; read: () => void }): Cont
         ]
       : [
           ...moves(o),
+          ...iconItems(o.name, o.icon),
           {
             label: 'Account settings',
             icon: 'settings',

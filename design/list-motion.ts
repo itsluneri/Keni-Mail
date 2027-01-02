@@ -1,5 +1,5 @@
 import { glide } from './find-motion.ts'
-import { FADE, LATE, LEAVE, MOVE, NEXT, still, TURN } from './motion.ts'
+import { CLEAR, FADE, LATE, LEAVE, MOVE, NEXT, still, TURN } from './motion.ts'
 
 const parts = (sheet: HTMLElement) =>
   sheet.querySelectorAll<HTMLElement>('.mail:not([inert]), .day:not([inert])')
@@ -76,7 +76,7 @@ const GO = { duration: 220, easing: 'cubic-bezier(0.5, 0, 0.8, 0.4)' }
 const DRAW = { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
 /** What is in the drawer glides in after it, one line after the other, and gets clear on the way. */
 const LINE = { duration: 500, easing: DRAW.easing }
-const CLEAR = { duration: 280, easing: 'ease-out' }
+const SEEN = { duration: 280, easing: 'ease-out' }
 /** From the seventh line on they all come together, so a long list doesn't take longer. */
 const [WAIT, STEP, LINES] = [40, 26, 7]
 
@@ -92,7 +92,8 @@ function cascade(list: HTMLElement) {
   for (const [i, line] of lines.entries()) {
     const when = { delay: WAIT + Math.min(i, LINES - 1) * STEP, fill: 'backwards' } as const
     line.animate([{ offset: 0, translate: '-32px 0' }], { ...LINE, ...when })
-    line.animate([{ offset: 0, opacity: 0, filter: 'blur(3px)' }], { ...CLEAR, ...when })
+    line.animate([{ offset: 0, opacity: 0 }], { ...SEEN, ...when })
+    line.animate([{ offset: 0, filter: 'blur(3px)' }], { ...CLEAR, ...when })
   }
 }
 

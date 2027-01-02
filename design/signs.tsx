@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { SOLID } from '../src/web/solid.ts'
 import './signs.css'
 
-// The solid LunIcons, as they are. The newspaper, the keyboard and the open envelope are drawn to match,
+// The solid LunIcons, as they are. The newspaper, the keyboard, the teddy and the open envelope are drawn to match,
 // theirs aren't free ones. Save, the sliders, the mailbox and the parcel aren't in the app's set yet. They are
 // from the library itself. Two names with the same shapes are two states of one icon, and it changes from
 // one to the other (signs.css says how). ID becomes a name of its own in every icon.
@@ -80,6 +80,7 @@ const OWN = [
   'printer',
   'quote',
   'reply',
+  'rocket',
   'schedule',
   'scissors',
   'shield-alert',
@@ -115,6 +116,8 @@ const SIGNS = {
     cut('<path class="env-flap"/><circle cx="19.5" cy="5.5" r="5"/>', '<path class="env"/>') +
     '<circle cx="19.5" cy="5.5" r="3"/>',
   news: '<path fill-rule="evenodd" d="M6 3H14A4 4 0 0 1 18 7V18.5A2.5 2.5 0 0 0 18.4 19.9Q18.8 21 17.6 21H6A4 4 0 0 1 2 17V7A4 4 0 0 1 6 3ZM7 7A1 1 0 0 0 7 9H13A1 1 0 0 0 13 7ZM7 11A1 1 0 0 0 7 13H13A1 1 0 0 0 13 11ZM7 15A1 1 0 0 0 7 17H10A1 1 0 0 0 10 15Z"/><path d="M19.5 9.6Q19.5 9 20.1 9.2A3 3 0 0 1 22 12V18.4A1.9 1.9 0 0 1 19.5 19.5Z"/>',
+  teddy:
+    '<path fill-rule="evenodd" d="M6.5 2.5A4 4 0 0 1 9.9 4.4Q10.9 4.1 12 4.1Q13.1 4.1 14.1 4.4A4 4 0 1 1 19.6 9.6Q20.7 11.3 20.7 13.3C20.7 18 16.8 21.5 12 21.5C7.2 21.5 3.3 18 3.3 13.3Q3.3 11.3 4.4 9.6A4 4 0 0 1 6.5 2.5ZM8.7 9.8A1.2 1.2 0 0 0 8.7 12.2A1.2 1.2 0 0 0 8.7 9.8ZM15.3 9.8A1.2 1.2 0 0 0 15.3 12.2A1.2 1.2 0 0 0 15.3 9.8ZM12 13.2C10 13.2 8.6 14.4 8.6 16C8.6 17.6 10 18.8 12 18.8C14 18.8 15.4 17.6 15.4 16C15.4 14.4 14 13.2 12 13.2Z"/>',
   keyboard:
     '<path fill-rule="evenodd" d="M6 4H18A4 4 0 0 1 22 8V16A4 4 0 0 1 18 20H6A4 4 0 0 1 2 16V8A4 4 0 0 1 6 4ZM7 8.2A1.2 1.2 0 0 0 7 10.6A1.2 1.2 0 0 0 7 8.2ZM12 8.2A1.2 1.2 0 0 0 12 10.6A1.2 1.2 0 0 0 12 8.2ZM17 8.2A1.2 1.2 0 0 0 17 10.6A1.2 1.2 0 0 0 17 8.2ZM9 14A1 1 0 0 0 9 16H15A1 1 0 0 0 15 14Z"/>',
   layers:

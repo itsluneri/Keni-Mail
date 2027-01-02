@@ -162,7 +162,7 @@ export function searchMotion(panel: HTMLElement) {
     card.style.setProperty('--content', String(1 - away))
     const scale = 1 + 0.008 * (256 / 27) * p * (1 - p) ** 3
     card.style.transform = `translateX(${10 * (1 - p) ** 4 + 16 * away}px) scale(${scale})`
-    const radius = 1.1 * (1 - clamp(p * 1.6)) ** 2 * (1 - away)
+    const radius = 1.1 * (1 - clamp(p * 1.1)) ** 2 * (1 - away)
     face.style.filter = radius > 0 ? `blur(${radius}px)` : ''
     slide(line, p, 4.5)
     for (const { element, delay } of rows) slide(element, (elapsed - delay) / duration, 10)
