@@ -1,90 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Keyboard, StyleSheet, View } from 'react-native'
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  type SharedValue,
-} from 'react-native-reanimated'
+import { Keyboard, ScrollView, StyleSheet, View } from 'react-native'
 import { readQuery } from '../data/query.ts'
-import { get, keepSearch, search, set, source, tune, type, useApp } from '../data/store.ts'
-import { Top, useTop } from '../shell/Top.tsx'
-import { fade } from '../theme/motion.ts'
-import { APART, BIG, ROUND, SEAM, SIDE, SMALL, TEXT } from '../theme/space.ts'
+import {
+  fails,
+  get,
+  keepSearch,
+  refresh,
+  search,
+  source,
+  tune,
+  type,
+  useApp,
+} from '../data/store.ts'
+import type { Address } from '../data/types.ts'
+import { BOXES, ROUND, SIDE } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
-import { Round } from '../ui/Button.tsx'
+import { Button, IconButton } from '../ui/Button.tsx'
 import { Chips } from '../ui/Chips.tsx'
 import { Icon, type IconName } from '../ui/Icon.tsx'
 import { Input } from '../ui/Input.tsx'
-import { Group, Item } from '../ui/Item.tsx'
+import { Item } from '../ui/Item.tsx'
 import { Press } from '../ui/Press.tsx'
 import { Text, typeOf } from '../ui/Text.tsx'
 import type { InputRef } from '../ui/refs.ts'
-import { useSpring } from '../ui/useSpring.ts'
-import { MailList, useEnd } from './MailList.tsx'
+import { END, MailList } from './MailList.tsx'
 
-const FILTERS: { value: string; text: string; short: string; icon: IconName }[] = [
-  { value: 'is:unread', text: 'Unread', short: 'Unread', icon: 'mail' },
-  { value: 'has:attachment', text: 'With files', short: 'Files', icon: 'attach' },
-  { value: 'is:starred', text: 'Starred', short: 'Starred', icon: 'star' },
-  { value: 'after:7d', text: 'Last 7 days', short: '7 days', icon: 'week' },
+const FILTERS: { value: string; text: string; icon: IconName }[] = [
+  { value: 'is:unread', text: 'Unread', icon: 'mail' },
+  { value: 'has:attachment', text: 'With files', icon: 'attach' },
+  { value: 'is:starred', text: 'Starred', icon: 'star' },
+  { value: 'after:7d', text: 'Last 7 days', icon: 'date' },
 ]
-
-/** How many mails each of them would find. */
-function useAmounts(needed: boolean) {
-  const scope = useApp((s) => s.scope)
-  const changed = useApp((s) => s.version)
-  const [amounts, setAmounts] = useState<number[]>([])
-  useEffect(() => {
-    if (!needed) return
-    let stale = false
-    void Promise.all(FILTERS.map((one) => source.search(scope, one.value))).then((all) => {
-      if (!stale) setAmounts(all.map((found) => found.length))
-    })
-    return () => {
-      stale = true
-    }
-  }, [needed, scope, changed])
-  return amounts
-}
-
-/** The quickest ways to find something, before anything was typed. */
-function Tiles({ onPick }: { onPick: (value: string) => void }) {
-  const theme = useTheme()
-  const amounts = useAmounts(true)
-  return (
-    <View style={styles.tiles}>
-      {FILTERS.map(({ value, text, icon }, n) => (
-        <Press
-          key={value}
-          label={`${text}, ${amounts[n] ?? 0}`}
-          radius={[
-            n === 0 ? BIG : SMALL,
-            n === 1 ? BIG : SMALL,
-            n === 3 ? BIG : SMALL,
-            n === 2 ? BIG : SMALL,
-          ]}
-          held={BIG}
-          sink={0.97}
-          color={theme.card}
-          style={styles.tile}
-          onPress={() => onPick(value)}
-        >
-          <View style={styles.inside}>
-            <View style={styles.over}>
-              <Icon name={icon} size={22} color={theme.text} />
-              <Text kind="strong" color="faint">
-                {amounts[n] ?? ''}
-              </Text>
-            </View>
-            <Text kind="strong" weight={500} numberOfLines={1}>
-              {text}
-            </Text>
-          </View>
-        </Press>
-      ))}
-    </View>
-  )
-}
 
 /** Turns one of the filters on or off. What was found counts then, not the keyboard. */
 function turn(key: string) {
@@ -94,91 +40,129 @@ function turn(key: string) {
 }
 
 export function Search() {
-  const theme = useTheme()
-  const top = useTop()
-  const y = useSharedValue(0)
   // Typing doesn’t touch any of this, only what comes of it does.
   const query = useApp((s) => s.query)
+  const on = useApp((s) => s.filters)
   return (
-    <View style={[styles.fill, { backgroundColor: theme.page }]}>
-      {query ? <Found query={query} top={top} y={y} /> : <Start top={top} />}
-      <Top
-        left={
-          <Round icon="menu" label="Mailboxes and accounts" onPress={() => set({ menu: true })} />
-        }
-        middle={<Field />}
-      />
+    <View style={styles.fill}>
+      <Field />
+      <View style={styles.filters}>
+        <Chips options={FILTERS} on={on} onTurn={turn} />
+      </View>
+      {query ? <Found query={query} /> : <Start />}
     </View>
   )
 }
 
-/** Before anything was asked. */
-function Start({ top }: { top: number }) {
-  const end = useEnd()
+/** Before anything was asked: what was asked before, and the people one writes with. */
+function Start() {
   const recent = useApp((s) => s.settings.recent)
-  const come = useSpring(1, fade.slow, 0)
-  const coming = useAnimatedStyle(() => ({ opacity: come.get() }))
+  const changed = useApp((s) => s.accounts)
+  const [people, setPeople] = useState<Address[]>([])
+  useEffect(() => {
+    let stale = false
+    void source.people('').then((found) => !stale && setPeople(found))
+    return () => {
+      stale = true
+    }
+  }, [changed])
   return (
-    <Animated.ScrollView
+    <ScrollView
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       showsVerticalScrollIndicator={false}
-      style={coming}
-      contentContainerStyle={{ paddingTop: top, paddingBottom: end }}
+      contentContainerStyle={{ paddingBottom: END }}
     >
-      <Tiles onPick={turn} />
       {recent.length > 0 && (
-        <View style={styles.recent}>
+        <>
           <View style={styles.head}>
-            <Text kind="small" color="dim" style={styles.fill}>
-              Recent
+            <Text kind="head" style={styles.fill} accessibilityRole="header">
+              Searched before
             </Text>
-            <Press onPress={() => tune({ recent: [] })} radius={16} slop={8}>
+            <Press onPress={() => tune({ recent: [] })} radius={12} slop={8} label="Clear">
               <View style={styles.clear}>
-                <Text kind="small">Clear</Text>
+                <Text kind="label" color="dim">
+                  Clear
+                </Text>
               </View>
             </Press>
           </View>
-          <Group>
-            {recent.map((one) => (
-              <Item key={one} icon="clock" title={one} onPress={() => search(one)} />
-            ))}
-          </Group>
-        </View>
+          {recent.map((one) => (
+            <Item key={one} icon="clock" title={one} onPress={() => search(one)} />
+          ))}
+        </>
       )}
-    </Animated.ScrollView>
+      {people.length > 0 && (
+        <>
+          <View style={styles.head}>
+            <Text kind="head" accessibilityRole="header">
+              People
+            </Text>
+          </View>
+          {people.map((one) => (
+            <Item
+              key={one.address}
+              icon="person"
+              title={one.name || one.address}
+              text={one.name ? one.address : ''}
+              onPress={() => search(`from:${one.address}`)}
+            />
+          ))}
+        </>
+      )}
+    </ScrollView>
   )
 }
 
-const NOTHING = { title: 'No results', text: 'Try fewer or shorter words.' }
+const NOTHING = { title: 'Nothing found', text: 'Try fewer or shorter words.' }
 
-function Found({ query, top, y }: { query: string; top: number; y: SharedValue<number> }) {
+function Found({ query }: { query: string }) {
   const found = useApp((s) => s.found)
   const words = useMemo(() => readQuery(query).words, [query])
   return (
     <MailList
       rows={found}
-      page="search"
       turn={query}
       tab="search"
-      y={y}
-      top={top}
       words={words}
-      header={HEADER}
       nothing={NOTHING}
+      footer={<Further key={query} query={query} />}
     />
   )
 }
 
-function Filters() {
-  const on = useApp((s) => s.filters)
+/** Not all mail is on the phone. What is older can be looked for at the provider. */
+function Further({ query }: { query: string }) {
+  const [now, setNow] = useState<'' | 'busy' | 'done'>('')
+  const scope = useApp((s) => s.scope)
+  const go = () => {
+    setNow('busy')
+    source.further(scope, query).then(
+      async () => {
+        await refresh()
+        setNow('done')
+      },
+      (error) => {
+        setNow('')
+        fails(error)
+      },
+    )
+  }
   return (
-    <View style={styles.filters}>
-      <Chips options={FILTERS} on={on} onTurn={turn} />
+    <View style={styles.further}>
+      {now === 'done' ? (
+        <Text color="dim">That’s everything</Text>
+      ) : (
+        <Button
+          look="quiet"
+          text={now ? 'Looking' : 'Look for older mail too'}
+          disabled={!!now}
+          onPress={go}
+        />
+      )}
     </View>
   )
 }
-const HEADER = <Filters />
 
 function Field() {
   const theme = useTheme()
@@ -192,59 +176,65 @@ function Field() {
     const { typed, filters } = get()
     // Someone who comes back to what they found wants to see that.
     if (typed || filters.length) return
-    const timer = setTimeout(() => field.current?.focus(), 260)
+    const timer = setTimeout(() => field.current?.focus(), 480)
     return () => clearTimeout(timer)
   }, [here])
   return (
-    <View style={[styles.field, { backgroundColor: theme.raised }]}>
-      <Input
-        ref={field}
-        value={typed}
-        onChangeText={type}
-        onSubmitEditing={keepSearch}
-        placeholder="Search mail"
-        returnKeyType="search"
-        autoCapitalize="none"
-        autoCorrect={false}
-        accessibilityLabel="Search mail"
-        style={[styles.input, typeOf('strong', 400)]}
-      />
-      {some && (
-        <Round
-          icon="close"
-          label="Clear"
-          onPress={() => {
-            search('', [])
-            field.current?.focus()
-          }}
+    <View style={styles.top}>
+      <View style={[styles.field, { backgroundColor: theme.inner }]}>
+        <Icon name="search" size={19} color={theme.dim} />
+        <Input
+          ref={field}
+          value={typed}
+          onChangeText={type}
+          onSubmitEditing={keepSearch}
+          placeholder="Search"
+          returnKeyType="search"
+          autoCapitalize="none"
+          autoCorrect={false}
+          accessibilityLabel="Search"
+          style={[styles.input, typeOf('strong')]}
         />
-      )}
+        {some && (
+          <IconButton
+            icon="close"
+            label="Clear"
+            color="dim"
+            size={19}
+            onPress={() => {
+              search('', [])
+              field.current?.focus()
+            }}
+          />
+        )}
+      </View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  filters: { paddingBottom: 16 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: SEAM, paddingHorizontal: SIDE },
-  tile: { flexBasis: '40%', flexGrow: 1 },
-  inside: { height: 92, padding: 15, justifyContent: 'space-between' },
-  over: { flexDirection: 'row', justifyContent: 'space-between' },
-  recent: { paddingHorizontal: SIDE, paddingTop: APART },
-  head: {
+  top: { minHeight: BOXES + 2, paddingHorizontal: 10, paddingTop: 10 },
+  field: {
+    height: ROUND + 2,
+    borderRadius: 23,
+    borderCurve: 'continuous',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: TEXT - SIDE,
-    paddingRight: 4,
-    paddingBottom: 4,
-  },
-  clear: { height: 32, justifyContent: 'center', paddingHorizontal: 12 },
-  field: {
-    flex: 1,
-    height: ROUND,
-    borderRadius: ROUND / 2,
-    flexDirection: 'row',
+    paddingLeft: 16,
     overflow: 'hidden',
   },
-  input: { flex: 1, height: ROUND, paddingHorizontal: 18, paddingVertical: 0, outlineWidth: 0 },
+  input: { flex: 1, height: ROUND + 2, paddingHorizontal: 10, paddingVertical: 0, outlineWidth: 0 },
+  further: { alignItems: 'center', paddingVertical: 20 },
+  filters: { paddingTop: 8, paddingBottom: 8 },
+  head: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    paddingLeft: SIDE,
+    paddingRight: 8,
+    paddingTop: 14,
+    paddingBottom: 4,
+  },
+  clear: { height: 26, justifyContent: 'center', paddingHorizontal: 9 },
 })

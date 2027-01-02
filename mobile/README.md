@@ -1,23 +1,37 @@
 # Keni Mail for the phone
 
-Runs in Expo Go (SDK 58) on Android. The mail in it is made up and starts over with the app.
+It looks like the app on the computer (`../design`), and its mail comes from the same engine (`../src/engine`), which runs on the phone itself. There is no server.
+
+Expo Go and a browser only show the start, because only an app build of our own can talk to mail servers. `node test/phone-servers.mjs` has made-up mail servers for a test phone.
 
 ```powershell
 cd mobile; npx expo start
 ```
 
-|                                     |                                                     |
-| ----------------------------------- | --------------------------------------------------- |
-| The one color                       | `src/theme/seed.ts`                                 |
-| All grays, light and dark           | `src/theme/palette.ts`                              |
-| Springs                             | `src/theme/motion.ts`                               |
-| Icons, all LunIcons solid           | `src/ui/icons.ts`                                   |
-| Sizes and gaps                      | `src/theme/space.ts`                                |
-| Where mail comes from               | `src/data/source.ts`, made up in `src/data/demo.ts` |
-| Row at the bottom                   | `src/shell/Nav.tsx`                                 |
-| Pages that come in from the side    | `src/shell/Slide.tsx`                               |
-| The page the main button turns into | `src/shell/Grow.tsx`                                |
-| Android’s Back                      | `src/shell/Back.android.tsx`                        |
+|                                            |                                                                      |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| All colors, light and dark                 | `src/theme/palette.ts`                                               |
+| The speeds, the same as in `design`        | `src/theme/motion.ts`, for small things `src/ui/ease.ts`             |
+| Sizes, gaps and corners                    | `src/theme/space.ts`                                                 |
+| Icons, all LunIcons solid                  | `src/ui/icons.ts`                                                    |
+| Logos of senders, and of mail companies    | `src/data/logos.json`, `src/ui/brands.ts`                            |
+| The mailboxes and their order              | `src/data/boxes.ts`                                                  |
+| What the screens can ask for               | `src/data/source.ts`                                                 |
+| Mail                                       | `src/data/live.ts`, what the phone gives to it in `src/data/phone.ts`  |
+| The desktop engine, made ready for a phone | `scripts/engine.js`, `engine/`                                       |
+| Connections on Android                     | `modules/keni-net`                                                   |
+| Sync with the computer                     | `src/data/sync.ts`, `src/screens/Scan.tsx`                           |
+| Looking for mail while the app is closed   | `src/data/background.ts`                                             |
+| HTML mail, and what it isn’t allowed to do | `src/data/html.ts`, shown by `src/ui/Frame.tsx`                      |
+| Warnings                                   | `src/data/verdict.ts`                                                |
+| Accounts on top and the white sheet        | `src/screens/Home.tsx`                                               |
+| The pages at the bottom, and Write         | `src/shell/Nav.tsx`                                                  |
+| Pages that take turns next to each other   | `src/shell/Turn.tsx`                                                 |
+| Pages that come in from the side           | `src/shell/Slide.tsx`                                                |
+| Swiping back: smaller window, arrow        | `src/shell/pull.ts`, `src/shell/Arrow.tsx`                           |
+| Notifications, and our question for them   | `src/data/notify.ts`, `Ask` in `src/sheets/Sheets.tsx`               |
+| The page a main button turns into          | `src/shell/Grow.tsx`                                                 |
+| Android’s Back                             | `src/shell/Back.android.tsx`                                         |
 
 `npx expo start --no-dev --minify` is much faster on the phone, but changes only show after closing and opening the app. `scripts/fresh.js` makes sure that Expo Go then loads the new version.
 
@@ -25,3 +39,9 @@ It has its own packages. Install with `npm install` in this folder, never from t
 Add libraries with `npx expo install`, and only ones that Expo Go already has.
 
 `npm run check` checks the types and that no animation calls something that would crash on the phone, `npm run doctor` the setup.
+
+`npm test` runs the engine, the real mail source and the sync against mail servers that are only made for it. It needs the packages of the desktop app one folder up.
+
+`engine/dist/engine.js` is made from `../src/engine` whenever Expo starts and something there has changed.
+
+The app itself: `node scripts/apk.js` builds `dist/Keni-Mail.apk`, `node scripts/hand.js` hands it to a phone in the same wifi. Java, the Android parts and the key that signs the app are in `C:\dev\android-tools`, and it is built in a copy at `C:\kb`, because Windows can’t take longer paths. Never lose that key or put it into the project: a phone only takes updates with the same one.

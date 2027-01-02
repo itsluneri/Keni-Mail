@@ -1,29 +1,23 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
-import { move } from '../theme/motion.ts'
-
-/** The room opens first, and what belongs in it comes in once it fits. Closing is the other way around. */
-const COME = { duration: 240, easing: Easing.out(Easing.cubic) }
-const LEAVE = { duration: 110 }
+import { FADE, MOVE } from '../theme/motion.ts'
 
 /**
- * Opens to the height of what is in it and closes again. What is closed isn’t there at all,
+ * Opens to the height of what is in it and closes again, both in the same movement. What stands in
+ * it comes in the second half, once there is room for it, and is gone in the first half on the way back. What is closed isn’t there at all,
  * and `onGone` says when that has happened.
  */
 export function Fold({
   open,
   still,
   onGone,
-  side = 0,
   style,
   children,
 }: {
@@ -31,8 +25,6 @@ export function Fold({
   /** Starts open without a movement. */
   still?: boolean
   onGone?: () => void
-  /** Comes in from this far on the right, for cards. */
-  side?: number
   style?: StyleProp<ViewStyle>
   children: ReactNode
 }) {
@@ -57,18 +49,15 @@ export function Fold({
   }
   const go = () => {
     if (wanted.current) {
-      part.set(withSpring(1, move.page))
-      return seen.set(withDelay(110, withTiming(1, COME)))
+      part.set(withTiming(1, MOVE))
+      return seen.set(withDelay(FADE.duration, withTiming(1, FADE)))
     }
-    seen.set(withTiming(0, LEAVE))
+    seen.set(withTiming(0, FADE))
     part.set(
-      withDelay(
-        50,
-        withSpring(0, move.page, (finished) => {
-          'worklet'
-          if (finished) scheduleOnRN(gone)
-        }),
-      ),
+      withTiming(0, MOVE, (finished) => {
+        'worklet'
+        if (finished) scheduleOnRN(gone)
+      }),
     )
   }
   useEffect(() => {
@@ -80,10 +69,7 @@ export function Fold({
   }, [open])
 
   const frame = useAnimatedStyle(() => ({ height: high.get() * part.get() }))
-  const look = useAnimatedStyle(() => ({
-    opacity: seen.get(),
-    transform: [{ translateX: side * (1 - seen.get()) }],
-  }))
+  const look = useAnimatedStyle(() => ({ opacity: seen.get() }))
   if (!there) return null
   return (
     <Animated.View style={free ? [styles.frame, style] : [styles.frame, style, frame]}>

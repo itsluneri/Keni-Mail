@@ -1,39 +1,52 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Image, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
-import Animated, { useAnimatedStyle } from 'react-native-reanimated'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { size } from '../data/format.ts'
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
+import { size, when } from '../data/format.ts'
 import { nameOf, person } from '../data/people.ts'
 import { WAYS, pickFiles, type Way } from '../data/pick.ts'
-import { closeDraft, quoteLine, send, set, source, useApp } from '../data/store.ts'
-import type { Address, Draft, DraftFile } from '../data/types.ts'
-import { Top, useTop } from '../shell/Top.tsx'
-import { BIG, INSET, PAGE, PANEL, SEAM, SIDE, SMALL } from '../theme/space.ts'
+import {
+  closeDraft,
+  get,
+  quoteLine,
+  send,
+  sendLater,
+  set,
+  signatureOf,
+  source,
+  useApp,
+} from '../data/store.ts'
+import type { Address, Draft, DraftFile, Template } from '../data/types.ts'
+import { useUnder } from '../shell/Nav.tsx'
+import { leaving } from '../shell/stage.ts'
+import { Top } from '../shell/Top.tsx'
+import { SIDE } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
-import { Button, IconButton, Round } from '../ui/Button.tsx'
+import { Button, IconButton } from '../ui/Button.tsx'
+import { Arrow } from '../ui/Arrow.tsx'
 import { Fold } from '../ui/Fold.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { Input } from '../ui/Input.tsx'
 import { Item } from '../ui/Item.tsx'
+import { MakerLogo, makerOf } from '../ui/Logo.tsx'
 import { Press } from '../ui/Press.tsx'
 import { Text, typeOf } from '../ui/Text.tsx'
-import { tick, yes } from '../ui/buzz.ts'
-import { soft } from '../ui/ease.ts'
+import { yes } from '../ui/buzz.ts'
 import { usePresence } from '../ui/presence.ts'
 import { cursorTo, type InputRef } from '../ui/refs.ts'
-import { fileIcon } from './Mail.tsx'
+import { FileSign } from './Files.tsx'
 
 /** The keyboard comes once the page has. */
-const ARRIVE = 340
+const ARRIVE = 460
+/** What stands in front of To, Cc and From has the same width, so all of them start on one line. */
+const NAME = 52
 
 /** Back asks the open page to close itself, so nothing that was written gets lost. */
 export const closer: { current: (() => void) | null } = { current: null }
 
 export function Compose({ start }: { start: Draft }) {
   const theme = useTheme()
-  const top = useTop()
-  const { bottom } = useSafeAreaInsets()
+  const under = useUnder()
   const accounts = useApp((s) => s.accounts)
   const [draft, setDraft] = useState(start)
   const [typed, setTyped] = useState('')
@@ -42,7 +55,12 @@ export function Compose({ start }: { start: Draft }) {
   const words = useRef<InputRef>(null)
   const edit = (patch: Partial<Draft>) => setDraft((now) => ({ ...now, ...patch }))
   const { height } = useReanimatedKeyboardAnimation()
-  const above = useAnimatedStyle(() => ({ paddingBottom: Math.max(0, -height.get()) }))
+  const room = useSharedValue(0)
+  // The keyboard leaves together with the page. Nothing in it has to make room for that anymore.
+  const above = useAnimatedStyle(() => {
+    if (!leaving.get()) room.set(Math.max(0, -height.get()))
+    return { height: under + 20 + room.get() }
+  })
 
   /** Puts the cursor behind what is already written. */
   const goOn = () => {
@@ -74,6 +92,32 @@ export function Compose({ start }: { start: Draft }) {
   const ready = draft.to.length > 0 || !!person(typed)
   const title = draft.quote ? (draft.threadId ? 'Reply' : 'Forward') : 'New mail'
   const from = accounts.find((one) => one.id === draft.accountId)
+  const own = signatureOf(draft.accountId)
+
+  const [templates, setTemplates] = useState<Template[]>([])
+  useEffect(() => {
+    void source.templates().then(setTemplates, () => {})
+  }, [])
+  const insert = () =>
+    set({
+      sheet: {
+        kind: 'choose',
+        title: 'Insert a template',
+        value: '',
+        options: templates.map((one) => ({ value: String(one.id), text: one.name, icon: 'text' })),
+        pick: (id) => {
+          const found = templates.find((one) => String(one.id) === id)
+          if (!found) return
+          const first = draft.to[0]?.name.split(' ')[0] ?? ''
+          const text = found.text.replace(/ ?\{name\}/g, first ? ` ${first}` : '').trimStart()
+          setDraft((now) => ({
+            ...now,
+            subject: now.subject || found.subject,
+            text: now.text.trim() ? `${now.text.trimEnd()}\n\n${text}` : text,
+          }))
+        },
+      },
+    })
 
   const attach = () => {
     Keyboard.dismiss()
@@ -81,176 +125,215 @@ export function Compose({ start }: { start: Draft }) {
       sheet: {
         kind: 'choose',
         title: 'Add',
-        options: WAYS,
+        options: [
+          ...WAYS,
+          ...(templates.length
+            ? [{ value: 'template', text: 'A template', icon: 'text' as const }]
+            : []),
+        ],
         value: '',
-        pick: (way) =>
+        pick: (way) => {
+          if (way === 'template') return insert()
           void pickFiles(way as Way).then((files) => {
             if (!files.length) return
             setDraft((now) => {
               const here = new Set(now.files.map((one) => one.uri))
               return { ...now, files: [...now.files, ...files.filter((one) => !here.has(one.uri))] }
             })
-          }),
+          })
+        },
+      },
+    })
+  }
+  const later = () => {
+    Keyboard.dismiss()
+    set({
+      sheet: { kind: 'when', title: 'Send later', pick: (at) => void sendLater(whole(), at) },
+    })
+  }
+  const change = () => {
+    Keyboard.dismiss()
+    set({
+      sheet: {
+        kind: 'choose',
+        title: 'Send from',
+        options: accounts.flatMap((one) =>
+          [one.email, ...one.places].map((text) => ({ value: `${one.id} ${text}`, text })),
+        ),
+        value: `${draft.accountId} ${draft.place ?? from?.email}`,
+        pick: (value) => {
+          const [which = '', address = ''] = value.split(' ')
+          const id = Number(which)
+          const main = accounts.some((one) => one.id === id && one.email === address)
+          // It signs for the new address, unless it was left out or is from somewhere else.
+          edit({
+            accountId: id,
+            place: main ? '' : address,
+            ...(draft.signature === own ? { signature: signatureOf(id) } : {}),
+          })
+        },
       },
     })
   }
 
   return (
-    <Animated.View
-      style={[styles.fill, { backgroundColor: theme.page, paddingTop: top - 3 }, above]}
-    >
+    <View style={[styles.fill, { backgroundColor: theme.sheet }]}>
       <Top
         title={title}
-        left={<Round icon="close" label="Close" onPress={close} />}
+        left={<IconButton icon="close" label="Close" onPress={close} />}
         right={
-          <View style={styles.tools}>
-            <Round icon="attach" label="Attach a file" onPress={attach} />
-            <Button
-              tall
-              look="main"
-              text="Send"
-              disabled={!ready}
-              onPress={() => {
-                yes()
-                void send(whole())
-              }}
-            />
-          </View>
+          <>
+            <IconButton icon="attach" label="Add a file" onPress={attach} />
+            <IconButton icon="later" label="Send later" disabled={!ready} onPress={later} />
+            <View style={styles.send}>
+              <Button
+                look="main"
+                text="Send"
+                disabled={!ready}
+                onPress={() => {
+                  yes()
+                  void send(whole())
+                }}
+              />
+            </View>
+          </>
         }
       />
-      <View style={[styles.panel, { backgroundColor: theme.panel }]}>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.page, { paddingBottom: bottom }]}
-        >
-          <Field
-            end={
-              <IconButton
-                icon={copies ? 'up' : 'down'}
-                label={copies ? 'Hide Cc and Bcc' : 'Show Cc and Bcc'}
-                onPress={() => setCopies(!copies)}
-              />
-            }
-          >
-            <People
-              name="To"
-              focus={!start.to.length}
-              list={draft.to}
-              typed={typed}
-              onTyped={setTyped}
-              onChange={(to) => edit({ to })}
-            />
-          </Field>
-          <Fold open={copies} still={copies}>
-            <Field>
-              <People name="Cc" list={draft.cc} onChange={(cc) => edit({ cc })} />
-            </Field>
-            <Field>
-              <People name="Bcc" list={draft.bcc} onChange={(bcc) => edit({ bcc })} />
-            </Field>
-          </Fold>
-          {accounts.length > 1 && from && (
-            <Press
-              label={`From ${from.email}, tap to change`}
-              onPress={() => {
-                tick()
-                const at = accounts.findIndex((one) => one.id === draft.accountId)
-                const next = accounts[(at + 1) % accounts.length]!
-                // It signs for the new address, unless it was left out or is from somewhere else.
-                const own = draft.signature === from.signature
-                edit({ accountId: next.id, ...(own ? { signature: next.signature } : {}) })
-              }}
-            >
-              <Field>
-                <Text color="dim" numberOfLines={1} style={styles.from}>
-                  {`From ${from.email}`}
-                </Text>
-              </Field>
-            </Press>
-          )}
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.page}
+      >
+        {!!draft.leaves && (
           <Field>
-            <Input
-              value={draft.subject}
-              onChangeText={(subject) => edit({ subject })}
-              placeholder="Subject"
-              accessibilityLabel="Subject"
-              returnKeyType="next"
-              onSubmitEditing={() => words.current?.focus()}
-              style={[styles.input, typeOf('strong', 500)]}
-            />
+            <Text color="accent" style={styles.leaves}>{`Leaves ${when(draft.leaves)}`}</Text>
           </Field>
-          <Files files={draft.files} onChange={(files) => edit({ files })} />
-          <View style={styles.paper}>
-            <Input
-              ref={words}
-              multiline
-              value={draft.text}
-              onChangeText={(text) => edit({ text })}
-              placeholder="Write something"
-              accessibilityLabel="Mail"
-              textAlignVertical="top"
-              scrollEnabled={false}
-              style={[styles.text, typeOf('body')]}
-            />
-            {!!draft.signature && (
-              <View style={styles.signature}>
-                <Text kind="body" color="dim" style={styles.fill}>
-                  {draft.signature}
+        )}
+        <People
+          name="To"
+          focus={!start.to.length}
+          list={draft.to}
+          typed={typed}
+          onTyped={setTyped}
+          onChange={(to) => edit({ to })}
+          end={
+            <Press label="Cc and Bcc" radius={12} slop={8} onPress={() => setCopies(!copies)}>
+              <View style={styles.copies}>
+                <Text kind="label" color="dim">
+                  Cc
                 </Text>
-                <View style={styles.drop}>
-                  <IconButton
-                    icon="close"
-                    color="faint"
-                    label="Leave out the signature"
-                    onPress={() => edit({ signature: '' })}
-                  />
-                </View>
+                <Arrow open={copies} size={15} />
               </View>
-            )}
-            {draft.quote && (
-              <View style={styles.quote}>
-                <Press
-                  radius={BIG}
-                  held={14}
-                  color={theme.inner}
-                  onPress={() => setQuote(!quote)}
-                  state={{ expanded: quote }}
-                >
-                  <View style={styles.quoteHead}>
-                    <Text kind="label" color="dim" numberOfLines={1} style={styles.fill}>
-                      {quoteLine(draft.quote)}
-                    </Text>
-                    <Icon name={quote ? 'up' : 'down'} size={20} color={theme.dim} />
-                  </View>
-                  <Fold open={quote}>
-                    <Text color="dim" style={styles.quoteText}>
-                      {draft.quote.text}
-                    </Text>
-                  </Fold>
-                </Press>
+            </Press>
+          }
+        />
+        <Fold open={copies} still={copies}>
+          <People name="Cc" list={draft.cc} onChange={(cc) => edit({ cc })} />
+          <People name="Bcc" list={draft.bcc} onChange={(bcc) => edit({ bcc })} />
+        </Fold>
+        {from && (accounts.length > 1 || from.places.length > 0) && (
+          <Press label={`From ${draft.place || from.email}, tap to change`} onPress={change}>
+            <Field name="From" end={<Icon name="down" size={16} color={theme.faint} />}>
+              <View style={styles.from}>
+                <MakerLogo of={makerOf(from.email)} size={18} />
+                <Text numberOfLines={1} style={styles.shrink}>
+                  {draft.place || from.email}
+                </Text>
               </View>
-            )}
-            {/* A tap anywhere below goes on writing. */}
-            <Pressable accessible={false} style={styles.rest} onPress={goOn} />
+            </Field>
+          </Press>
+        )}
+        <Field>
+          <Input
+            value={draft.subject}
+            onChangeText={(subject) => edit({ subject })}
+            placeholder="Subject"
+            accessibilityLabel="Subject"
+            returnKeyType="next"
+            onSubmitEditing={() => words.current?.focus()}
+            style={[styles.input, typeOf('strong', 600)]}
+          />
+        </Field>
+        <Input
+          ref={words}
+          multiline
+          value={draft.text}
+          onChangeText={(text) => edit({ text })}
+          placeholder="Write something"
+          accessibilityLabel="Mail"
+          textAlignVertical="top"
+          scrollEnabled={false}
+          style={[styles.text, typeOf('body')]}
+        />
+        <Fold open={!!draft.signature} still={!!draft.signature}>
+          <View style={styles.signature}>
+            <Text kind="body" color="faint" style={styles.fill}>
+              {draft.signature || own}
+            </Text>
+            <View style={styles.drop}>
+              <IconButton
+                icon="close"
+                color="faint"
+                size={17}
+                label="Leave out the signature"
+                onPress={() => edit({ signature: '' })}
+              />
+            </View>
           </View>
-        </ScrollView>
-      </View>
-    </Animated.View>
+        </Fold>
+        {draft.quote && (
+          <View style={styles.quote}>
+            <View style={styles.row}>
+              <Press
+                label={quote ? 'Hide the mail before' : 'Show the mail before'}
+                state={{ expanded: quote }}
+                radius={9}
+                slop={12}
+                color={theme.soft}
+                onPress={() => setQuote(!quote)}
+              >
+                <View style={styles.dots}>
+                  {[0, 1, 2].map((n) => (
+                    <View key={n} style={[styles.dot, { backgroundColor: theme.dim }]} />
+                  ))}
+                </View>
+              </Press>
+            </View>
+            <Fold open={quote}>
+              <View style={[styles.quoted, { borderColor: theme.soft }]}>
+                <Text color="dim">{quoteLine(draft.quote)}</Text>
+                <Text color="dim" weight={400}>
+                  {draft.quote.text}
+                </Text>
+              </View>
+            </Fold>
+          </View>
+        )}
+        <Files files={draft.files} onChange={(files) => edit({ files })} />
+        {/* A tap anywhere below goes on writing. */}
+        <Pressable accessible={false} style={styles.rest} onPress={goOn} />
+        <Animated.View style={above} />
+      </ScrollView>
+    </View>
   )
 }
 
-function Field({ end, children }: { end?: ReactNode; children: ReactNode }) {
+function Field({ name, end, children }: { name?: string; end?: ReactNode; children: ReactNode }) {
   const theme = useTheme()
   return (
     <View style={[styles.field, { borderColor: theme.line }]}>
+      {!!name && (
+        <Text color="dim" style={styles.name}>
+          {name}
+        </Text>
+      )}
       <View style={styles.fill}>{children}</View>
       {end && <View style={styles.end}>{end}</View>}
     </View>
   )
 }
 
-/** Names as chips, and a place to type the next one. */
+/** Names as chips, and a place to type the next one. Those one may mean stand below it. */
 function People({
   name,
   list,
@@ -258,6 +341,7 @@ function People({
   typed: given,
   onTyped,
   focus,
+  end,
 }: {
   name: string
   list: Address[]
@@ -265,6 +349,7 @@ function People({
   typed?: string
   onTyped?: (typed: string) => void
   focus?: boolean
+  end?: ReactNode
 }) {
   const theme = useTheme()
   const [own, setOwn] = useState('')
@@ -298,70 +383,63 @@ function People({
   }
   return (
     <>
-      <View style={styles.people}>
-        {list.map((one) => (
-          <Press
-            key={one.address}
-            radius={10}
-            held={6}
-            style={styles.chip}
-            color={theme.soft}
-            label={`Remove ${nameOf(one)}`}
-            onPress={() => onChange(list.filter((each) => each !== one))}
-          >
-            <View style={styles.person}>
-              <Text kind="label" numberOfLines={1} style={styles.shrink}>
-                {nameOf(one)}
-              </Text>
-              <Icon name="close" size={14} color={theme.dim} />
-            </View>
-          </Press>
-        ))}
-        <Input
-          ref={field}
-          value={typed}
-          onChangeText={(text) =>
-            /[,;\s]$/.test(text) && person(text) ? add(person(text)) : setTyped(text)
-          }
-          onSubmitEditing={() => add(person(typed))}
-          onFocus={() => setHere(true)}
-          onBlur={() => {
-            setHere(false)
-            add(person(typed))
-          }}
-          submitBehavior="submit"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          accessibilityLabel={name}
-          placeholder={list.length ? '' : name}
-          style={[styles.input, styles.who, typeOf('strong', 400)]}
-        />
-      </View>
-      <Fold open={here && known.length > 0 && typed.length > 0}>
-        <View style={styles.known}>
-          {known.map((one) => (
-            <Item
+      <Field name={name} end={end}>
+        <View style={styles.people}>
+          {list.map((one) => (
+            <Press
               key={one.address}
-              title={one.name || one.address}
-              text={one.name ? one.address : ''}
-              onPress={() => add(one)}
-            />
+              radius={16}
+              slop={5}
+              color={theme.inner}
+              label={`Remove ${nameOf(one)}`}
+              onPress={() => onChange(list.filter((each) => each !== one))}
+            >
+              <View style={styles.person}>
+                <Text kind="label" numberOfLines={1} style={styles.shrink}>
+                  {nameOf(one)}
+                </Text>
+                <Icon name="close" size={13} color={theme.faint} />
+              </View>
+            </Press>
           ))}
+          <Input
+            ref={field}
+            value={typed}
+            onChangeText={(text) =>
+              /[,;\s]$/.test(text) && person(text) ? add(person(text)) : setTyped(text)
+            }
+            onSubmitEditing={() => add(person(typed))}
+            onFocus={() => setHere(true)}
+            onBlur={() => {
+              // A tap on one of the names below comes right after it.
+              setTimeout(() => get().writing && setHere(false), 180)
+              add(person(typed))
+            }}
+            submitBehavior="submit"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            accessibilityLabel={name}
+            style={[styles.input, styles.who, typeOf('line')]}
+          />
         </View>
+      </Field>
+      <Fold open={here && known.length > 0}>
+        {known.map((one) => (
+          <Item
+            key={one.address}
+            icon="person"
+            title={nameOf(one)}
+            {...(one.name ? { text: one.address } : {})}
+            onPress={() => add(one)}
+          />
+        ))}
       </Fold>
     </>
   )
 }
 
-const SHAPE = soft(
-  'borderTopLeftRadius',
-  'borderTopRightRadius',
-  'borderBottomLeftRadius',
-  'borderBottomRightRadius',
-)
-
-/** What goes along with the mail, as cards that belong together. */
+/** What goes along with the mail. */
 function Files({
   files,
   onChange,
@@ -376,44 +454,34 @@ function Files({
   const [shown, drop] = usePresence(items, 'files')
   return (
     <View style={styles.files}>
-      {shown.map(({ key, item: { file }, gone, fresh }, n) => {
-        const over = n ? SMALL : BIG
-        const under = n < shown.length - 1 ? SMALL : BIG
-        const shape = {
-          borderTopLeftRadius: over,
-          borderTopRightRadius: over,
-          borderBottomLeftRadius: under,
-          borderBottomRightRadius: under,
-        }
-        return (
-          <Fold key={key} open={!gone} still={!fresh} onGone={() => drop(key)}>
-            <Animated.View style={[styles.file, { backgroundColor: theme.inner }, shape, SHAPE]}>
-              <View style={[styles.thumb, { backgroundColor: theme.soft }]}>
-                {file.type.startsWith('image/') ? (
-                  <Image source={{ uri: file.uri }} style={styles.picture} />
-                ) : (
-                  <Icon name={fileIcon(file.type)} color={theme.text} />
-                )}
-              </View>
-              <View style={styles.fill}>
-                <Text kind="label" numberOfLines={1} ellipsizeMode="middle">
-                  {file.name}
+      {shown.map(({ key, item: { file }, gone, fresh }) => (
+        <Fold key={key} open={!gone} still={!fresh} onGone={() => drop(key)}>
+          <View style={[styles.file, { backgroundColor: theme.inner }]}>
+            {file.type.startsWith('image/') ? (
+              <Image source={{ uri: file.uri }} style={styles.picture} />
+            ) : (
+              <FileSign name={file.name} />
+            )}
+            <View style={styles.fill}>
+              <Text numberOfLines={1} ellipsizeMode="middle">
+                {file.name}
+              </Text>
+              {file.size > 0 && (
+                <Text kind="small" color="dim">
+                  {size(file.size)}
                 </Text>
-                {file.size > 0 && (
-                  <Text kind="small" color="dim">
-                    {size(file.size)}
-                  </Text>
-                )}
-              </View>
-              <IconButton
-                icon="close"
-                label={`Remove ${file.name}`}
-                onPress={() => onChange(files.filter((one) => one !== file))}
-              />
-            </Animated.View>
-          </Fold>
-        )
-      })}
+              )}
+            </View>
+            <IconButton
+              icon="close"
+              color="dim"
+              size={18}
+              label={`Remove ${file.name}`}
+              onPress={() => onChange(files.filter((one) => one !== file))}
+            />
+          </View>
+        </Fold>
+      ))}
     </View>
   )
 }
@@ -421,69 +489,64 @@ function Files({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
-  tools: { flexDirection: 'row', gap: 6 },
-  panel: {
-    flex: 1,
-    borderTopLeftRadius: PANEL,
-    borderTopRightRadius: PANEL,
-    overflow: 'hidden',
+  page: { flexGrow: 1 },
+  field: {
+    minHeight: 50,
+    flexDirection: 'row',
+    marginHorizontal: SIDE,
+    borderBottomWidth: 1,
   },
-  page: { paddingTop: 6, flexGrow: 1 },
-  field: { minHeight: 54, flexDirection: 'row', marginHorizontal: PAGE, borderBottomWidth: 1 },
-  end: { height: 53, justifyContent: 'center', marginRight: -12 },
-  from: { paddingVertical: 16 },
-  input: { minHeight: 53, padding: 0, outlineWidth: 0 },
-  chip: { marginVertical: 10 },
-  people: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },
+  name: { width: NAME, lineHeight: 49 },
+  end: { height: 49, justifyContent: 'center' },
+  copies: {
+    height: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    marginRight: -8,
+  },
+  leaves: { lineHeight: 49 },
+  from: { height: 49, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  input: { minHeight: 49, padding: 0, outlineWidth: 0 },
+  people: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 },
   person: {
-    height: 33,
+    height: 32,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingLeft: 12,
-    paddingRight: 10,
-    maxWidth: 220,
+    paddingLeft: 11,
+    paddingRight: 9,
+    maxWidth: 210,
   },
-  who: { flexGrow: 1, flexBasis: 80, width: 80 },
-  known: { marginLeft: 2 - INSET, marginRight: -44, paddingBottom: 6 },
-  files: { marginHorizontal: SIDE, paddingTop: 8 },
+  who: { flexGrow: 1, flexBasis: 70, width: 70 },
+  text: {
+    minHeight: 96,
+    paddingHorizontal: SIDE,
+    paddingTop: 14,
+    paddingBottom: 8,
+    outlineWidth: 0,
+  },
+  send: { paddingLeft: 4, paddingRight: 8 },
+  signature: { flexDirection: 'row', paddingLeft: SIDE, paddingRight: 4, paddingBottom: 12 },
+  /** In line with the first row of it. */
+  drop: { marginVertical: -10 },
+  rest: { flexGrow: 1, minHeight: 80 },
+  quote: { paddingHorizontal: SIDE, paddingTop: 2, paddingBottom: 12 },
+  row: { flexDirection: 'row' },
+  dots: { height: 20, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 10 },
+  dot: { width: 3.5, height: 3.5, borderRadius: 2 },
+  quoted: { marginTop: 12, paddingLeft: 13, borderLeftWidth: 2, gap: 8 },
+  files: { marginHorizontal: 10 },
   file: {
-    height: 60,
+    height: 58,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingLeft: 9,
-    paddingRight: 5,
-    marginBottom: SEAM,
+    marginBottom: 6,
+    borderRadius: 16,
+    borderCurve: 'continuous',
   },
-  thumb: {
-    width: 42,
-    height: 42,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  picture: { width: 42, height: 42 },
-  paper: { flexGrow: 1 },
-  text: {
-    minHeight: 98,
-    paddingHorizontal: PAGE,
-    paddingTop: 16,
-    paddingBottom: 8,
-    outlineWidth: 0,
-  },
-  signature: { flexDirection: 'row', paddingLeft: PAGE, paddingRight: 8, paddingBottom: 8 },
-  /** In line with the first row of it. */
-  drop: { marginVertical: -10 },
-  rest: { flexGrow: 1, minHeight: 140 },
-  quote: { padding: SIDE },
-  quoteHead: {
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: INSET,
-  },
-  quoteText: { paddingHorizontal: INSET, paddingBottom: 14 },
+  picture: { width: 40, height: 40, borderRadius: 12 },
 })

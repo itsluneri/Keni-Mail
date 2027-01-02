@@ -26,17 +26,6 @@ const REQUEST = new RegExp(
   ].join('|'),
   'i',
 )
-const HURRY =
-  /\b(urgent(ly)?|asap|as soon as possible|time.sensitive|deadline|by (today|tonight|tomorrow|eod|end of day)|before (noon|lunch|tonight)|today|dringend|eilig|sofort|so bald wie möglich|bis (heute|morgen)|heute noch|frist)\b/i
-
-/** 0 means it wants nothing, 1 an answer, 2 an answer soon. */
-export function wants(subject: string, text: string): 0 | 1 | 2 {
-  const said = spoken(text)
-  const asked = /[\p{L}\p{N})"”’'][ ]?\?(?=\s|$|["”’')])/u.test(`${said}\n${subject}`)
-  if (!asked && !REQUEST.test(said)) return 0
-  return HURRY.test(`${subject}\n${said}`) ? 2 : 1
-}
-
 /** The sentence that asks for something, short enough for a card. */
 export function asked(text: string) {
   const parts = spoken(text)

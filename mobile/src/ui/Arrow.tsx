@@ -10,7 +10,7 @@ export function Arrow({ open, size = 18 }: { open: boolean; size?: number }) {
   const theme = useTheme()
   return (
     <Animated.View style={[{ transform: [{ rotate: open ? '180deg' : '0deg' }] }, TURN]}>
-      <Icon name="down" size={size} color={theme.dim} />
+      <Icon name="down" size={size} color={theme.faint} />
     </Animated.View>
   )
 }

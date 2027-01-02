@@ -1,396 +1,217 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
 import Animated, {
+  useAnimatedScrollHandler,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
-  withSequence,
-  withSpring,
   withTiming,
-  type SharedValue,
 } from 'react-native-reanimated'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import {
-  act,
-  answer,
-  closeMail,
-  get,
-  goTab,
-  set,
-  source,
-  useApp,
-  write,
-  type State,
-  type Tab,
-} from '../data/store.ts'
-import type { Action } from '../data/types.ts'
-import { between, move } from '../theme/motion.ts'
-import { EDGE, MAIN, NAV } from '../theme/space.ts'
+import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { goTab, useApp, write, type Tab } from '../data/store.ts'
+import { between, MOVE, TOUCH } from '../theme/motion.ts'
+import { FAB, LIFT, NAV, SIDE, WRITE } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
 import { Icon, type IconName } from '../ui/Icon.tsx'
 import { Press } from '../ui/Press.tsx'
-import { Swap } from '../ui/Swap.tsx'
+import { Stretch } from '../ui/Stretch.tsx'
 import { Text } from '../ui/Text.tsx'
-import { useCopied } from '../ui/useCopied.ts'
-import { useSpring } from '../ui/useSpring.ts'
-import { Fade } from './Fade.tsx'
-import { spot, taken } from './stage.ts'
+import { useGlide } from '../ui/useGlide.ts'
+import { folded, folding, noted, places, taken } from './stage.ts'
 
 const TABS: { tab: Tab; icon: IconName; label: string }[] = [
-  { tab: 'inbox', icon: 'inbox', label: 'Inbox' },
+  { tab: 'inbox', icon: 'inbox', label: 'Mail' },
   { tab: 'needs', icon: 'needs', label: 'Needs you' },
   { tab: 'search', icon: 'search', label: 'Search' },
 ]
-/** Room for an icon, and what a name takes on top of its own width. */
-const ITEM = 48
-const NAME = 12
 
 /** Lists listen here to jump to their top when their tab is tapped again. */
 export const tops = new Map<Tab, () => void>()
 
-/** What lies below the row, down to the edge of the screen. */
-export const useUnder = () => Math.max(useSafeAreaInsets().bottom, 8) + 2
-/** Everything the row at the bottom covers. */
-export const useNav = () => useUnder() + NAV
+/** What lies below everything, down to the edge of the screen. */
+export const useUnder = () => useSafeAreaInsets().bottom
 
-type Tool = { icon: IconName; label: string; run: () => void }
-
-/**
- * The row at the bottom. On the left is what someone can go to or do, on the right the one thing
- * they most likely want: write, answer, or archive what is selected.
- */
+/** The pages at the bottom, all the way from one side to the other. */
 export function Nav() {
-  const theme = useTheme()
   const under = useUnder()
-  const selecting = useApp((s) => s.selected.length > 0)
-  const tabs = useSpring(selecting ? 0 : 1)
-  const select = useSpring(selecting ? 1 : 0)
-  // It makes room for the keyboard while that comes up, and is back when that is gone.
-  const { progress } = useReanimatedKeyboardAnimation()
-  const lift = useAnimatedStyle(() => ({
-    transform: [{ translateY: (NAV + under + 40) * progress.get() }],
-  }))
-  const main = useListMain()
   return (
-    <Animated.View style={[styles.nav, { height: NAV + under }, lift]}>
-      <Ground color={theme.page} />
-      <Layer part={tabs} on={!selecting}>
-        {TABS.map((one) => (
-          <TabButton key={one.tab} {...one} />
-        ))}
-      </Layer>
-      <Layer part={select} on={selecting}>
-        <SelectTools />
-      </Layer>
-      <Main name="main" {...main} />
-    </Animated.View>
-  )
-}
-
-/** The same for an open mail. It is a part of its page and comes and goes with it. */
-export function MailNav({ open }: { open: NonNullable<State['open']> }) {
-  const theme = useTheme()
-  const under = useUnder()
-  const main = useMailMain(open)
-  return (
-    <View style={[styles.nav, { height: NAV + under }]}>
-      <Ground color={theme.panel} />
-      <View style={styles.layer}>
-        <MailTools open={open} />
-      </View>
-      <Main name="reply" {...main} />
+    <View style={[styles.nav, { height: NAV + under, paddingBottom: under }]}>
+      {TABS.map((one) => (
+        <Page key={one.tab} {...one} />
+      ))}
     </View>
   )
 }
 
-/** Lists dissolve just before they reach the row. */
-function Ground({ color }: { color: string }) {
-  return (
-    <View style={styles.ground}>
-      <Fade color={color} style={styles.fade} />
-      <View style={[styles.solid, { backgroundColor: color }]} />
-    </View>
-  )
-}
-
-/** One set of buttons. They take turns in the same place. */
-function Layer({
-  part,
-  on,
-  children,
-}: {
-  part: SharedValue<number>
-  on: boolean
-  children: ReactNode
-}) {
-  const look = useAnimatedStyle(() => {
-    const p = between(part.get(), 0.5, 1)
-    return { opacity: p, transform: [{ translateY: 12 * (1 - p) }] }
-  })
-  return (
-    <Animated.View
-      aria-hidden={!on}
-      importantForAccessibility={on ? 'auto' : 'no-hide-descendants'}
-      style={[styles.layer, { pointerEvents: on ? 'auto' : 'none' }, look]}
-    >
-      {children}
-    </Animated.View>
-  )
-}
-
-/** Only the page someone is on says its name. */
-function TabButton({ tab, icon, label }: (typeof TABS)[number]) {
+function Page({ tab, icon, label }: (typeof TABS)[number]) {
   const theme = useTheme()
   const here = useApp((s) => s.tab === tab)
-  const waiting = useApp((s) => tab === 'needs' && s.counts.needs > 0)
-  const part = useSpring(here ? 1 : 0)
-  const pop = useSharedValue(1)
-  useEffect(() => {
-    if (here) pop.set(withSequence(withTiming(0.76, { duration: 90 }), withSpring(1, move.pop)))
-  }, [here, pop])
-  const [wide, setWide] = useState(56)
-  const box = useAnimatedStyle(() => ({ width: ITEM + (wide + NAME) * Math.max(0, part.get()) }))
-  const sign = useAnimatedStyle(() => ({ transform: [{ scale: pop.get() }] }))
-  const off = useAnimatedStyle(() => ({ opacity: 1 - between(part.get(), 0.1, 0.8) }))
-  const on = useAnimatedStyle(() => ({ opacity: between(part.get(), 0.1, 0.8) }))
-  const name = useAnimatedStyle(() => {
-    const p = between(part.get(), 0.5, 1)
-    return { opacity: p, transform: [{ translateX: -8 * (1 - p) }] }
-  })
+  const waiting = useApp((s) => (tab === 'needs' ? s.counts.needs : 0))
+  const part = useGlide(here ? 1 : 0, TOUCH)
+  // The card grows out of the icon to both sides.
+  const card = useAnimatedStyle(() => ({ opacity: between(part.get(), 0, 0.4) }))
+  const wide = useDerivedValue(() => 30 + 34 * part.get())
+  const from = useDerivedValue(() => (64 - wide.get()) / 2)
+  const on = useAnimatedStyle(() => ({ opacity: part.get() }))
+  const off = useAnimatedStyle(() => ({ opacity: 1 - part.get() }))
   return (
-    <Animated.View style={[styles.item, box]}>
-      <Press
-        role="tab"
-        label={waiting ? `${label}, something waits` : label}
-        state={{ selected: here }}
-        onPress={() => {
-          if (here) return tops.get(tab)?.()
-          goTab(tab)
-        }}
-        radius={16}
-        style={styles.grow}
-      >
-        <Animated.View style={[styles.sign, sign]}>
+    <Press
+      role="tab"
+      label={waiting ? `${label}, ${waiting}` : label}
+      state={{ selected: here }}
+      onPress={() => (here ? tops.get(tab)?.() : goTab(tab))}
+      radius={20}
+      style={styles.page}
+    >
+      <View style={styles.inside}>
+        <View style={styles.sign}>
+          <Animated.View style={[StyleSheet.absoluteFill, card]}>
+            <Stretch x={from} w={wide} most={64} high={32} radius={16} color={theme.tone} />
+          </Animated.View>
           <Animated.View style={off}>
-            <Icon name={icon} size={24} color={theme.faint} />
+            <Icon name={icon} size={23} color={theme.dim} />
           </Animated.View>
           <Animated.View style={[styles.over, on]}>
-            <Icon name={icon} size={24} color={theme.text} />
+            <Icon name={icon} size={23} color={theme.onTone} />
           </Animated.View>
-          {waiting && (
-            <Animated.View style={[styles.dot, { backgroundColor: theme.accent }, off]} />
+          {waiting > 0 && (
+            <View style={[styles.count, { backgroundColor: theme.fill, borderColor: theme.page }]}>
+              <Text kind="tiny" weight={600} color="onFill" maxFontSizeMultiplier={1}>
+                {waiting}
+              </Text>
+            </View>
           )}
-        </Animated.View>
-        <Animated.View style={[styles.name, name]}>
-          <Text
-            kind="label"
-            weight={600}
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.1}
-            onLayout={(event) => setWide(event.nativeEvent.layout.width)}
+        </View>
+        <Text kind="small" color={here ? 'text' : 'dim'} maxFontSizeMultiplier={1.1}>
+          {label}
+        </Text>
+      </View>
+    </Press>
+  )
+}
+
+/** Folds the button to write while somebody reads on, and opens it on the way back up. */
+export function useFolding() {
+  const last = useSharedValue(0)
+  return useAnimatedScrollHandler({
+    onScroll: ({ contentOffset: { y } }) => {
+      const by = y - last.get()
+      if (Math.abs(by) < 6 && y > 8) return
+      last.set(y)
+      const to = y > 24 && by > 0 ? 1 : 0
+      if (to === folding.get()) return
+      folding.set(to)
+      folded.set(withTiming(to, MOVE))
+    },
+  })
+}
+
+/** What the button loses when it folds. */
+const LESS = WRITE - FAB
+
+/** Writes a new mail. Its right side stays where it is, the left one comes in when it folds. */
+export function Write() {
+  const theme = useTheme()
+  const picking = useApp((s) => s.selected.length > 0)
+  const away = useGlide(picking ? 1 : 0)
+  const { width, height } = useSafeAreaFrame()
+  const under = useUnder()
+  useEffect(() => {
+    places.set('main', () => {
+      const w = folding.get() ? FAB : WRITE
+      return { x: width - SIDE - w, y: height - under - NAV - SIDE - FAB, w, h: FAB }
+    })
+    return () => void places.delete('main')
+  }, [width, height, under])
+  const box = useAnimatedStyle(() => ({
+    opacity: (1 - taken.get()) * (1 - away.get()),
+    transform: [{ translateY: -LIFT * noted.get() }],
+  }))
+  const left = useAnimatedStyle(() => ({ transform: [{ translateX: LESS * folded.get() }] }))
+  const right = useAnimatedStyle(() => ({ transform: [{ translateX: -LESS * folded.get() }] }))
+  const word = useAnimatedStyle(() => ({ opacity: 1 - between(folded.get(), 0, 0.5) }))
+  return (
+    <Animated.View style={[styles.write, { pointerEvents: picking ? 'none' : 'box-none' }, box]}>
+      <Animated.View collapsable={false} style={[styles.cut, left]}>
+        <Animated.View collapsable={false} style={[styles.cut, right]}>
+          <Press
+            label="Write a mail"
+            onPress={() => write()}
+            radius={19}
+            color={theme.fill}
+            ink={theme.onFill}
+            style={styles.fill}
           >
-            {label}
-          </Text>
+            <Animated.View style={[styles.face, left]}>
+              <Icon name="write" size={22} color={theme.onFill} />
+              <Animated.View style={word}>
+                <Text kind="strong" weight={600} color="onFill" numberOfLines={1}>
+                  Write
+                </Text>
+              </Animated.View>
+            </Animated.View>
+          </Press>
         </Animated.View>
-      </Press>
+      </Animated.View>
     </Animated.View>
   )
 }
 
-function Tools({ tools }: { tools: Tool[] }) {
-  const theme = useTheme()
-  return tools.map((one, n) => (
-    <Press
-      key={n}
-      label={one.label}
-      radius={16}
-      sink={0.84}
-      style={[styles.item, { width: ITEM + 4 }]}
-      onPress={() => {
-        one.run()
-      }}
-    >
-      <View style={styles.sign}>
-        <Swap id={one.icon}>
-          <Icon name={one.icon} size={24} color={theme.text} />
-        </Swap>
-      </View>
-    </Press>
-  ))
-}
-
-function SelectTools() {
-  const selected = useApp((s) => s.selected)
-  const unread = useApp((s) =>
-    [...(s.rows ?? []), ...(s.found ?? [])].some(
-      (row) => row.unread && s.selected.includes(row.id),
-    ),
-  )
-  const run = (action: Action) => () => void act(selected, action)
-  return (
-    <Tools
-      tools={[
-        {
-          icon: 'clock',
-          label: 'Snooze',
-          run: () => set({ sheet: { kind: 'snooze', ids: selected } }),
-        },
-        unread
-          ? { icon: 'read', label: 'Mark as read', run: run('read') }
-          : { icon: 'mail', label: 'Mark as unread', run: run('unread') },
-        { icon: 'trash', label: 'Move to trash', run: run('trash') },
-      ]}
-    />
-  )
-}
-
-const isPut = (role?: string) => role === 'archive' || role === 'trash' || role === 'junk'
-
-function MailTools({ open }: { open: NonNullable<State['open']> }) {
-  const put = isPut(open.row.role)
-  const leave = (action: Action) => () => closeMail(() => void act([open.id], action))
-  return (
-    <Tools
-      tools={[
-        put
-          ? { icon: 'inbox', label: 'Move to inbox', run: leave('inbox') }
-          : { icon: 'archive', label: 'Archive', run: leave('archive') },
-        {
-          icon: 'clock',
-          label: 'Snooze',
-          run: () => set({ sheet: { kind: 'snooze', ids: [open.id] } }),
-        },
-        { icon: 'trash', label: 'Move to trash', run: leave('trash') },
-      ]}
-    />
-  )
-}
-
-function reply() {
-  const { open } = get()
-  if (!open) return
-  void source
-    .thread(open.id)
-    .then((thread) => thread && answer(thread, thread.task?.kind === 'follow' ? 'nudge' : 'reply'))
-}
-
-function useListMain(): Tool {
-  const selected = useApp((s) => s.selected)
-  const put = useApp((s) => s.tab === 'inbox' && isPut(s.view))
-  if (!selected.length) return { icon: 'write', label: 'Write', run: () => write() }
-  return put
-    ? { icon: 'inbox', label: 'To inbox', run: () => void act(selected, 'inbox') }
-    : { icon: 'archive', label: 'Archive', run: () => void act(selected, 'archive') }
-}
-
-function useMailMain({ row }: NonNullable<State['open']>): Tool {
-  const [copied, copy] = useCopied(row.code)
-  // Nobody answers a mail with a code, they copy it.
-  if (row.code)
-    return copied
-      ? { icon: 'check', label: 'Copied', run: copy }
-      : { icon: 'copy', label: 'Copy code', run: copy }
-  return { icon: 'reply', label: row.task?.kind === 'follow' ? 'Remind' : 'Reply', run: reply }
-}
-
-/** The page to write on starts out as this. */
-export function MainFace({ icon, label }: { icon: IconName; label: string }) {
+/** What stands on a main button. The page to write on starts out as this. */
+export function MainFace({ icon, label }: { icon: IconName; label?: string | undefined }) {
   const theme = useTheme()
   return (
-    <View style={styles.face}>
-      <Icon name={icon} size={20} color={theme.onPrimary} />
-      <Text
-        kind="label"
-        weight={600}
-        color="onPrimary"
-        numberOfLines={1}
-        maxFontSizeMultiplier={1.1}
-      >
-        {label}
-      </Text>
+    <View style={styles.main}>
+      <Icon name={icon} size={22} color={theme.onFill} />
+      {!!label && (
+        <Text kind="strong" weight={600} color="onFill" numberOfLines={1}>
+          {label}
+        </Text>
+      )}
     </View>
-  )
-}
-
-/** `name` is how the page to write on finds it. */
-function Main({ name, icon, label, run }: Tool & { name: string }) {
-  const theme = useTheme()
-  const [wide, setWide] = useState(108)
-  const width = useSpring(wide)
-  const box = useAnimatedStyle(() => ({ width: width.get(), opacity: 1 - taken.get() }))
-  return (
-    <>
-      <View
-        aria-hidden
-        importantForAccessibility="no-hide-descendants"
-        style={styles.measure}
-        // A little more than measured. Rounded down, the last letters would turn into dots.
-        onLayout={(event) => setWide(Math.ceil(event.nativeEvent.layout.width) + 1)}
-      >
-        <MainFace icon={icon} label={label} />
-      </View>
-      <Animated.View ref={spot(name)} collapsable={false} style={[styles.main, box]}>
-        <Press
-          label={label === 'Write' ? 'Write a mail' : label}
-          onPress={() => {
-            run()
-          }}
-          radius={MAIN / 2}
-          held={14}
-          sink={0.95}
-          color={theme.primary}
-          ink={theme.onPrimary}
-          style={styles.grow}
-        >
-          <Swap id={label} rise={10}>
-            <View style={{ width: wide }}>
-              <MainFace icon={icon} label={label} />
-            </View>
-          </Swap>
-        </Press>
-      </Animated.View>
-    </>
   )
 }
 
 const styles = StyleSheet.create({
-  grow: { flex: 1 },
-  /** Above the lists, which take turns in being on top of each other. */
-  nav: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2 },
-  ground: { position: 'absolute', left: 0, right: 0, top: -28, bottom: 0, pointerEvents: 'none' },
-  fade: { height: 28 },
-  solid: { flex: 1 },
-  /** The first icon lines up with the title on top. */
-  layer: {
-    position: 'absolute',
-    left: EDGE - 12,
-    top: 0,
-    height: NAV,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  item: { height: ITEM },
-  sign: { width: ITEM, height: ITEM, alignItems: 'center', justifyContent: 'center' },
+  fill: { flex: 1 },
+  nav: { flexDirection: 'row', paddingHorizontal: 8 },
+  page: { flex: 1, marginVertical: 2 },
+  inside: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  sign: { width: 64, height: 32, alignItems: 'center', justifyContent: 'center' },
   over: { position: 'absolute' },
-  dot: { position: 'absolute', right: 9, top: 9, width: 8, height: 8, borderRadius: 4 },
-  name: {
+  count: {
     position: 'absolute',
-    left: ITEM - 4,
-    top: 0,
-    height: ITEM,
-    width: 140,
+    left: 36,
+    top: -3,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 3,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'flex-start',
   },
-  main: { position: 'absolute', right: EDGE, top: (NAV - MAIN) / 2, height: MAIN },
-  measure: { position: 'absolute', right: EDGE, top: 0, opacity: 0, pointerEvents: 'none' },
+  write: { position: 'absolute', right: SIDE, bottom: SIDE, width: WRITE, height: FAB },
+  cut: {
+    width: WRITE,
+    height: FAB,
+    borderRadius: 19,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+  },
   face: {
-    height: MAIN,
+    width: WRITE,
+    height: FAB,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingLeft: 17,
+  },
+  main: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingLeft: 17,
-    paddingRight: 20,
+    gap: 9,
   },
 })

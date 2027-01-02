@@ -1,42 +1,54 @@
 import { Children, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { Role } from '../theme/palette.ts'
-import { BIG, INSET, SEAM, SMALL } from '../theme/space.ts'
+import { BIG, SEAM, SIDE, SMALL } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { Press } from './Press.tsx'
 import { Text } from './Text.tsx'
 
 type Props = {
-  icon?: IconName
+  icon?: IconName | undefined
+  /** Stands in place of the icon. */
+  sign?: ReactNode
   title: string
-  text?: string
+  text?: string | undefined
+  /** What was chosen here. It stands below the name, in blue. */
+  value?: string | undefined
   /** What stands at the end: a short text, or a switch. */
   end?: ReactNode
-  on?: boolean
+  /** One of several that is chosen right now. */
+  on?: boolean | undefined
   onPress?: () => void
-  danger?: boolean
-  low?: boolean
+  danger?: boolean | undefined
 }
 
-/** One line in a menu or in the settings. */
-export function Item({ icon, title, text, end, on, onPress, danger, low }: Props) {
+/** One line on a card: in a sheet, or in the settings. */
+export function Item({ icon, sign, title, text, value, end, on, onPress, danger }: Props) {
   const theme = useTheme()
   const front: Role = danger ? 'error' : 'text'
+  const more = text || value
   const inside = (
-    <View style={[styles.item, low && styles.low]}>
-      {icon && <Icon name={icon} color={theme[front]} />}
+    <View style={styles.item}>
+      {(sign || icon) && (
+        <View style={styles.sign}>
+          {sign ?? (
+            <Icon name={icon!} size={22} color={theme[danger ? 'error' : on ? 'accent' : 'dim']} />
+          )}
+        </View>
+      )}
       <View style={styles.words}>
-        <Text kind="strong" weight={on ? 500 : 400} color={front} numberOfLines={1}>
+        <Text kind="strong" color={on ? 'accent' : front} numberOfLines={1}>
           {title}
         </Text>
-        {!!text && (
-          <Text color="dim" numberOfLines={2}>
-            {text}
+        {!!more && (
+          <Text kind="label" weight={value ? 500 : 400} color={value ? 'accent' : 'dim'}>
+            {more}
           </Text>
         )}
       </View>
       {typeof end === 'string' ? <Text color="dim">{end}</Text> : end}
+      {on && <Icon name="check" size={21} color={theme.accent} />}
     </View>
   )
   if (!onPress) return inside
@@ -44,9 +56,8 @@ export function Item({ icon, title, text, end, on, onPress, danger, low }: Props
     <Press
       onPress={onPress}
       ink={theme[front]}
-      {...(on ? { color: theme.chosen } : {})}
-      {...(on === undefined ? {} : { state: { selected: on } })}
-      style={styles.grow}
+      label={more ? `${title}, ${more}` : title}
+      state={on === undefined ? undefined : { selected: on }}
     >
       {inside}
     </Press>
@@ -54,14 +65,27 @@ export function Item({ icon, title, text, end, on, onPress, danger, low }: Props
 }
 
 /** Cards that belong together: round on the outside, nearly square where they touch. */
-export function Group({ color = 'card', children }: { color?: Role; children: ReactNode }) {
+export function Group({
+  title,
+  color = 'card',
+  children,
+}: {
+  title?: string
+  color?: Role
+  children: ReactNode
+}) {
   const theme = useTheme()
   const cards = Children.toArray(children)
   return (
     <View style={styles.group}>
+      {!!title && (
+        <Text kind="label" weight={600} color="dim" style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
+      )}
       {cards.map((one, n) => {
-        const top = n ? SMALL : BIG
-        const bottom = n < cards.length - 1 ? SMALL : BIG
+        const over = n ? SMALL : BIG
+        const under = n < cards.length - 1 ? SMALL : BIG
         return (
           <View
             key={n}
@@ -69,10 +93,10 @@ export function Group({ color = 'card', children }: { color?: Role; children: Re
               styles.card,
               {
                 backgroundColor: theme[color],
-                borderTopLeftRadius: top,
-                borderTopRightRadius: top,
-                borderBottomLeftRadius: bottom,
-                borderBottomRightRadius: bottom,
+                borderTopLeftRadius: over,
+                borderTopRightRadius: over,
+                borderBottomLeftRadius: under,
+                borderBottomRightRadius: under,
               },
             ]}
           >
@@ -86,16 +110,16 @@ export function Group({ color = 'card', children }: { color?: Role; children: Re
 
 const styles = StyleSheet.create({
   group: { gap: SEAM },
-  card: { overflow: 'hidden' },
-  grow: { flexGrow: 1 },
+  card: { overflow: 'hidden', borderCurve: 'continuous' },
   item: {
-    minHeight: 56,
+    minHeight: 60,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 13,
-    paddingHorizontal: INSET - 2,
-    paddingVertical: 8,
+    gap: 14,
+    paddingHorizontal: SIDE + 2,
+    paddingVertical: 10,
   },
-  low: { minHeight: 50 },
-  words: { flex: 1 },
+  sign: { width: 26, alignItems: 'center' },
+  words: { flex: 1, gap: 1 },
+  title: { paddingHorizontal: SIDE + 2, paddingBottom: 7 },
 })

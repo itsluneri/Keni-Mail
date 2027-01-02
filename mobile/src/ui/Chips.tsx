@@ -1,13 +1,10 @@
 import { ScrollView, StyleSheet, View } from 'react-native'
-import { EDGE } from '../theme/space.ts'
+import { SIDE } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
 import { tick } from './buzz.ts'
 import { Icon, type IconName } from './Icon.tsx'
 import { Press } from './Press.tsx'
-import { Swap } from './Swap.tsx'
 import { Text } from './Text.tsx'
-
-const HIGH = 38
 
 /** Small switches in one line that can be pushed sideways. Any number of them can be on. */
 export function Chips({
@@ -15,7 +12,7 @@ export function Chips({
   on,
   onTurn,
 }: {
-  options: { value: string; short: string; icon: IconName }[]
+  options: { value: string; text: string; icon: IconName }[]
   on: string[]
   onTurn: (value: string) => void
 }) {
@@ -27,19 +24,17 @@ export function Chips({
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.line}
     >
-      {options.map(({ value, short, icon }) => {
+      {options.map(({ value, text, icon }) => {
         const here = on.includes(value)
-        const front = here ? 'onPrimary' : 'text'
+        const front = here ? 'onTone' : 'text'
         return (
           <Press
             key={value}
             role="checkbox"
             state={{ checked: here }}
-            radius={HIGH / 2}
-            held={12}
-            sink={0.95}
+            radius={18}
             slop={5}
-            color={here ? theme.primary : theme.raised}
+            color={here ? theme.tone : theme.inner}
             ink={theme[front]}
             onPress={() => {
               tick()
@@ -47,11 +42,9 @@ export function Chips({
             }}
           >
             <View style={styles.chip}>
-              <Swap id={String(here)}>
-                <Icon name={here ? 'check' : icon} size={17} color={theme[front]} />
-              </Swap>
+              <Icon name={icon} size={16} color={here ? theme.onTone : theme.dim} />
               <Text kind="label" color={front}>
-                {short}
+                {text}
               </Text>
             </View>
           </Press>
@@ -62,13 +55,6 @@ export function Chips({
 }
 
 const styles = StyleSheet.create({
-  line: { gap: 8, paddingHorizontal: EDGE },
-  chip: {
-    height: HIGH,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingLeft: 13,
-    paddingRight: 16,
-  },
+  line: { gap: 6, paddingHorizontal: SIDE },
+  chip: { height: 36, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14 },
 })

@@ -36,7 +36,8 @@ function merge<T extends { key: string }>(before: Shown<T>[], items: T[]): Shown
   const out = [...(behind.get('') ?? [])]
   for (const item of items) {
     const old = known.get(item.key)
-    out.push({ key: item.key, item, gone: false, fresh: old ? old.fresh : before.length > 0 })
+    if (old && old.item === item && !old.gone) out.push(old)
+    else out.push({ key: item.key, item, gone: false, fresh: old ? old.fresh : before.length > 0 })
     out.push(...(behind.get(item.key) ?? []))
   }
   return out

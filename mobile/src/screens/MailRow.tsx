@@ -4,56 +4,49 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withSpring,
+  withTiming,
 } from 'react-native-reanimated'
 import { useSafeAreaFrame } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
 import { short } from '../data/format.ts'
-import { act, get, openRow, set, toggle, useApp, type Swipe } from '../data/store.ts'
+import { act, askSnooze, get, openRow, toggle, useApp, type Swipe } from '../data/store.ts'
 import type { ThreadRow } from '../data/types.ts'
-import { between, move } from '../theme/motion.ts'
+import { between, FADE, MOVE, THROW } from '../theme/motion.ts'
 import type { Role } from '../theme/palette.ts'
-import { BIG, INSET, SEAM, SIDE, SMALL } from '../theme/space.ts'
+import { LEAD, SIDE, TILE } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
 import { CodeChip } from '../ui/Code.tsx'
 import { Icon, type IconName } from '../ui/Icon.tsx'
 import { Mark } from '../ui/Mark.tsx'
 import { Marked } from '../ui/Marked.tsx'
 import { Press } from '../ui/Press.tsx'
-import { Ring } from '../ui/Ring.tsx'
+import { Stretch } from '../ui/Stretch.tsx'
 import { Text } from '../ui/Text.tsx'
 import { snap, thump, tick } from '../ui/buzz.ts'
-import { soft } from '../ui/ease.ts'
+import { quick } from '../ui/ease.ts'
 
 const NONE: string[] = []
-
-const SHAPE = soft(
-  'backgroundColor',
-  'borderTopLeftRadius',
-  'borderTopRightRadius',
-  'borderBottomLeftRadius',
-  'borderBottomRightRadius',
-)
-const SHOW = soft('opacity', 'transform')
-const MOVE = soft('transform')
-/** How far everything moves aside for the circle to tick. */
-const STEP = 36
+/** The card below a row that is picked stays this far from the edges. */
+const INSET = 6
+/** The icon and the word behind a row. */
+const SIGN = 60
 
 /** What a swipe does, and how it looks once it counts. */
 export const SWIPES: Record<Swipe, { text: string; icon: IconName; back: Role; front: Role }> = {
   archive: { text: 'Archive', icon: 'archive', back: 'primary', front: 'onPrimary' },
-  snooze: { text: 'Snooze', icon: 'clock', back: 'accent', front: 'onAccent' },
-  read: { text: 'Read or unread', icon: 'read', back: 'accent', front: 'onAccent' },
-  trash: { text: 'Delete', icon: 'trash', back: 'error', front: 'onError' },
+  snooze: { text: 'Snooze', icon: 'clock', back: 'fill', front: 'onFill' },
+  read: { text: 'Read', icon: 'read', back: 'fill', front: 'onFill' },
+  trash: { text: 'Trash', icon: 'trash', back: 'danger', front: 'onDanger' },
   none: { text: 'Nothing', icon: 'nothing', back: 'soft', front: 'text' },
 }
 
-/** Does it, and says whether the row leaves the list for it. */
 function swipe(how: Swipe, row: ThreadRow, back: () => void) {
   if (how === 'archive') void act([row.id], 'archive')
   if (how === 'trash') void act([row.id], 'trash')
-  if (how === 'snooze') set({ sheet: { kind: 'snooze', ids: [row.id], onCancel: back } })
+  if (how === 'snooze') askSnooze([row.id], back)
   if (how === 'read') {
     void act([row.id], row.unread ? 'read' : 'unread')
     back()
@@ -62,22 +55,14 @@ function swipe(how: Swipe, row: ThreadRow, back: () => void) {
 
 type Props = {
   row: ThreadRow
+  /** The first one below a heading has no line above it. */
   first: boolean
-  last: boolean
   /** It is on its way out of the list. */
   gone?: boolean
   words?: string[]
-  still?: boolean
 }
 
-export const MailRow = memo(function MailRow({
-  row,
-  first,
-  last,
-  gone,
-  words = NONE,
-  still,
-}: Props) {
+export const MailRow = memo(function MailRow({ row, first, gone, words = NONE }: Props) {
   const theme = useTheme()
   const { width } = useSafeAreaFrame()
   const right = useApp((s) => s.settings.right)
@@ -92,21 +77,21 @@ export const MailRow = memo(function MailRow({
   // What lies behind a row is only built while it is dragged.
   const [dragged, setDragged] = useState(false)
   const line = Math.min(96, width * 0.24)
-  const fixed = selecting || still || row.role === 'drafts'
+  const fixed = selecting || row.role === 'drafts'
 
   // Undo brings it back while it may still be out of sight.
   useEffect(() => {
     if (gone || !x.get()) return
-    x.set(withSpring(0, move.normal))
+    x.set(withTiming(0, MOVE))
     sure.set(0)
-    const timer = setTimeout(() => setDragged(false), 520)
+    const timer = setTimeout(() => setDragged(false), 400)
     return () => clearTimeout(timer)
   }, [gone, x, sure])
 
   const back = () => {
-    x.set(withSpring(0, move.normal))
-    sure.set(withSpring(0, move.fast))
-    setTimeout(() => setDragged(false), 520)
+    x.set(withTiming(0, MOVE))
+    sure.set(withTiming(0, FADE))
+    setTimeout(() => setDragged(false), 400)
   }
   const done = (how: Swipe) => swipe(how, get().rows?.find((one) => one.id === row.id) ?? row, back)
   const start = () => {
@@ -135,7 +120,7 @@ export const MailRow = memo(function MailRow({
       const now = how !== 'none' && Math.abs(translationX) > line ? 1 : 0
       if (now !== past.get()) {
         past.set(now)
-        sure.set(withSpring(now, move.fast))
+        sure.set(withTiming(now, FADE))
         scheduleOnRN(now ? snap : tick)
       }
     },
@@ -146,18 +131,12 @@ export const MailRow = memo(function MailRow({
         Math.abs(velocityX) > 900 && velocityX * translationX > 0 && Math.abs(translationX) > 32
       if (!canceled && how !== 'none' && (past.get() || thrown)) {
         if (how !== 'read')
-          x.set(
-            withSpring(Math.sign(translationX) * (width + 24), {
-              ...move.normal,
-              velocity: velocityX,
-              overshootClamping: true,
-            }),
-          )
-        sure.set(withSpring(1, move.fast))
+          x.set(withSpring(Math.sign(translationX) * width, { ...THROW, velocity: velocityX }))
+        sure.set(withTiming(1, FADE))
         scheduleOnRN(done, how)
       } else {
-        x.set(withSpring(0, { ...move.normal, velocity: velocityX }))
-        sure.set(withSpring(0, move.fast))
+        x.set(withSpring(0, THROW))
+        sure.set(withTiming(0, FADE))
       }
       past.set(0)
     },
@@ -166,30 +145,21 @@ export const MailRow = memo(function MailRow({
       scheduleOnRN(stop)
     },
   })
-
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }))
-  const over = selected || first ? BIG : SMALL
-  const under = selected || last ? BIG : SMALL
-  const color = selected ? theme.chosen : theme.card
-  // It turns into a card of its own while it is dragged.
-  const shape = {
-    backgroundColor: color,
-    borderTopLeftRadius: dragged ? BIG : over,
-    borderTopRightRadius: dragged ? BIG : over,
-    borderBottomLeftRadius: dragged ? BIG : under,
-    borderBottomRightRadius: dragged ? BIG : under,
-  }
 
+  const pick = () => {
+    if (moved.current || row.role === 'drafts') return
+    if (selecting) tick()
+    else thump()
+    toggle(row.id)
+  }
   const press = () => {
     if (moved.current) return
-    if (selecting) {
-      tick()
-      return toggle(row.id)
-    }
+    if (selecting) return pick()
     openRow(row)
   }
   return (
-    <View style={styles.row}>
+    <View>
       {dragged && !fixed && right !== 'none' && (
         <Behind side={1} x={x} sure={sure} how={right} read={!row.unread} />
       )}
@@ -197,30 +167,34 @@ export const MailRow = memo(function MailRow({
         <Behind side={-1} x={x} sure={sure} how={left} read={!row.unread} />
       )}
       <GestureDetector gesture={pan}>
-        <Animated.View collapsable={false} style={[styles.card, shape, SHAPE, slide]}>
+        <Animated.View collapsable={false} style={[{ backgroundColor: theme.sheet }, slide]}>
+          {!first && <View style={[styles.line, { backgroundColor: theme.line }]} />}
           <Press
-            // Always a button. In a browser another role would build everything in it anew.
-            {...(selecting ? { state: { selected } } : {})}
+            radius={TILE}
+            color={selected ? theme.pick : theme.sheet}
+            state={selecting ? { selected } : undefined}
             label={`${row.unread ? 'Unread, ' : ''}${row.sender}, ${row.subject}, ${short(row.date)}`}
             onPress={press}
-            {...(row.role === 'drafts'
-              ? {}
-              : {
-                  onLongPress: () => {
-                    if (moved.current) return
-                    thump()
-                    toggle(row.id)
-                  },
-                })}
+            onLongPress={row.role === 'drafts' ? undefined : pick}
+            style={styles.card}
           >
             <RowFace row={row} words={words} selecting={selecting} selected={selected} />
           </Press>
+          {/* A tap on what stands in front picks it, like on the computer. */}
+          {row.role !== 'drafts' && (
+            <Press
+              label={`Pick ${row.subject}`}
+              role="checkbox"
+              state={{ checked: selected }}
+              onPress={pick}
+              radius={TILE}
+              style={styles.front}
+            />
+          )}
           {!!row.code && (
-            <Animated.View
-              style={[styles.chip, { transform: [{ translateX: selecting ? STEP : 0 }] }, MOVE]}
-            >
-              <CodeChip code={row.code} color={selected ? 'card' : 'soft'} />
-            </Animated.View>
+            <View style={styles.chip}>
+              <CodeChip code={row.code} />
+            </View>
           )}
         </Animated.View>
       </GestureDetector>
@@ -243,42 +217,47 @@ function Behind({
   read: boolean
 }) {
   const theme = useTheme()
-  const { icon, back, front } = SWIPES[how]
-  const card = useAnimatedStyle(() => {
-    const wide = Math.max(0, x.get() * side - SEAM * 2)
-    return {
-      width: wide,
-      borderRadius: Math.min(BIG, wide / 2),
-      backgroundColor: interpolateColor(
-        between(sure.get(), 0, 1),
-        [0, 1],
-        [theme.soft, theme[back]],
-      ),
-    }
-  })
-  const faint = useAnimatedStyle(() => ({ opacity: 1 - between(sure.get(), 0, 0.6) }))
-  const clear = useAnimatedStyle(() => ({ opacity: between(sure.get(), 0, 0.6) }))
-  const grow = useAnimatedStyle(() => ({
-    opacity: between(x.get() * side, 30, 60),
-    transform: [{ scale: 0.9 + 0.25 * sure.get() }],
+  const { icon, text, back, front } = SWIPES[how]
+  const { width } = useSafeAreaFrame()
+  const [high, setHigh] = useState(0)
+  const wide = useDerivedValue(() => Math.max(0, x.get() * side - INSET * 2))
+  const from = useDerivedValue(() => (side > 0 ? INSET : width - INSET - wide.get()))
+  const tint = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(sure.get(), [0, 1], [theme.inner, theme[back]]),
   }))
-  const name = how === 'read' && read ? 'mail' : icon
+  // In the middle of what can be seen of the card.
+  const middle = useAnimatedStyle(() => ({
+    opacity: between(x.get() * side, 44, 72),
+    transform: [{ translateX: width - wide.get() / 2 - SIGN / 2 }],
+  }))
+  const faint = useAnimatedStyle(() => ({ opacity: 1 - sure.get() }))
+  const clear = useAnimatedStyle(() => ({ opacity: sure.get() }))
+  const face = (color: Role) => (
+    <View style={styles.sign}>
+      <Icon name={how === 'read' && read ? 'mail' : icon} size={22} color={theme[color]} />
+      <Text kind="tiny" color={color}>
+        {how === 'read' && read ? 'Unread' : text}
+      </Text>
+    </View>
+  )
   return (
-    <Animated.View style={[styles.behind, side > 0 ? { left: 0 } : { right: 0 }, card]}>
-      <Animated.View style={[styles.sign, grow]}>
-        <Animated.View style={faint}>
-          <Icon name={name} color={theme.dim} />
+    <View style={styles.behind} onLayout={({ nativeEvent: { layout } }) => setHigh(layout.height)}>
+      <Stretch x={from} w={wide} most={width} high={high} radius={TILE} look={tint}>
+        <Animated.View style={[styles.middle, middle]}>
+          <View>
+            <Animated.View style={faint}>{face('dim')}</Animated.View>
+            <Animated.View style={[styles.over, clear]}>{face(front)}</Animated.View>
+          </View>
         </Animated.View>
-        <Animated.View style={[styles.over, clear]}>
-          <Icon name={name} color={theme[front]} />
-        </Animated.View>
-      </Animated.View>
-    </Animated.View>
+      </Stretch>
+    </View>
   )
 }
 
-/** What is written on a row. */
-function RowFace({
+const SHOW = quick('opacity')
+
+/** What is written on a row. The settings show some of them too. */
+export function RowFace({
   row,
   words = NONE,
   selecting = false,
@@ -291,106 +270,93 @@ function RowFace({
 }) {
   const theme = useTheme()
   const preview = useApp((s) => s.settings.preview)
-  // The words are laid out once and then only pushed, that stays smooth in a long list.
-  const aside = [
-    selecting && styles.narrow,
-    { transform: [{ translateX: selecting ? STEP : 0 }] },
-    MOVE,
-  ]
+  const logos = useApp((s) => s.settings.logos)
+  const fresh = row.unread
+  const front = fresh ? 'text' : 'dim'
+  const when = row.snoozed || row.leaves
   return (
     <View style={[styles.face, !!row.code && styles.withCode]}>
-      <Animated.View
-        style={[
-          styles.check,
-          !!row.code && styles.checkOver,
-          {
-            opacity: selecting ? 1 : 0,
-            transform: [{ translateX: selecting ? 0 : -20 }, { scale: selecting ? 1 : 0.6 }],
-          },
-          SHOW,
-        ]}
-      >
-        <Ring on={selected} />
-      </Animated.View>
-      <View style={styles.words}>
-        <View style={styles.line}>
-          <Animated.View style={[styles.names, aside]}>
-            <Text
-              kind="strong"
-              weight={row.unread ? 600 : 400}
-              numberOfLines={1}
-              style={styles.name}
-            >
-              {row.mine ? 'To ' : ''}
-              <Marked text={row.sender} words={words} />
-            </Text>
-            {row.count > 1 && (
-              <Text kind="small" color="faint" style={styles.count}>
-                {row.count}
-              </Text>
-            )}
-          </Animated.View>
-          <View style={styles.space} />
-          <Text kind="small" color="dim">
-            {row.snoozed ? `Back ${short(row.snoozed)}` : short(row.date)}
+      <View style={styles.mark}>
+        <Mark
+          site={logos ? row.site : ''}
+          fresh={fresh}
+          risky={row.verdict !== 'ok'}
+          picking={selecting}
+          picked={selected}
+          under={selected ? theme.pick : theme.sheet}
+        />
+      </View>
+      <View style={styles.top}>
+        <Text
+          kind="strong"
+          weight={fresh ? 600 : 500}
+          color={front}
+          numberOfLines={1}
+          style={styles.name}
+        >
+          {row.mine ? 'To ' : ''}
+          <Marked text={row.sender} words={words} />
+        </Text>
+        {row.count > 1 && (
+          <Text kind="small" weight={600} color={fresh ? 'accent' : 'dim'} style={styles.count}>
+            {row.count}
           </Text>
-        </View>
-        <View style={styles.line}>
-          <Animated.View style={[styles.subject, aside]}>
-            <Text color={row.unread ? 'text' : 'dim'} numberOfLines={1}>
-              <Marked text={row.subject} words={words} />
-            </Text>
-          </Animated.View>
-          <Mark on={row.starred} width={20}>
-            <Icon name="star" size={14} color={theme.dim} />
-          </Mark>
-          <Mark on={row.unread} width={14}>
-            <View style={[styles.dot, { backgroundColor: theme.accent }]} />
-          </Mark>
-        </View>
-        {preview && (
-          <Animated.View style={aside}>
-            <Text color="dim" numberOfLines={1}>
-              <Marked text={row.snippet} words={words} />
-            </Text>
-          </Animated.View>
+        )}
+        <View style={styles.space} />
+        {row.files && <Icon name="attach" size={15} color={theme.faint} />}
+        <Animated.View
+          style={[{ opacity: row.starred ? 1 : 0 }, !row.starred && styles.none, SHOW]}
+        >
+          <Icon name="star" size={15} color={theme.gold} />
+        </Animated.View>
+        <Text kind="small" color={fresh ? 'dim' : 'faint'} style={styles.time}>
+          {when ? `${row.leaves ? 'Leaves' : 'Back'} ${short(when)}` : short(row.date)}
+        </Text>
+      </View>
+      <View style={styles.what}>
+        <Text weight={fresh ? 600 : 500} color={front} numberOfLines={1} style={styles.name}>
+          <Marked text={row.subject} words={words} />
+        </Text>
+        {preview === 'short' && (
+          <Text weight={400} color={fresh ? 'dim' : 'faint'} numberOfLines={1} style={styles.rest}>
+            <Marked text={row.snippet} words={words} />
+          </Text>
         )}
       </View>
+      {preview === 'long' && (
+        <Text weight={400} color={fresh ? 'dim' : 'faint'} numberOfLines={1}>
+          <Marked text={row.snippet} words={words} />
+        </Text>
+      )}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  row: { marginHorizontal: SIDE, marginBottom: SEAM },
-  card: { overflow: 'hidden' },
-  behind: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  sign: { width: 20, height: 20 },
+  /** From the names to the time. */
+  line: { position: 'absolute', top: 0, left: LEAD, right: SIDE, height: 1 },
+  card: { marginHorizontal: INSET, marginVertical: 1 },
+  front: { position: 'absolute', left: INSET, top: 1, bottom: 1, width: LEAD - INSET - 4 },
+  behind: { position: 'absolute', left: 0, right: 0, top: 3, bottom: 3, overflow: 'hidden' },
+  middle: { width: SIGN, height: '100%', justifyContent: 'center' },
+  sign: { width: SIGN, alignItems: 'center', gap: 2 },
   over: { position: 'absolute' },
   face: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: INSET,
-    paddingVertical: 13,
+    paddingLeft: LEAD - INSET,
+    paddingRight: SIDE - INSET,
+    paddingVertical: 12,
+    gap: 2,
   },
-  withCode: { paddingBottom: 13 + 34 + 10 },
-  chip: { position: 'absolute', left: INSET, bottom: 14 },
-  /** Beside the words, and never inside of anything that could cut it off. */
-  check: { position: 'absolute', left: INSET, top: 0, bottom: 0, justifyContent: 'center' },
-  checkOver: { bottom: 34 + 10 },
-  names: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
-  narrow: { marginRight: STEP },
-  words: { flex: 1, gap: 2 },
-  line: { flexDirection: 'row', alignItems: 'center' },
+  withCode: { paddingBottom: 12 + 34 + 9 },
+  chip: { position: 'absolute', left: LEAD, bottom: 13 },
+  mark: { position: 'absolute', left: (LEAD - 24) / 2 - INSET, top: 11 },
+  top: { flexDirection: 'row', alignItems: 'center' },
   name: { flexShrink: 1 },
-  count: { marginLeft: 6 },
+  what: { flexDirection: 'row', gap: 8 },
+  /** Only takes what the subject leaves free. */
+  rest: { flex: 1, minWidth: 0 },
+  count: { marginLeft: 7 },
   space: { flexGrow: 1, minWidth: 8 },
-  subject: { flex: 1 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
+  none: { display: 'none' },
+  time: { marginLeft: 7, fontVariant: ['tabular-nums'] },
 })

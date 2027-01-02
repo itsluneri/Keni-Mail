@@ -4,132 +4,65 @@ import type { Role } from '../theme/palette.ts'
 import { ROUND } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
 import { Icon, type IconName } from './Icon.tsx'
-import { Loader } from './Loader.tsx'
-import { Press, type Corners } from './Press.tsx'
+import { Press } from './Press.tsx'
 import { Swap } from './Swap.tsx'
 import { Text } from './Text.tsx'
 import type { ViewRef } from './refs.ts'
 
 const LOOKS = {
-  main: ['primary', 'onPrimary'],
-  soft: ['soft', 'text'],
-} as const satisfies Record<string, [Role, Role]>
-
-export const LOW = 36
+  /** The one thing to do. */
+  main: ['fill', 'onFill'],
+  /** What comes second. */
+  soft: ['tone', 'onTone'],
+  quiet: ['soft', 'text'],
+  danger: ['danger', 'onDanger'],
+  /** Only words. */
+  bare: [undefined, 'dim'],
+} as const satisfies Record<string, [Role | undefined, Role]>
 
 type ButtonProps = {
   text: string
+  icon?: IconName
   look?: keyof typeof LOOKS
   onPress: () => void
   disabled?: boolean
-  /** As high as the round buttons. */
-  tall?: boolean
+  /** As wide as what it stands in. */
+  wide?: boolean
   style?: StyleProp<ViewStyle>
   ref?: Ref<ViewRef>
 }
 
-/** A round button with a word on it. */
-export function Button({ text, look = 'soft', onPress, disabled, tall, style, ref }: ButtonProps) {
+/** A button with a word on it. */
+export function Button({
+  text,
+  icon,
+  look = 'soft',
+  onPress,
+  disabled,
+  wide,
+  style,
+  ref,
+}: ButtonProps) {
   const theme = useTheme()
   const [back, front] = LOOKS[look]
-  const height = tall ? ROUND : LOW
   return (
     <Press
       {...(ref ? { ref } : {})}
       onPress={onPress}
-      radius={height / 2}
-      held={12}
-      sink={0.95}
-      slop={6}
-      color={theme[back]}
+      label={text}
+      radius={28}
+      slop={4}
+      {...(back ? { color: theme[back] } : {})}
       ink={theme[front]}
       disabled={!!disabled}
-      style={[disabled && styles.off, style]}
+      // Its height is fixed, or Android stretches it as far as there is room around it.
+      style={[styles.high, wide && styles.wide, disabled && styles.off, style]}
     >
-      <View style={[styles.button, { height, paddingHorizontal: tall ? 20 : 16 }]}>
-        <Text kind="label" weight={look === 'main' ? 600 : 500} color={front} numberOfLines={1}>
+      <View style={[styles.button, wide && styles.wide]}>
+        {icon && <Icon name={icon} size={18} color={theme[front]} />}
+        <Text kind={wide ? 'strong' : 'label'} weight={600} color={front} numberOfLines={1}>
           {text}
         </Text>
-      </View>
-    </Press>
-  )
-}
-
-/** The one thing to do on a page, as wide as the page. */
-export function Wide({
-  text,
-  busy,
-  onPress,
-}: {
-  text: string
-  /** It is being done right now. */
-  busy?: boolean
-  onPress: () => void
-}) {
-  const theme = useTheme()
-  return (
-    <Press
-      label={text}
-      onPress={onPress}
-      disabled={!!busy}
-      radius={26}
-      held={16}
-      sink={0.98}
-      color={theme.primary}
-      ink={theme.onPrimary}
-    >
-      <Swap id={text} rise={10}>
-        <View style={styles.wide}>
-          {busy && <Loader now size={26} color={theme.onPrimary} />}
-          <Text kind="strong" weight={600} color="onPrimary" numberOfLines={1}>
-            {text}
-          </Text>
-        </View>
-      </Swap>
-    </Press>
-  )
-}
-
-export type Tool = {
-  icon: IconName
-  label: string
-  onPress: () => void
-  /** Turned on. */
-  on?: boolean
-  disabled?: boolean
-}
-
-/** A round button with an icon. */
-export function Round({
-  icon,
-  label,
-  onPress,
-  on,
-  disabled,
-  color = 'raised',
-  size = ROUND,
-  radius = size / 2,
-}: Tool & { color?: Role; size?: number; radius?: number | Corners }) {
-  const theme = useTheme()
-  const front = on ? theme.onPrimary : theme.text
-  return (
-    <Press
-      label={label}
-      onPress={onPress}
-      radius={radius}
-      held={14}
-      sink={0.9}
-      slop={(48 - size) / 2}
-      color={on ? theme.primary : theme[color]}
-      ink={front}
-      {...(on === undefined ? {} : { state: { selected: on } })}
-      disabled={!!disabled}
-      style={{ width: size, height: size }}
-    >
-      <View style={[styles.center, disabled && styles.off]}>
-        <Swap id={`${icon}${!!on}`}>
-          <Icon name={icon} color={front} />
-        </Swap>
       </View>
     </Press>
   )
@@ -140,27 +73,30 @@ export function IconButton({
   icon,
   label,
   onPress,
-  color = 'dim',
+  color = 'text',
+  size = 22,
+  disabled,
 }: {
   icon: IconName
   label: string
   onPress: () => void
   color?: Role
+  size?: number
+  disabled?: boolean
 }) {
   const theme = useTheme()
   return (
     <Press
       label={label}
       onPress={onPress}
-      radius={22}
-      held={14}
-      sink={0.88}
+      radius={ROUND / 2}
       ink={theme[color]}
-      style={styles.bare}
+      disabled={!!disabled}
+      style={[styles.bare, disabled && styles.off]}
     >
       <View style={styles.center}>
-        <Swap id={icon}>
-          <Icon name={icon} color={theme[color]} />
+        <Swap id={`${icon}${color}`}>
+          <Icon name={icon} size={size} color={theme[color]} />
         </Swap>
       </View>
     </Press>
@@ -168,8 +104,16 @@ export function IconButton({
 }
 
 const styles = StyleSheet.create({
-  button: { alignItems: 'center', justifyContent: 'center' },
-  wide: { height: 52, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  button: {
+    height: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 19,
+  },
+  high: { height: 42 },
+  wide: { height: 56 },
   bare: { width: ROUND, height: ROUND },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   off: { opacity: 0.38 },

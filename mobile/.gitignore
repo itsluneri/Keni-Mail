@@ -3,3 +3,7 @@ node_modules
 dist
 expo-env.d.ts
 *.tsbuildinfo
+
+# Made by Expo from app.json whenever the app is built.
+/android
+/ios
