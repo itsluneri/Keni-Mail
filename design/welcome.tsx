@@ -18,7 +18,8 @@ import { Caps } from './keys.tsx'
 import { Logo } from './logo.tsx'
 import logos from './logos.json'
 import mark from './mark.webp'
-import { MOVE, still } from './motion.ts'
+import { BLURS, melt, type Melt } from './melt.ts'
+import { GREETED, MOVE, still } from './motion.ts'
 import { settings } from './settings.ts'
 import { Sign } from './signs.tsx'
 import { source } from './source.ts'
@@ -27,9 +28,6 @@ import { source } from './source.ts'
  * The first start. It opens with what Keni Mail does. From then on it looks like keni.app, with the same guide lines
  * and the same drawings, so whoever comes from there is still in the same place.
  */
-
-/** A big thing on its way: it takes off softly and lands even softer. */
-const GROWS = 'cubic-bezier(0.6, 0, 0.1, 1)'
 
 /** The point first, and the rest of the sentence below it in a quieter color. */
 const Heading = ({ lead, children }: { lead: string; children: ReactNode }) => (
@@ -287,8 +285,8 @@ function Ready() {
             : 'You can add an account anytime, with the plus on top. Three keys are all you need to remember:'}
         </p>
         <ul>
-          {HANDY.map(([deed, does]) => (
-            <li key={deed}>
+          {HANDY.map(([deed, does], nth) => (
+            <li key={deed} style={{ '--nth': nth } as CSSProperties}>
               <Caps of={keyOf(deed)} />
               {does}
             </li>
@@ -302,12 +300,19 @@ function Ready() {
 
 const STEPS = ['Welcome', 'Privacy', 'Make it yours', 'Your account', 'All set']
 const [HELLO, ACCOUNT, END] = [0, 3, 4]
-/** How long the app takes to come out of its small picture. */
-const OPENS = 620
+/** The sky comes, and it takes a little longer to go. */
+const [COMES, GOES] = [1150, 1300]
+/** How the last page goes up, how round its lower corners get, and how far the app comes along. */
+const CURTAIN = { duration: 850, easing: 'cubic-bezier(0.535, 0.279, 0.1, 1)' }
+const [CORNER, FOLLOWS] = [36, 90]
+
+/** Everything new is on the screen, not only in the page. */
+const painted = () =>
+  new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
 
 export function Welcome() {
   const { welcome } = ui.use()
-  const there = useLinger(welcome || undefined, OPENS)
+  const there = useLinger(welcome || undefined, GREETED)
   return there ? <Steps gone={!welcome} /> : null
 }
 
@@ -353,14 +358,6 @@ export function Ground({ at, stops }: { at: 'quiet' | 'sheet' | 'sky'; stops?: n
   )
 }
 
-type Spot = { left: number; top: number; width: number; height: number }
-/** A small spot is a circle with that, and on its way the sky has big soft corners. */
-const ROUND = 140
-const EVERYWHERE = 'inset(0px 0px 0px 0px round 0px)'
-/** Only this spot of the sky can be seen. */
-const only = (box: HTMLElement, { left, top, width, height }: Spot, round: number) =>
-  `inset(${top}px ${box.clientWidth - left - width}px ${box.clientHeight - top - height}px ${left}px round ${round}px)`
-
 function Steps({ gone }: { gone: boolean }) {
   const [n, setN] = useState(HELLO)
   const { owners } = settings.use()
@@ -368,7 +365,8 @@ function Steps({ gone }: { gone: boolean }) {
   const page = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const sky = useRef<HTMLDivElement>(null)
-  const start = useRef<HTMLButtonElement>(null)
+  const blurs = useRef<HTMLDivElement>(null)
+  const melts = useRef<Melt>(undefined)
   const was = useRef(n)
   /** Whoever comes back to the first one doesn't have to wait for it again. */
   const [seen, setSeen] = useState(false)
@@ -376,71 +374,79 @@ function Steps({ gone }: { gone: boolean }) {
   /** The lines and the drawings of the second one come one after the other, but only out of the sky. */
   const [draws, setDraws] = useState(false)
   const busy = useRef(false)
-  /** The sky on its way back. Whoever is in a hurry doesn’t have to wait for that. */
-  const back = useRef<Animation>(undefined)
   const turn = useRef(0)
+  useEffect(() => {
+    const it = melt(sky.current!.querySelector('canvas')!, blurs.current!)
+    melts.current = it
+    return it.stop
+  }, [])
 
-  /** Where the blue dot stands on the line for a step. */
-  const dot = (step: number): Spot => {
-    const it = box.current!
-    const edge = Number.parseFloat(getComputedStyle(it.querySelector('.uprights')!).left)
-    const foot = Number.parseFloat(getComputedStyle(it).getPropertyValue('--foot-tall'))
-    const left = edge + ((it.clientWidth - 2 * edge) * step) / END
-    return { left: left - 5, top: it.clientHeight - foot - 5, width: 9, height: 9 }
-  }
-
-  /** The sky comes out of one spot until there is nothing else, and goes back into another one. */
+  /** The sky melts in, and behind it the page changes. Then it melts away again, or it stays. */
   const flood = async (next: number) => {
-    const it = sky.current!
+    const it = melts.current!
+    const mark = sky.current!.querySelector('img')!
     const mine = ++turn.current
-    const from =
-      n === END ? undefined : n === HELLO ? start.current!.getBoundingClientRect() : dot(n)
     busy.current = true
+    for (const run of mark.getAnimations()) run.cancel()
     flushSync(() => setFloods(true))
-    const mark = it.querySelector('img')!
-    if (from) {
-      if (n === HELLO)
-        mark.animate(
-          { opacity: [0, 1], scale: [0.7, 1] },
-          { duration: 300, delay: 220, easing: GROWS, fill: 'both' },
-        )
-      await it.animate(
-        { clipPath: [only(it, from, ROUND), EVERYWHERE] },
-        { duration: n === HELLO ? 520 : 460, easing: GROWS, fill: 'forwards' },
-      ).finished
+    if (n === HELLO) {
+      // The logo in the icon just stays where it is, as big as it is, while everything around it melts.
+      const { left, top, width } = box
+        .current!.querySelector('.hello > img')!
+        .getBoundingClientRect()
+      Object.assign(mark.style, {
+        left: `${left + width * 0.234}px`,
+        top: `${top + width * 0.2324}px`,
+        width: `${width * 0.5255}px`,
+      })
+      mark.animate({ opacity: [1, 1] }, { fill: 'forwards' })
     }
+    if (n === END) it.set(1)
+    else await it.to(1, COMES)
     flushSync(() => {
-      setDraws(n === HELLO)
+      setDraws(n === HELLO || next === END)
       setSeen(true)
       setN(next)
     })
+    // The sky only goes once the next page really is there below it. Otherwise one sees white for a moment.
+    await painted()
+    busy.current = false
     if (next !== END) {
-      if (n === HELLO) {
-        await new Promise((done) => setTimeout(done, 90))
-        mark.animate({ opacity: [1, 0], scale: [1, 0.5] }, { duration: 260, fill: 'forwards' })
-      }
-      busy.current = false
-      back.current = it.animate(
-        { clipPath: [EVERYWHERE, only(it, dot(next), ROUND)] },
-        { duration: 640, easing: GROWS, fill: 'forwards' },
-      )
-      await back.current.finished
+      if (n === HELLO)
+        mark.animate({ opacity: [1, 0] }, { duration: 300, easing: 'ease-in', fill: 'forwards' })
+      await it.to(0, GOES)
       if (mine !== turn.current) return
     }
-    // The sky has to be hidden before it lets go of its last small spot, or it is everywhere for one moment.
     flushSync(() => setFloods(false))
-    for (const one of [it, mark]) for (const run of one.getAnimations()) run.cancel()
-    busy.current = false
-    if (n === HELLO) setTimeout(() => setDraws(false), 1200)
+    it.set(0)
+    for (const run of mark.getAnimations()) run.cancel()
+    setTimeout(() => mine === turn.current && setDraws(false), 1600)
+  }
+
+  /** The last page goes up like a curtain. The real app is behind it already and follows a little. */
+  const leave = () => {
+    const all = box.current!
+    ++turn.current
+    const round = `0 0 ${CORNER}px ${CORNER}px`
+    all.animate(
+      [
+        { translate: '0 0', borderRadius: '0 0 0px 0px' },
+        { translate: `0 ${-100.5 / 6}%`, borderRadius: round, offset: 1 / 6 },
+        { translate: '0 -100.5%', borderRadius: round },
+      ],
+      { ...CURTAIN, fill: 'forwards' },
+    )
+    // Until it stands still nothing in it lights up below the mouse.
+    const follows = { translate: [`0 ${FOLLOWS}px`, '0 0'], pointerEvents: ['none', 'none'] }
+    for (const one of all.parentElement!.children) if (one !== all) one.animate(follows, CURTAIN)
   }
 
   const to = (next: number) => {
     if (busy.current || next < HELLO || next === n) return
-    back.current?.finish()
-    back.current = undefined
+    melts.current?.stop()
     if (next > END) {
       localStorage.setItem('keni welcomed', '1')
-      if (!still()) opens(box.current!)
+      if (!still()) leave()
       return ui.save({ welcome: false })
     }
     if (!still() && (n === HELLO || n === END || next === END) && next !== HELLO)
@@ -497,7 +503,7 @@ function Steps({ gone }: { gone: boolean }) {
           <div className="hello">
             <AppIcon />
             <Heading lead="Welcome to Keni Mail.">Let’s quiet your inbox.</Heading>
-            <button ref={start} type="button" className="go" onClick={() => go(1)}>
+            <button type="button" className="go" onClick={() => go(1)}>
               Get started
             </button>
           </div>
@@ -549,30 +555,16 @@ function Steps({ gone }: { gone: boolean }) {
           </button>
         </footer>
       )}
-      <div ref={sky} className="flood clouds" aria-hidden>
+      <div ref={blurs} className="melts" aria-hidden>
+        {Array.from({ length: BLURS }, (_, step) => (
+          <i key={step} />
+        ))}
+      </div>
+      <div ref={sky} className="flood" aria-hidden>
+        <canvas />
         <img src={mark} alt="" draggable={false} />
       </div>
     </div>
-  )
-}
-
-/** The small picture of the app grows until it is the window, and right there is the real one. */
-function opens(box: HTMLElement) {
-  const mini = box.querySelector<HTMLElement>('.mini')
-  const how = { duration: OPENS, easing: GROWS, fill: 'forwards' } as const
-  for (const one of box.querySelectorAll('.ready > div:first-child, .foot, .top'))
-    one.animate({ opacity: [1, 0] }, { duration: 160, fill: 'forwards' })
-  box.animate({ opacity: [1, 0] }, { ...how, delay: OPENS * 0.5, duration: OPENS * 0.5 })
-  if (!mini) return
-  const { left, top, width, height } = mini.getBoundingClientRect()
-  const scale = Math.max(innerWidth / width, innerHeight / height)
-  mini.animate(
-    {
-      translate: ['0 0', `${-left}px ${-top}px`],
-      scale: [1, scale],
-      borderRadius: ['18px', '0px'],
-    },
-    how,
   )
 }
 

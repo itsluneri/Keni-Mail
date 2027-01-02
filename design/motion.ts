@@ -49,6 +49,9 @@ export function rise(box: Element, was?: Element | null) {
   })
 }
 
+/** How long the first start needs until nobody sees it any more. */
+export const GREETED = 900
+
 /** How far MOVE is after a part of its time, worked out like the browser does it. */
 function along(part: number) {
   const at = (t: number, a: number, b: number) =>

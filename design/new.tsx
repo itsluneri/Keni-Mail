@@ -45,7 +45,7 @@ import {
   ROW,
   viewMenu,
 } from './menus.ts'
-import { MOVE, TOUCH } from './motion.ts'
+import { GREETED, TOUCH } from './motion.ts'
 import { SyncPane } from './phone.tsx'
 import { Prefs } from './prefs.tsx'
 import { sorted } from './rules.ts'
@@ -625,7 +625,7 @@ function Page() {
 function Dialogs() {
   const { panel, finder, welcome } = ui.use()
   const shown = useLinger(panel)
-  const greets = useLinger(welcome || undefined, MOVE.duration + 200)
+  const greets = useLinger(welcome || undefined, GREETED + 100)
   // Whoever came from the settings gets back there.
   const leave = () =>
     ui.save({
