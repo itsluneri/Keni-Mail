@@ -54,7 +54,7 @@ import { ownerOf, places, settings } from './settings.ts'
 import { Side } from './side.tsx'
 import { Sign, type SignName } from './signs.tsx'
 import { isHere, NEEDS, type Sort } from './sorting.ts'
-import { source, type Where } from './source.ts'
+import { source, type Where, thinks, useThinks } from './source.ts'
 import { followTheme } from './theme.ts'
 import { Tip } from './tip.tsx'
 import { Trial } from './trial.tsx'
@@ -93,6 +93,7 @@ let own: string | undefined
 function Page() {
   const now = settings.use()
   const { panel, finder, asks } = ui.use()
+  const ai = useThinks()
   const { folders, owners, layout } = now
   const side = layout === 'side'
   const accounts = useMemo(() => ['All', ...places(owners)], [owners])
@@ -425,7 +426,7 @@ function Page() {
       does()
     }
     if (deed === 'finder') return run(() => ui.save({ finder: true }))
-    if (deed === 'ask' && now.ai) return run(() => ui.save({ asks: !asks }))
+    if (deed === 'ask' && thinks()) return run(() => ui.save({ asks: !asks }))
     if (deed === 'settings') return run(() => openSettings())
     if (ctrl) return accounts[Number(digit)] && run(() => goAccount(accounts[Number(digit)]!))
     if (isTyping(e) || document.querySelector('.menu:not([inert]), .viewer')) return
@@ -518,7 +519,7 @@ function Page() {
           fresh={fresh}
         />
       </Drawer>
-      <main className="card" data-ai={now.ai || undefined}>
+      <main className="card" data-ai={ai || undefined}>
         <div className="row boxes">
           {side ? (
             <h1 className="box-name">{query ? 'Search' : box}</h1>
@@ -556,7 +557,7 @@ function Page() {
               open={menu?.kind === 'view' && !menu.away}
               onClick={below('view')}
             />
-            <span className="slot" data-on={now.ai || undefined} inert={!now.ai}>
+            <span className="slot" data-on={ai || undefined} inert={!ai}>
               <IconButton
                 icon="ask"
                 label="Ask AI"
@@ -651,7 +652,7 @@ function Dialogs() {
         </Dialog>
       )}
       {shown?.name === 'add' && (
-        <Dialog key="add" label="Add account" wide={500} gone={!panel} close={leave}>
+        <Dialog key="add" label="Add account" wide={540} gone={!panel} close={leave}>
           <Add at={shown} leave={leave} />
         </Dialog>
       )}

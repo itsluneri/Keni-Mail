@@ -1,0 +1,122 @@
+/* Everybody who sends newsletters, one below the other like mails. */
+.letters {
+  container-type: inline-size;
+}
+
+.letters > .day > small {
+  margin-left: 4px;
+  color: var(--ink-6);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.letter-line {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px 64px 118px;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 12px 0 0;
+  color: var(--ink-5);
+  font-size: 13px;
+}
+
+.letter-line::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 20px;
+  background: var(--soft-2);
+  opacity: 0;
+  transition: opacity var(--fade);
+}
+
+.letter-line:is(:hover, :focus-within)::before {
+  opacity: 1;
+}
+
+.letter-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 100%;
+  padding-left: 12px;
+  text-align: left;
+  outline: 0;
+}
+
+.letter-who > :is(.logo, .letter-face) {
+  flex: none;
+}
+
+.letter-who > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.letter-who :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.letter-who b {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.letter-who small {
+  color: var(--ink-5);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.letter-face {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 40%;
+  background: var(--soft-3);
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+.letter-line > time {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.letter-line > .pill {
+  justify-self: end;
+  margin: 0;
+  padding: 0 13px;
+  font-size: 14px;
+}
+
+.letter-gone {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 5px;
+}
+
+.letter-line[data-left] .letter-who {
+  opacity: 0.6;
+}
+
+@container (max-width: 620px) {
+  .letter-line {
+    grid-template-columns: minmax(0, 1fr) 118px;
+  }
+
+  .letter-line > :is(time, .letter-often) {
+    display: none;
+  }
+}

@@ -15,6 +15,8 @@ export const SORTS: [Sort, string][] = [
 ]
 
 export const NEEDS = 'Needs you'
+/** Not a list of mails, but of everybody who sends newsletters. */
+export const LETTERS = 'All newsletters'
 
 /** What it is about, for “Needs you”: they wait for you, nobody has answered you, or you wait. */
 const taskOf = (mail: Mail) =>

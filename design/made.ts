@@ -22,7 +22,7 @@ import { makePdf, type Line } from './pdf.ts'
 import { REWRITES } from './rewrites.ts'
 import { settings, type Settings } from './settings.ts'
 import { arrange, isHere, waiting } from './sorting.ts'
-import { aiApps, type Source, type Where } from './source.ts'
+import { aiApps, type Newsletter, type Source, type Where } from './source.ts'
 import { blank as blankMessage, TYPES } from './threads.ts'
 
 /**
@@ -798,6 +798,39 @@ export const made: Source = {
       box,
     ),
   changed: () => {},
+  newsletters: async (account) => {
+    const all = new Map<string, Newsletter>()
+    for (const mail of post.get().all) {
+      if (mail.kind !== 'news' || ['trash', 'spam', 'sent', 'drafts'].includes(mail.place)) continue
+      if (account !== 'All' && mail.account !== account) continue
+      const one = all.get(mail.who) ?? {
+        account: mail.account,
+        who: mail.who,
+        address: mail.from ?? addressAt(mail.who),
+        site: siteOfMade(mail) ?? '',
+        recent: 0,
+        total: 0,
+        last: 0,
+        left: false,
+      }
+      all.set(mail.who, {
+        ...one,
+        recent: one.recent + 1,
+        total: one.total + 1,
+        last: Math.max(one.last, mail.at),
+        left: one.left || !!mail.left,
+      })
+    }
+    return [...all.values()].toSorted((a, b) => b.recent - a.recent || b.last - a.last)
+  },
+  async leave({ who }) {
+    const some = post.get().all.filter((mail) => mail.who === who && mail.kind === 'news')
+    desk.set(
+      some.map(({ id }) => id),
+      { left: Date.now() },
+      `Unsubscribed from ${who}`,
+    )
+  },
   ready: () => undefined,
   thread: threadOf,
   verdict: verdictOf,

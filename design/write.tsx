@@ -37,7 +37,7 @@ import { FADE, scrollTo, still } from './motion.ts'
 import { REWRITES } from './rewrites.ts'
 import { homeOf, nextId, senderOf, senders, settings } from './settings.ts'
 import { Sign, type SignName } from './signs.tsx'
-import { source } from './source.ts'
+import { source, useThinks } from './source.ts'
 import { wordsOf } from './threads.ts'
 import { VERSION } from './version.ts'
 
@@ -127,7 +127,8 @@ export function Write(props: {
 }) {
   const { writing, gone, say } = props
   const { mail } = writing
-  const { ai, owners, templates } = settings.use()
+  const { owners, templates } = settings.use()
+  const ai = useThinks()
   const mySenders = senders()
   const [how, setHow] = useState(writing.how)
   const [note, setNote] = useState(writing.note)

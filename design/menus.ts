@@ -11,7 +11,7 @@ import { moveTo } from './rules.ts'
 import { nextId, settings, type Folder, homeOf } from './settings.ts'
 import type { Box } from './side.tsx'
 import type { SignName } from './signs.tsx'
-import { NEEDS, SORTS, type Sort } from './sorting.ts'
+import { LETTERS, NEEDS, SORTS, type Sort } from './sorting.ts'
 
 // What stands in each menu.
 
@@ -20,6 +20,7 @@ const ALL: [name: string, icon: SignName][] = [
   [NEEDS, 'check-circle'],
   ['Important', 'important'],
   ['News', 'news'],
+  [LETTERS, 'mail'],
   ['Notifications', 'bell'],
   ['Other', 'other'],
   ['Sent', 'new'],
@@ -155,9 +156,10 @@ export const addMenu: Content = {
   title: 'Add account',
   sheet: [
     { label: 'Gmail', logo: 'Gmail', run: add('Gmail') },
-    { label: 'Outlook', logo: 'Outlook', run: add('Outlook') },
     { label: 'iCloud', logo: 'iCloud', run: add('iCloud') },
-    { label: 'Any other mailbox', icon: 'mail', run: add('') },
+    { label: 'Outlook', logo: 'Outlook', run: add('Outlook') },
+    { label: 'Yahoo', logo: 'Yahoo', run: add('Yahoo') },
+    { label: 'All others', icon: 'mail', run: () => ui.save({ panel: { name: 'add' } }) },
   ],
   base: [
     {

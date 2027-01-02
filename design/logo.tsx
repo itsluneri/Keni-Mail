@@ -1,16 +1,23 @@
 import './logo.css'
 import type { CSSProperties } from 'react'
+import aol from './brands/aol.svg'
 import cloudflare from './brands/cloudflare.svg'
 import fastmail from './brands/fastmail.svg'
 import gmail from './brands/gmail.svg'
 import gmx from './brands/gmx.svg'
 import icloud from './brands/icloud.png'
+import ionos from './brands/ionos.svg'
+import mailcom from './brands/mail-com.svg'
 import migadu from './brands/migadu.svg'
 import outlook from './brands/outlook.svg'
 import proton from './brands/proton.svg'
 import resend from './brands/resend.svg'
 import spacemail from './brands/spacemail.svg'
+import tonline from './brands/t-online.svg'
 import webde from './brands/web-de.svg'
+import yahoo from './brands/yahoo.svg'
+import yandex from './brands/yandex.svg'
+import zoho from './brands/zoho.png'
 import { settings } from './settings.ts'
 import { source } from './source.ts'
 import { store } from './store.ts'
@@ -51,9 +58,16 @@ const MAKERS = {
   Gmail: [gmail, 'sign'],
   Outlook: [outlook, 'sign'],
   iCloud: [icloud, 'whole'],
+  Yahoo: [yahoo, 'whole'],
   Proton: [proton, 'sign'],
   GMX: [gmx, 'whole'],
   'WEB.DE': [webde, 'whole'],
+  AOL: [aol, 'whole'],
+  Zoho: [zoho, 'sign'],
+  Yandex: [yandex, 'sign'],
+  'mail.com': [mailcom, 'sign'],
+  'T-Online': [tonline, 'whole'],
+  IONOS: [ionos, 'whole'],
   Fastmail: [fastmail, 'sign'],
   Cloudflare: [cloudflare, 'sign'],
   Spacemail: [spacemail, 'sign'],
@@ -92,6 +106,12 @@ const ENDS: [ends: RegExp, maker: Maker][] = [
   [/@(gmail|googlemail)\./, 'Gmail'],
   [/@(outlook|hotmail|live|msn)\./, 'Outlook'],
   [/@(icloud|me|mac)\.com$/, 'iCloud'],
+  [/@(yahoo\.[a-z.]+|ymail\.com|rocketmail\.com)$/, 'Yahoo'],
+  [/@(aol\.[a-z.]+|aim\.com)$/, 'AOL'],
+  [/@(zoho|zohomail)\.(com|eu)$/, 'Zoho'],
+  [/@(yandex\.[a-z.]+|ya\.ru)$/, 'Yandex'],
+  [/@(mail|email|usa|post|consultant|engineer|myself)\.com$/, 'mail.com'],
+  [/@(t-online|magenta)\.de$/, 'T-Online'],
   [/@(proton(mail)?|pm)\.me$/, 'Proton'],
   [/@gmx\./, 'GMX'],
   [/@web\.de$/, 'WEB.DE'],
