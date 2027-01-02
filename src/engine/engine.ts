@@ -1379,10 +1379,10 @@ export async function createEngine(deps: EngineDeps) {
     },
     counts: (accountId, only) => store.counts(accountId, only),
     unreadIn: (accountId, view, only) => store.unreadIn(accountId, view, only),
-    threads: (accountId, view, limit, sort, only) => {
-      const page = store.threads(accountId, view, limit, sort, undefined, only)
+    threads: (accountId, view, limit, sort, only, part) => {
+      const page = store.threads(accountId, view, limit, sort, undefined, only, part)
       const waiting = each(accountId).some((id) => folderFor(id, view)?.complete === 0)
-      return { ...page, more: page.more || waiting }
+      return { ...page, more: page.more || waiting, waiting }
     },
     async older(accountId, view) {
       const got = await Promise.all(
@@ -1454,8 +1454,10 @@ export async function createEngine(deps: EngineDeps) {
       const crossed = token.filter(
         (one) => (role(store.placeOf(one.id)) === 'junk') !== (role(one.folder) === 'junk'),
       )
-      poke(store.undo(all))
+      const { accounts, missed } = store.undo(all)
+      poke(accounts)
       guard.forget(crossed.map((one) => one.id))
+      return missed
     },
     snooze(threadIds, until) {
       const accounts = new Set<number>()
