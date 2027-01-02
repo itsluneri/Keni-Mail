@@ -82,9 +82,11 @@ export function closeComposer(box: HTMLElement, opening: Animation[], gone: () =
   }
 }
 
+const SUGGEST = 'suggest'
 export function openSuggestions(list: HTMLElement, elapsed: number) {
   if (still()) return
   const wait = Math.max(0, delay - elapsed)
+  for (const old of list.getAnimations({ subtree: true })) if (old.id === SUGGEST) old.cancel()
   const runs = [
     play(
       list,
@@ -96,7 +98,9 @@ export function openSuggestions(list: HTMLElement, elapsed: number) {
     ),
     ...Array.from(list.children, (row, i) => lift(row, rise, wait + i * stagger)),
   ]
-  return () => runs.forEach((run) => run.cancel())
+  for (const run of runs) run.id = SUGGEST
+  // Closed while it still opens, it fades the way it is, instead of being all there and sharp first.
+  return () => runs.forEach((run) => run.playState === 'running' && run.pause())
 }
 
 // Blur along the flight path only. Feather the exit at the inbox boundary.

@@ -31,7 +31,9 @@ export function play(sheet: HTMLElement, before: Map<HTMLElement, DOMRect>) {
       part.removeAttribute('id')
       part.style.cssText = `position: absolute; left: ${was.left - base.left}px; top: ${was.top - base.top}px; width: ${was.width}px; z-index: -1; margin: 0`
       sheet.append(part)
-      part.animate({ opacity: [1, 0] }, { ...FADE, fill: 'forwards' }).onfinish = () =>
+      // It may still be coming in, and then it goes from there.
+      const { opacity } = getComputedStyle(part)
+      part.animate({ opacity: [opacity, '0'] }, { ...FADE, fill: 'forwards' }).onfinish = () =>
         part.remove()
     }
   }
@@ -90,6 +92,7 @@ function cascade(list: HTMLElement) {
   }
 }
 
+const AWAY = 'away'
 /** The list goes to another place. When a mail opens, that covers it at once, so there is nothing to do. */
 export function goesTo(list: HTMLElement, from: Place, to: Place, wide: number) {
   if (still() || from === to) return
@@ -101,11 +104,17 @@ export function goesTo(list: HTMLElement, from: Place, to: Place, wide: number) 
   const at = last.length ? Number.parseFloat(getComputedStyle(list).translate) || 0 : undefined
   for (const run of last) run.cancel()
   const outside = -wide - 32
+  const { opacity } = getComputedStyle(list)
   // Its words are gone before those of the mail come, and the other way round.
   if (from === 'full' && to === 'away')
-    list.animate({ visibility: ['visible', 'visible'], opacity: [1, 0] }, LEAVE)
-  else if (from === 'away' && to === 'full') list.animate([{ opacity: 0, offset: 0 }], NEXT)
-  else if (from === 'away' && isSlim(to)) {
+    list.animate(
+      { visibility: ['visible', 'visible'], opacity: [opacity, '0'] },
+      { ...LEAVE, id: AWAY },
+    )
+  else if (from === 'away' && to === 'full') {
+    const leaving = list.getAnimations().some(({ id }) => id === AWAY)
+    list.animate([{ opacity: leaving ? opacity : 0, offset: 0 }], NEXT)
+  } else if (from === 'away' && isSlim(to)) {
     for (const one of [list, pin])
       one?.animate({ translate: [`${at ?? outside}px 0`, '0 0'] }, { ...DRAW, id: DRAWER })
     // Caught on its way out, everything in it can still be seen, so that stays.

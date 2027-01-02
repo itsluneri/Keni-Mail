@@ -403,12 +403,20 @@ export function List(props: {
   useLayoutEffect(() => {
     const was = stood.current
     stood.current = { reading, docked }
-    if (still() || !reading || was.reading !== reading || was.docked === docked) return
+    if (still() || !reading || was.docked === docked) return
+    const moved = (docked ? -SIDE : SIDE) / 2
+    if (was.reading !== reading) {
+      // A mail opens and what was written there folds up. It does that where it stood, not in its new middle.
+      room
+        .current!.querySelector('.write[inert]')
+        ?.animate({ translate: [`${moved}px 0`, `${moved}px 0`] }, { ...MOVE, composite: 'add' })
+      return
+    }
     for (const one of room.current!.querySelectorAll('.letter-sheet, .bar, .write')) {
       // It may still be on its way from the last time.
       const [x = 0, y = 0] = getComputedStyle(one).translate.split(' ').map(Number.parseFloat)
       for (const run of one.getAnimations()) if (run.id === 'beside') run.cancel()
-      const start = (docked ? -SIDE : SIDE) / 2 + (x || 0)
+      const start = moved + (x || 0)
       one.animate({ translate: [`${start}px ${y || 0}px`, '0 0'] }, { ...MOVE, id: 'beside' })
     }
   }, [reading, docked])

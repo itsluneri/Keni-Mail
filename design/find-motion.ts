@@ -109,8 +109,10 @@ export function vanish(tag: HTMLElement) {
   copy.removeAttribute('data-tag')
   copy.removeAttribute('aria-current')
   copy.style.cssText = `position: absolute; left: ${tag.offsetLeft}px; top: ${tag.offsetTop}px; z-index: -1; pointer-events: none`
+  const { opacity } = getComputedStyle(tag)
   tag.parentElement!.append(copy)
-  copy.animate({ opacity: [1, 0] }, { ...FADE, fill: 'forwards' }).onfinish = () => copy.remove()
+  copy.animate({ opacity: [opacity, '0'] }, { ...FADE, fill: 'forwards' }).onfinish = () =>
+    copy.remove()
 }
 
 /** Keep the last suggestion underneath the filters until their first row is visible. */
