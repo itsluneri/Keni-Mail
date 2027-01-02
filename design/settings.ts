@@ -72,6 +72,8 @@ export type Settings = {
   servers: Server[]
   /** The mailboxes stand on top or on the side. */
   layout: 'top' | 'side'
+  /** The mailboxes that stand there, in their order. All others are in the menu behind the dots. */
+  row: string[]
   /** Email links on web pages open here. */
   links: boolean | null
   /** Goes on when its window is closed. For these three, nothing means that the system decides. */
@@ -121,10 +123,23 @@ export type Settings = {
   news: string
 }
 
+/** Until now only this page remembered them. */
+function rowBefore() {
+  try {
+    const names: unknown = JSON.parse(localStorage.getItem('keni mailboxes') ?? '')
+    if (Array.isArray(names) && names.length && new Set(names).size === names.length)
+      return names as string[]
+  } catch {
+    // Nothing remembered yet.
+  }
+  return ['Inbox', 'Important', 'News', 'Notifications', 'Other', 'Sent']
+}
+
 const FIRST: Settings = {
   theme: 'system',
   servers: [],
   layout: 'top',
+  row: rowBefore(),
   links: true,
   stay: true,
   start: false,

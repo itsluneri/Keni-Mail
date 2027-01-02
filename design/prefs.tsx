@@ -18,6 +18,7 @@ import { post, siteOf } from './mails.ts'
 import { atButton, Menu, type At, type Item } from './menu.tsx'
 import { ROLL, still } from './motion.ts'
 import { PhonePage } from './phone.tsx'
+import { RowPane } from './row.tsx'
 import { aboutRule, doesRule, fitsRule, patchOf } from './rules.ts'
 import {
   nextId,
@@ -281,7 +282,7 @@ export function Prefs({ at, leave }: { at: { tab?: Tab; inside?: string }; leave
               {tab === 'general' ? (
                 <General {...now} />
               ) : tab === 'view' ? (
-                <View />
+                <View {...now} />
               ) : tab === 'accounts' ? (
                 <Accounts {...now} />
               ) : tab === 'mail' ? (
@@ -657,7 +658,7 @@ function Sample() {
 type Shown = 'headings' | 'logos' | 'attached' | 'top' | 'related'
 
 /** Everything one can leave out. */
-function View() {
+function View({ open }: Page) {
   const now = settings.use()
   const turn = (name: Shown, label: string) => (
     <Line label={label}>
@@ -710,10 +711,10 @@ function View() {
       {turn('headings', 'Headings like Today')}
       {turn('logos', 'Logos')}
       {turn('attached', 'Names of files')}
-      <Part>Around it</Part>
-      <Line label="Mailboxes">
+      <Part>Mailboxes</Part>
+      <Line label="Where they are">
         <Choice
-          label="Mailboxes"
+          label="Where the mailboxes are"
           value={now.layout}
           of={[
             ['top', 'On top'],
@@ -722,6 +723,7 @@ function View() {
           change={(layout) => settings.save({ layout })}
         />
       </Line>
+      <RowPane show={open === 'row'} />
       <Line label="Numbers next to them">
         <Choice
           label="Numbers next to them"
@@ -734,6 +736,7 @@ function View() {
           change={(numbers) => settings.save({ numbers })}
         />
       </Line>
+      <Part>Around it</Part>
       {turn('top', 'Accounts on top')}
       {turn('related', 'More from the sender, below a mail')}
     </>

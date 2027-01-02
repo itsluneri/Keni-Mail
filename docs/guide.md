@@ -161,7 +161,7 @@ Your mailboxes, accounts and the button for a new message are on the left. Every
 
 ## Mailboxes, folders and categories
 
-Categories and the inbox come first, then Starred, Sent, Spam and the others, then your folders. If you like tabs better, choose **On top** in **Settings, General**, or **Show on top** in the `•••` menu. Then the others are in that menu. Drag a mailbox to sort it, or right-click it to hide it. **Settings, Mail, Mailboxes and folders** shows them all in one list.
+Categories and the inbox come first, then Starred, Sent, Spam and the others, then your folders. If you like tabs better, choose **On top** in **Settings, General**, or **Show on top** in the `•••` menu. Then the others are in that menu. Drag a mailbox to sort it, or right-click it to hide it. **Settings, View, Mailboxes** shows them all: drag to sort, press `×` to take one out, and click one below to add it. **Customize the row** in the `•••` menu goes right there.
 
 Choose **New folder** in the `•••` menu, or press `V` on a mail and type a name that doesn’t exist yet. Right-click a folder to rename, color, hide or delete it. The mail in a deleted folder moves to Archive.
 

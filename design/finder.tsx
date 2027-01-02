@@ -145,6 +145,12 @@ function deeds(): Deed[] {
       run: () => openSettings('keys'),
     },
     {
+      label: 'Customize the mailboxes',
+      icon: 'sliders',
+      also: 'row tabs order hide inbox folders',
+      run: () => openSettings('view', 'row'),
+    },
+    {
       label: 'What’s new',
       icon: 'gift',
       also: 'changelog updates',
