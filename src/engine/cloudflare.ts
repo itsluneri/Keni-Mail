@@ -1,5 +1,6 @@
 import { RIGHTS, type Right } from '../shared/cloudflare.ts'
 import type { Facts, Plan } from '../shared/health.ts'
+import { PROGRAM, SHELVES } from './house.ts'
 
 const API = 'https://api.cloudflare.com/client/v4'
 /** Another service has the mail of this domain. */
@@ -22,11 +23,15 @@ type Subscription = {
   current_period_end?: string
   rate_plan?: { id?: string; public_name?: string }
 }
+/** Where the mailboxes of an account at Cloudflare are: what is known about each mail, and the mails. */
+export type House = { account: string; base: string; kept: string }
+type Binding = { type: string; id?: string; database_id?: string }
+
 type Answer<T> = {
   success?: boolean
   result?: T
   errors?: { code?: number; message?: string }[]
-  result_info?: { total_pages?: number }
+  result_info?: { total_pages?: number; total_count?: number; per_page?: number }
 }
 
 /** `status` is 0 when Cloudflare couldn’t be reached. */
@@ -58,9 +63,13 @@ const STATES: Record<string, Plan['state']> = {
 const forwards = (rule: Rule | undefined) =>
   rule?.actions.find((one) => one.type === 'forward')?.value?.[0]
 
+/** Everything for the mailboxes has this name there, so people know what it belongs to. */
+const HOUSE = 'keni-mail-boxes'
+
 const same = (one: string | undefined, other: string) => one?.toLowerCase() === other.toLowerCase()
 
-/** Makes addresses at Cloudflare. It has no mailboxes, it only passes mail on to another one. */
+/** Makes addresses at Cloudflare. It only passes mail on, either to another mailbox or to a small program there
+    that keeps it. */
 export class Cloudflare {
   readonly #key: () => Promise<string>
   readonly #base: string
@@ -71,7 +80,15 @@ export class Cloudflare {
   }
 
   async #ask<T>(right: Right, method: string, path: string, body?: object): Promise<Answer<T>> {
+    const answer = await this.#call(right, method, path, body)
+    return (await answer.json().catch(() => ({}))) as Answer<T>
+  }
+
+  /** Gives back the answer as it is, or throws with what was wrong. */
+  async #call(right: Right, method: string, path: string, body?: object) {
     const key = await this.#key()
+    const form = body instanceof FormData
+    const data = body instanceof Uint8Array
     let answer: Response
     try {
       answer = await fetch(`${this.#base}${path}`, {
@@ -80,17 +97,29 @@ export class Cloudflare {
           authorization: `Bearer ${key}`,
           accept: 'application/json',
           'user-agent': 'KeniMail/1.0',
-          ...(body ? { 'content-type': 'application/json' } : {}),
+          ...(body && !form
+            ? { 'content-type': data ? 'application/octet-stream' : 'application/json' }
+            : {}),
         },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        ...(body ? { body: form || data ? (body as BodyInit) : JSON.stringify(body) } : {}),
         redirect: 'error',
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(data || right === 'kept' ? 120_000 : 30_000),
       })
     } catch (cause) {
       throw new Refusal('Cloudflare can’t be reached. Check your internet.', 0, 0, cause)
     }
-    const data = (await answer.json().catch(() => ({}))) as Answer<T>
-    if (answer.ok && data.success !== false) return data
+    const json = /json/.test(answer.headers.get('content-type') ?? '')
+    const said = json
+      ? ((await answer
+          .clone()
+          .json()
+          .catch(() => ({}))) as Answer<unknown>)
+      : {}
+    return this.#sure(right, answer, said)
+  }
+
+  #sure(right: Right, answer: Response, data: Answer<unknown>) {
+    if (answer.ok && data.success !== false) return answer
     const [first] = data.errors ?? []
     const code = first?.code ?? 0
     const said = first?.message?.slice(0, 200) ?? ''
@@ -115,7 +144,8 @@ export class Cloudflare {
         `${path}${mark}page=${page}&per_page=50`,
       )
       out.push(...(result ?? []))
-      if (page >= (info?.total_pages ?? 1)) break
+      const pages = Math.ceil((info?.total_count ?? 0) / (info?.per_page || 50))
+      if (page >= (info?.total_pages ?? pages)) break
     }
     return out
   }
@@ -315,6 +345,117 @@ export class Cloudflare {
     if (to) await this.#rest(zone, false, to)
     const rule = await this.#rule(zone, address)
     if (rule) await this.#ask('rules', 'DELETE', `/zones/${zone.id}/email/routing/rules/${rule.id}`)
+  }
+
+  /** Finds the place the mailboxes are in, or builds it. Everything in it belongs to the user. */
+  async house(domain: string): Promise<House> {
+    const { account } = await this.zone(domain)
+    const at = `/accounts/${account.id}`
+    const bases = await this.#all<{ uuid: string; name: string }>(
+      'base',
+      `${at}/d1/database?name=${HOUSE}`,
+    )
+    const base =
+      bases.find((one) => one.name === HOUSE)?.uuid ??
+      (await this.#ask<{ uuid: string }>('base', 'POST', `${at}/d1/database`, { name: HOUSE }))
+        .result?.uuid
+    const spaces = `${at}/storage/kv/namespaces`
+    const all = await this.#all<{ id: string; title: string }>('kept', spaces)
+    const kept =
+      all.find((one) => one.title === HOUSE)?.id ??
+      (await this.#ask<{ id: string }>('kept', 'POST', spaces, { title: HOUSE })).result?.id
+    if (!base || !kept) throw new Refusal('Cloudflare had a problem. Try again in a moment.', 0)
+    const house = { account: account.id, base, kept }
+    await this.sql(house, SHELVES)
+    await this.#program(house)
+    return house
+  }
+
+  /** The small program that takes new mail in. One that only has the same name stays as it is. */
+  async #program({ account, base, kept }: House) {
+    const at = `/accounts/${account}/workers/scripts/${HOUSE}`
+    const there = await this.#ask<{ bindings?: Binding[] }>('scripts', 'GET', `${at}/settings`)
+      .then(({ result }) => result?.bindings ?? [])
+      .catch((error: unknown) => {
+        if (error instanceof Refusal && error.status === 404) return null
+        throw error
+      })
+    const ours = there?.some((one) => one.type === 'd1' && (one.database_id ?? one.id) === base)
+    if (there && !ours)
+      throw new Refusal(
+        `There’s a Worker called ${HOUSE} at Cloudflare already, and it isn’t from Keni Mail. Rename it first.`,
+        409,
+      )
+    const form = new FormData()
+    const metadata = {
+      main_module: 'main.js',
+      compatibility_date: '2026-06-01',
+      bindings: [
+        { type: 'd1', name: 'BASE', id: base },
+        { type: 'kv_namespace', name: 'KEPT', namespace_id: kept },
+      ],
+    }
+    form.set('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }))
+    form.set('main.js', new Blob([PROGRAM], { type: 'application/javascript+module' }), 'main.js')
+    await this.#ask('scripts', 'PUT', at, form)
+  }
+
+  /** Sends the mail to an address into its own mailbox. `from` is where it may go right now. */
+  async moveIn(address: string, from = '') {
+    const zone = await this.zone(address.split('@')[1] ?? '')
+    const there = await this.#rule(zone, address)
+    const goes = forwards(there)
+    const home = there?.actions.some((one) => one.type === 'worker' && one.value?.[0] === HOUSE)
+    if (there && !home && !(from && same(goes, from)))
+      throw new Refusal(
+        `${address} is there already${goes ? ` and goes to ${goes}` : ''}. Change that at Cloudflare first.`,
+        409,
+      )
+    await this.#turnOn(zone)
+    if (home && there?.enabled) return
+    const rule = {
+      name: address,
+      enabled: true,
+      priority: there?.priority ?? 0,
+      matchers: [{ type: 'literal', field: 'to', value: address }],
+      actions: [{ type: 'worker', value: [HOUSE] }],
+    }
+    const rules = `/zones/${zone.id}/email/routing/rules`
+    if (there) await this.#ask('rules', 'PUT', `${rules}/${there.id}`, rule)
+    else await this.#ask('rules', 'POST', rules, rule)
+  }
+
+  async sql<T>({ account, base }: House, sql: string, params: (string | number)[] = []) {
+    const path = `/accounts/${account}/d1/database/${base}/query`
+    const { result } = await this.#ask<{ results?: T[] }[]>('base', 'POST', path, {
+      sql,
+      ...(params.length ? { params: params.map(String) } : {}),
+    })
+    return result?.[0]?.results ?? []
+  }
+
+  /** A whole mail. Null when it isn’t there, which can also mean not yet. */
+  async mail({ account, kept }: House, id: string) {
+    const path = `/accounts/${account}/storage/kv/namespaces/${kept}/values/${encodeURIComponent(id)}`
+    try {
+      const answer = await this.#call('kept', 'GET', path)
+      return Buffer.from(await answer.arrayBuffer())
+    } catch (error) {
+      if (error instanceof Refusal && error.status === 404) return null
+      if (error instanceof Refusal) throw error
+      throw new Refusal('Cloudflare can’t be reached. Check your internet.', 0, 0, error)
+    }
+  }
+
+  async keepMail({ account, kept }: House, id: string, raw: Uint8Array) {
+    const path = `/accounts/${account}/storage/kv/namespaces/${kept}/values/${encodeURIComponent(id)}`
+    await this.#ask('kept', 'PUT', path, raw)
+  }
+
+  async loseMail({ account, kept }: House, ids: string[]) {
+    const path = `/accounts/${account}/storage/kv/namespaces/${kept}/bulk/delete`
+    for (let at = 0; at < ids.length; at += 5000)
+      await this.#ask('kept', 'POST', path, ids.slice(at, at + 5000))
   }
 
   /** Lets mail go out from a domain. */

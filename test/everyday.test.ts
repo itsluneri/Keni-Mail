@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import type { Pace } from '../src/engine/account.ts'
 import { createEngine } from '../src/engine/engine.ts'
 import { FREE } from '../src/shared/shop.ts'
 import { messageDate } from '../src/engine/parse.ts'
@@ -26,7 +27,7 @@ async function until(check: () => unknown, label: string, ms = 8000) {
   assert.fail(`Timed out: ${label}`)
 }
 
-async function start(INBOX: Seed[], rest: Record<string, Seed[]> = {}) {
+async function start(INBOX: Seed[], rest: Record<string, Seed[]> = {}, pace: Pace = {}) {
   const imap = await startImap(ME, PASS, { INBOX, Sent: [], ...rest })
   const smtp = await startSmtp(ME, PASS)
   const dir = await mkdtemp(join(tmpdir(), 'keni-mail-'))
@@ -34,6 +35,7 @@ async function start(INBOX: Seed[], rest: Record<string, Seed[]> = {}) {
   const engine = await createEngine({
     shop: FREE,
     dir,
+    pace,
     encrypt: async (text) => Buffer.from(text).toString('base64'),
     decrypt: async (text) => Buffer.from(text, 'base64').toString(),
     openExternal: () => {},
@@ -400,6 +402,27 @@ test('an answer to an invitation reaches the organizer', async () => {
     assert.equal(out?.from, 'shop@keni.test')
     assert.match(out?.raw ?? '', /method=REPLY/i)
     assert.equal((await one.api.invite(message.id))?.answer, 'yes')
+  } finally {
+    await one.stop()
+  }
+})
+
+test('a phone gets less mail at once, and the older ones when somebody wants them', async () => {
+  const many = Array.from({ length: 70 }, (_, at) => ({
+    from: ['Nora', 'nora@example.com'] as [string, string],
+    subject: `Mail ${at}`,
+    text: 'Hi',
+    at: ago(70 - at),
+  }))
+  const one = await start(many, {}, { page: 20, backfill: { inbox: 40 } })
+  const count = () => one.api.threads(one.id, { kind: 'role', role: 'inbox' }, 200).rows.length
+  try {
+    await until(() => count() === 40, 'as many as it may get by itself')
+    await new Promise((done) => setTimeout(done, 300))
+    assert.equal(count(), 40)
+    assert.ok(one.has('inbox', 'Mail 69'))
+    await one.api.older(one.id, { kind: 'role', role: 'inbox' })
+    assert.equal(count(), 60)
   } finally {
     await one.stop()
   }

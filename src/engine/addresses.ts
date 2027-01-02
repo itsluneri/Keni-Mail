@@ -4,7 +4,7 @@ import { HOME, isLocal } from '../shared/cloudflare.ts'
 import { ADDRESS } from '../shared/draft.ts'
 import { warningsOf, type Facts } from '../shared/health.ts'
 import type { AddressPatch, Alias, EngineEvent, Made, NewAddress } from '../shared/types.ts'
-import { Cloudflare, Refusal, UNPAID } from './cloudflare.ts'
+import { Cloudflare, Refusal, UNPAID, type House } from './cloudflare.ts'
 import { ownAddresses, type AccountRow, type Store } from './db.ts'
 import { post, visit } from './oauth.ts'
 import { domainEnds } from './rdap.ts'
@@ -16,6 +16,8 @@ const LIST = 'cloudflare:waiting'
 /** What was found out about each address, which warnings were shown, and which are put away. */
 const FACTS = 'cloudflare:facts'
 const TOLD = 'cloudflare:told'
+/** Where the mailboxes are, for each domain. */
+const HOMES = 'cloudflare:homes'
 const HUSHED = 'cloudflare:hushed'
 const DOOR = 'https://dash.cloudflare.com/oauth2'
 /** People click the link in the mail right away or much later. */
@@ -37,9 +39,12 @@ export type CloudPlace = {
   names?: string
   /** When it first looks how the addresses are doing. */
   first?: number
+  /** How long it waits between two mails it gets. */
+  gap?: number
 }
 
 const domainOf = (address: string) => address.split('@')[1] ?? ''
+const NO_ROOM = 'A mailbox at Cloudflare only holds its own mail. Pick another account.'
 const textOf = (error: unknown) => (error instanceof Error ? error.message : 'Try again later.')
 
 /** Addresses that Keni Mail makes at Cloudflare. Their mail goes to an account that is there. */
@@ -141,6 +146,8 @@ export function createAddresses({
     const used = new Set(
       [...made().map((one) => one.alias), ...waiting()].map((one) => domainOf(one.address)),
     )
+    for (const one of store.accounts())
+      if (one.provider === 'cloudflare') used.add(domainOf(one.email))
     for (const { key } of store.notes(KEY)) if (!used.has(key)) store.setSecret(KEY + key, '')
     await leave()
   }
@@ -211,6 +218,7 @@ export function createAddresses({
     const alias = aliasOf(rowOf(accountId), address)
     const goal = rowOf(to)
     if (goal.provider === 'resend') throw new Error('Pick an account that isn’t from Resend.')
+    if (goal.provider === 'cloudflare') throw new Error(NO_ROOM)
     const state = await need(domainOf(address)).make(address, goal.email, {
       from,
       on: !alias.off,
@@ -535,6 +543,7 @@ export function createAddresses({
         throw new Error('Use letters, numbers, dots and dashes before the @.')
       const row = rowOf(accountId)
       if (row.provider === 'resend') throw new Error('Pick an account that isn’t from Resend.')
+      if (row.provider === 'cloudflare') throw new Error(NO_ROOM)
       if (store.accounts().some((one) => ownAddresses(one).includes(address)))
         throw new Error('You have this address already.')
       const state = await need(domainOf(address)).make(address, row.email)
@@ -574,16 +583,18 @@ export function createAddresses({
     /** Sends mail from one of these addresses. Does nothing for every other one. */
     async deliver(row: AccountRow, { from, to }: { from: string; to: string[] }, raw: Buffer) {
       const alias = row.aliases.find((one) => one.address === from.toLowerCase())
-      if (alias?.by !== 'cloudflare') return null
+      const itself = row.provider === 'cloudflare' && row.email === from.toLowerCase()
+      if (!itself && alias?.by !== 'cloudflare') return null
+      const address = from.toLowerCase()
       const say = (refused: boolean) => {
-        if (!!factsOf(alias.address)?.refused === refused) return
-        learn(alias.address, { refused })
+        if (itself || !!factsOf(address)?.refused === refused) return
+        learn(address, { refused })
         emit({ type: 'accounts' })
       }
       // Mail to yourself also goes out on the free plan, so it proves nothing.
       const mine = store.accounts().flatMap(ownAddresses)
-      return need(domainOf(alias.address))
-        .send(alias.address, to, raw.toString())
+      return need(domainOf(address))
+        .send(address, to, raw.toString())
         .then(
           (done) => {
             if (to.some((one) => !mine.includes(one.toLowerCase()))) say(false)
@@ -596,6 +607,72 @@ export function createAddresses({
         )
     },
     tidy,
+    /** Where a mailbox is, and who can look into it. */
+    async home(address: string) {
+      const domain = domainOf(address)
+      const cloud = need(domain)
+      const house = read<Record<string, House>>(HOMES, {})[domain] ?? (await cloud.house(domain))
+      return { cloud, house }
+    },
+    /** Gives an address its own mailbox. Mail that went to another account before comes here from now on. */
+    async settle(
+      raw: string,
+    ): Promise<{ address: string; name: string; key: string; note: string }> {
+      const address = raw.trim().toLowerCase()
+      if (!isLocal(address.split('@')[0] ?? '') || !ADDRESS.test(address) || address.includes('+'))
+        throw new Error('Use letters, numbers, dots and dashes before the @.')
+      const old = store.accounts().find((one) => ownAddresses(one).includes(address))
+      const alias = old?.aliases.find((one) => one.address === address && one.by)
+      if (old && !alias) throw new Error('You have this address already.')
+      if (alias?.all)
+        throw new Error('This address also gets the mail to every other name. Turn that off first.')
+      const domain = domainOf(address)
+      const cloud = need(domain)
+      try {
+        const house = await cloud.house(domain)
+        await cloud.moveIn(address, old?.email)
+        store.setNote(HOMES, JSON.stringify({ ...read(HOMES, {}), [domain]: house }))
+      } catch (error) {
+        // The sign-in, or a key from before, may not do this.
+        if (error instanceof Refusal && (error.status === 401 || error.status === 403))
+          return { address, name: '', key: error.message, note: '' }
+        throw error
+      }
+      const note = await cloud.sendFrom(domain).then(
+        () => '',
+        (error) => `You can’t send from it yet. ${textOf(error)}`,
+      )
+      keep(waiting().filter((one) => one.address !== address))
+      if (old && alias) {
+        setAliases(
+          rowOf(old.id),
+          rowOf(old.id).aliases.filter((one) => one.address !== address),
+        )
+        learn(address, null)
+      }
+      return { address, name: alias?.name || old?.name || '', key: '', note }
+    },
+    /** Takes a mailbox down with everything in it. New mail bounces before the old one goes. */
+    async clear(address: string) {
+      const { cloud, house } = await this.home(address)
+      await cloud.drop(address)
+      for (;;) {
+        const some = await cloud.sql<{ id: string }>(
+          house,
+          'SELECT id FROM mail WHERE box = ? LIMIT 1000',
+          [address],
+        )
+        if (!some.length) return
+        await cloud.loseMail(
+          house,
+          some.map((one) => one.id),
+        )
+        for (let at = 0; at < some.length; at += 90) {
+          const ids = some.slice(at, at + 90).map((one) => one.id)
+          await cloud.sql(house, `DELETE FROM mail WHERE id IN (${ids.map(() => '?').join()})`, ids)
+        }
+      }
+    },
     /** A sign-in that is just being renewed has to be kept first, or it would be lost. */
     async close() {
       closed = true

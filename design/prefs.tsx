@@ -27,6 +27,7 @@ import {
   type Ability,
   type Allow,
   type Brain,
+  type Owner,
   type Rule,
   type Server,
   type Settings,
@@ -39,7 +40,8 @@ import { VERSION } from './version.ts'
 
 /** The logo of whom an account is at, or the sign for an address. */
 export function Face({ address }: { address: string }) {
-  const maker = makerOf(address)
+  const own = ownerOf(address)?.provider === 'cloudflare'
+  const maker = own ? 'Cloudflare' : makerOf(address)
   return maker ? <MakerLogo of={maker} size={20} /> : <Sign name="at-sign" />
 }
 
@@ -103,6 +105,39 @@ function Secret(props: {
 /** The button for the way back is only there for so long. The key for it always works. */
 const STAYS = 5000
 
+/** The addresses that were made at Cloudflare. They come and go there, so no undo brings one back. */
+const madeOf = ({ aliases = [] }: Owner) =>
+  aliases.filter((one) => one.by).map((one) => one.address)
+/** What one has decided about the accounts, without what the server says about them. */
+const decided = (owners: Owner[]) =>
+  JSON.stringify(
+    owners.map((one) => ({
+      ...one,
+      state: 0,
+      error: 0,
+      aliases: 0,
+      others: one.others.filter((it) => !madeOf(one).includes(it)),
+    })),
+  )
+const differs = (name: keyof Settings, was: Settings, now: Settings) =>
+  was[name] !== now[name] &&
+  name !== 'news' &&
+  (name !== 'owners' || decided(was.owners) !== decided(now.owners))
+/** The accounts as one had them, with what is true about them today. */
+const ownersBack = (was: Owner[], now: Owner[]) =>
+  now.map((one) => {
+    const old = was.find(({ address }) => address === one.address)
+    if (!old) return one
+    const typed = old.others.filter((it) => !madeOf(old).includes(it))
+    const { state, error, aliases } = one
+    return Object.assign({}, one, old, {
+      state,
+      error,
+      aliases,
+      others: [...new Set([...typed, ...madeOf(one)])],
+    })
+  })
+
 /** Remembers how everything was, so each change can be taken back. What is typed in one go is one change. */
 function useUndo() {
   const now = settings.use()
@@ -120,10 +155,15 @@ function useUndo() {
     const was = last.current
     if (was.now === now) return
     const names = (Object.keys(now) as (keyof Settings)[])
-      .filter((name) => name !== 'news' && now[name] !== was.now[name])
+      .filter((name) => differs(name, was.now, now))
       .join()
     const typing = !!document.activeElement?.matches('.dialog :is(input, textarea)')
     const same = typing && names === was.names && Date.now() - was.at < 1500
+    // Only the server had something to say.
+    if (!names && now.owners.length === was.now.owners.length) {
+      last.current = { ...was, now }
+      return
+    }
     last.current = { now, names: goes.current ? '' : names, at: Date.now() }
     // An account that is gone can’t be brought back like this, one has to sign in again.
     if (now.owners.length !== was.now.owners.length) setPast([])
@@ -136,7 +176,11 @@ function useUndo() {
     if (!before) return
     goes.current = true
     setPast(past.slice(0, -1))
-    settings.save({ ...before, news: now.news })
+    settings.save({
+      ...before,
+      news: now.news,
+      owners: ownersBack(before.owners, now.owners),
+    })
   }
   return { undo: past.length ? undo : undefined, just: just > 0 && past.length > 0 }
 }
@@ -709,7 +753,7 @@ function Accounts({ open, turn }: Page) {
   return (
     <>
       {owners.length > 0 && <Part>Your accounts</Part>}
-      {owners.map(({ address, away, state = 'ready' }) => (
+      {owners.flatMap(({ address, away, aliases = [], state = 'ready' }) => [
         <Way
           key={address}
           first={<Face address={address} />}
@@ -721,8 +765,28 @@ function Accounts({ open, turn }: Page) {
         >
           {state === 'auth' && <Again address={address} />}
           <OwnerPane address={address} last={owners.length === 1 && !source.live} />
-        </Way>
-      ))}
+        </Way>,
+        ...aliases
+          .filter((one) => one.by)
+          .map(({ address: its, by }) => (
+            <Way
+              key={its}
+              first={<MakerLogo of="Cloudflare" size={20} />}
+              label={its}
+              note={by === 'cloudflare' ? 'Gets and sends mail' : 'Only gets mail'}
+              open={open === its}
+              turn={() => turn(its)}
+            >
+              <Line label="Get mail" note={`It’s kept in ${address}`}>
+                <span className="pref-value">Always on</span>
+              </Line>
+              {source.accounts?.sends && (
+                <Sending owner={address} address={its} on={by === 'cloudflare'} />
+              )}
+              <AddressDeeds owner={address} address={its} />
+            </Way>
+          )),
+      ])}
       <Part key="more">Add another one</Part>
       <button
         type="button"
@@ -765,7 +829,9 @@ function Again({ address }: { address: string }) {
           .finally(() => setBusy(false))
       }}
     >
-      <Field label="New password">
+      <Field
+        label={ownerOf(address)?.provider === 'cloudflare' ? 'New Cloudflare key' : 'New password'}
+      >
         <input
           type="password"
           className="input"
@@ -803,11 +869,11 @@ function Sending(props: { owner: string; address: string; on: boolean }) {
   }
   return (
     <Line
-      label={`Write from ${address}`}
+      label="Send mail"
       note={
         wrong ||
         (on
-          ? 'With your paid plan at Cloudflare'
+          ? `You can pick ${address} when you write`
           : 'For this Cloudflare wants its paid plan, $5 a month')
       }
     >
@@ -816,11 +882,142 @@ function Sending(props: { owner: string; address: string; on: boolean }) {
   )
 }
 
+/** Goes to the mail of an address one has made, or takes it away after a question. */
+function AddressDeeds({ owner, address }: { owner: string; address: string }) {
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [wrong, setWrong] = useState('')
+  const drop = source.accounts?.drop
+  return (
+    <>
+      <div className="deeds">
+        {sure ? (
+          <>
+            <button
+              type="button"
+              className="pill"
+              data-red
+              disabled={busy}
+              // The second click of a double click is not an answer.
+              onClick={(e) => {
+                if (e.detail > 1) return
+                setBusy(true)
+                setWrong('')
+                drop!(owner, address)
+                  .then(() => desk.say({ text: `${address} is deleted`, icon: 'trash' }))
+                  .catch((error: Error) => {
+                    setWrong(error.message)
+                    setBusy(false)
+                  })
+              }}
+            >
+              {busy ? 'Deleting' : 'Yes, delete it'}
+            </button>
+            <button type="button" className="tab" disabled={busy} onClick={() => setSure(false)}>
+              Keep it
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="pill"
+              onClick={() => {
+                ui.save({ panel: undefined })
+                desk.account(address)
+              }}
+            >
+              Go to its mail
+            </button>
+            {source.accounts?.makeOwn && (
+              <button
+                type="button"
+                className="tab"
+                onClick={() =>
+                  ui.save({ panel: { name: 'add', step: 'new', address, back: true } })
+                }
+              >
+                Give it its own mailbox
+              </button>
+            )}
+            {drop && (
+              <button type="button" className="tab" data-red onClick={() => setSure(true)}>
+                Delete address
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {(sure || wrong) && (
+        <p className="help" data-bad={!!wrong || undefined} role="status">
+          {wrong ||
+            `New mail to ${address} then goes back to whoever wrote it. What you already have stays.`}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** Deletes a mailbox at Cloudflare for good. */
+function Clear({ address }: { address: string }) {
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [wrong, setWrong] = useState('')
+  return (
+    <>
+      <div className="deeds">
+        {sure ? (
+          <>
+            <button
+              type="button"
+              className="pill"
+              data-red
+              disabled={busy}
+              // The second click of a double click is not an answer.
+              onClick={(e) => {
+                if (e.detail > 1) return
+                setBusy(true)
+                setWrong('')
+                source.accounts!.dropOwn!(address)
+                  .then(() =>
+                    desk.say({ text: `${address} and its mail are deleted`, icon: 'trash' }),
+                  )
+                  .catch((error: Error) => {
+                    setWrong(error.message)
+                    setBusy(false)
+                  })
+              }}
+            >
+              {busy ? 'Deleting' : 'Yes, delete all of it'}
+            </button>
+            <button type="button" className="tab" disabled={busy} onClick={() => setSure(false)}>
+              Keep it
+            </button>
+          </>
+        ) : (
+          <button type="button" className="tab" data-red onClick={() => setSure(true)}>
+            Delete mailbox at Cloudflare
+          </button>
+        )}
+      </div>
+      {(sure || wrong) && (
+        <p className="help" data-bad={!!wrong || undefined} role="status">
+          {wrong ||
+            'This deletes every mail in it, and nobody can bring them back. New mail then goes back to whoever wrote it.'}
+        </p>
+      )}
+    </>
+  )
+}
+
 function OwnerPane({ address, last }: { address: string; last: boolean }) {
   const one = ownerOf(address)
   const [sure, setSure] = useState(false)
   if (!one) return null
   const { away } = one
+  // The ones Keni has made have a line of their own, and can't be taken out by accident here.
+  const made = (one.aliases ?? []).filter((it) => it.by).map((it) => it.address)
+  const typed = one.others.filter((it) => !made.includes(it))
   return (
     <>
       <Field label="Your name">
@@ -844,21 +1041,19 @@ function OwnerPane({ address, last }: { address: string; last: boolean }) {
         <input
           className="input"
           spellCheck={false}
-          key={one.others.join()}
-          defaultValue={one.others.join(', ')}
+          key={typed.join()}
+          defaultValue={typed.join(', ')}
           placeholder={`info@${address.split('@')[1]}`}
           onBlur={(e) =>
             saveOwner(address, {
-              others: e.target.value.split(/[\s,;]+/).filter((it) => it.includes('@')),
+              others: [
+                ...made,
+                ...e.target.value.split(/[\s,;]+/).filter((it) => it.includes('@')),
+              ],
             })
           }
         />
       </Field>
-      {(one.aliases ?? []).map(({ address: its, by }) =>
-        by && source.accounts?.sends ? (
-          <Sending key={its} owner={address} address={its} on={by === 'cloudflare'} />
-        ) : null,
-      )}
       <Line
         label="Out of office"
         note={away.on && 'Everyone who writes to you gets this once, newsletters don’t'}
@@ -916,6 +1111,7 @@ function OwnerPane({ address, last }: { address: string; last: boolean }) {
           )}
         </div>
       )}
+      {one.provider === 'cloudflare' && source.accounts?.dropOwn && <Clear address={address} />}
     </>
   )
 }

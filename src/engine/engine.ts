@@ -31,9 +31,17 @@ import { hasLeft } from '../shared/leave.ts'
 import { hears, tells } from '../shared/notify.ts'
 import { parcelOf } from '../shared/sense.ts'
 import { SHOP, type Shop } from '../shared/shop.ts'
+import { OwnSync, PLACE, seenKey } from './own.ts'
 import { Resend, ResendSync } from './resend.ts'
 import { createLicense } from './license.ts'
-import { AccountSync, explain, imapClient, type AccountHooks, type Arrival } from './account.ts'
+import {
+  AccountSync,
+  explain,
+  imapClient,
+  type AccountHooks,
+  type Arrival,
+  type Pace,
+} from './account.ts'
 import type { AiPlace, createAi } from './ai.ts'
 import { ownAddresses, Store, type AccountRow } from './db.ts'
 import { createGuard } from './guard.ts'
@@ -64,6 +72,7 @@ type Brain = {
 }
 
 type Secret = { kind: 'password'; password: string } | OAuthSecret
+type Sync = AccountSync | ResendSync | OwnSync
 
 export type EngineDeps = {
   dir: string
@@ -80,6 +89,8 @@ export type EngineDeps = {
   ollama?: { base?: string; rest?: number }
   /** How long the mail servers wait at the start, so your mail is on the screen first. */
   calm?: number
+  /** How much mail it gets at once. Without it, as much as is good for a computer. */
+  pace?: Pace
   clouds?: Partial<Record<Cloud, string>>
   cloudflare?: CloudPlace
 }
@@ -182,7 +193,7 @@ export async function createEngine(deps: EngineDeps) {
   const lookingFor = new Map<string, Promise<string>>()
   let looking = 0
   const lookups: (() => void)[] = []
-  const syncs = new Map<number, AccountSync | ResendSync>()
+  const syncs = new Map<number, Sync>()
   const reviewed = new Set<number>()
   const states = new Map<number, { state: SyncState; error: string }>()
   const secrets = new Map<number, Secret>()
@@ -549,10 +560,13 @@ export async function createEngine(deps: EngineDeps) {
         })
       },
     }
+    const { provider, email } = store.account(id) ?? {}
     const sync =
-      store.account(id)?.provider === 'resend'
+      provider === 'resend'
         ? new ResendSync(id, store, hooks, deps.resend)
-        : new AccountSync(id, store, hooks)
+        : provider === 'cloudflare'
+          ? new OwnSync(id, store, hooks, () => addresses.home(email!), deps.cloudflare?.gap)
+          : new AccountSync(id, store, hooks, deps.pace)
     syncs.set(id, sync)
     states.set(id, { state: 'connecting', error: '' })
     sync.start()
@@ -655,7 +669,7 @@ export async function createEngine(deps: EngineDeps) {
 
   async function fileAll(accountId: number) {
     const sync = syncs.get(accountId)
-    if (!(sync instanceof AccountSync)) return
+    if (!sync || sync instanceof ResendSync) return
     for (const one of store.unfiled(accountId)) {
       try {
         await sync.append('sent', Buffer.from(one.raw), ['\\Seen'])
@@ -926,10 +940,7 @@ export async function createEngine(deps: EngineDeps) {
     }
   }
 
-  async function plainly<T>(
-    accountId: number,
-    work: (sync: AccountSync | ResendSync) => Promise<T>,
-  ) {
+  async function plainly<T>(accountId: number, work: (sync: Sync) => Promise<T>) {
     try {
       return await work(need(accountId))
     } catch (error) {
@@ -1061,7 +1072,7 @@ export async function createEngine(deps: EngineDeps) {
     }
     const sync = syncs.get(accountId)
     let failed = false
-    if (ways.web && mail.srv_uid && mail.srv_folder_id && sync instanceof AccountSync) {
+    if (ways.web && mail.srv_uid && mail.srv_folder_id && sync && !(sync instanceof ResendSync)) {
       const headers = await sync.headersOf(mail.srv_folder_id, mail.srv_uid).catch(() => null)
       if (!headers) failed = true
       else if (isOneClick(headers)) {
@@ -1075,7 +1086,7 @@ export async function createEngine(deps: EngineDeps) {
       if (ways.web) return { how: 'page', url: ways.web }
       return { how: 'write', url: ways.mail }
     }
-    if (to && sync instanceof AccountSync) {
+    if (to && sync && !(sync instanceof ResendSync)) {
       const { raw, envelope } = await plainMessage(account, to.address, to.subject, to.body)
       const sent = await hand(account, envelope, raw).then(
         () => true,
@@ -1145,6 +1156,32 @@ export async function createEngine(deps: EngineDeps) {
     cloudflareKey: (domain, key) => addresses.saveKey(domain, key),
     cloudflareConnect: (domain) => addresses.connect(domain),
     makeAddress: (input) => addresses.make(input),
+    async makeMailbox(raw) {
+      const { address, name, key, note } = await addresses.settle(raw)
+      if (key) return { state: 'key', note: key }
+      const secret: Secret = { kind: 'password', password: '' }
+      const id = store.addAccount({
+        email: address,
+        name,
+        provider: 'cloudflare',
+        auth: 'password',
+        username: address,
+        secret: await deps.encrypt(JSON.stringify(secret)),
+        imap: PLACE,
+        smtp: PLACE,
+      })
+      store.setNote(seenKey(id), '')
+      joined(id)
+      begin(id)
+      deps.emit({ type: 'accounts' })
+      return { state: 'ready', note }
+    },
+    async dropMailbox(accountId) {
+      const row = store.account(accountId)
+      if (row?.provider !== 'cloudflare') throw new Error('This account is gone.')
+      await addresses.clear(row.email)
+      await api.removeAccount(accountId)
+    },
     dropAddress: (accountId, address) => addresses.drop(accountId, address),
     sendFrom: (accountId, address, on) => addresses.send(accountId, address, on),
     tuneAddress: (accountId, address, patch) => addresses.tune(accountId, address, patch),
@@ -1224,8 +1261,13 @@ export async function createEngine(deps: EngineDeps) {
     async updatePassword(id, password) {
       const row = store.account(id)
       if (!row) throw new Error('This account is gone.')
-      await verify({ ...row, password })
-      await keep(id, { kind: 'password', password })
+      // These have no password. What lets the app in is the key for the whole domain.
+      if (row.provider === 'cloudflare')
+        await addresses.saveKey(row.email.split('@')[1] ?? '', password)
+      else {
+        await verify({ ...row, password })
+        await keep(id, { kind: 'password', password })
+      }
       need(id).restart()
     },
     reconnect: (id) => need(id).restart(),

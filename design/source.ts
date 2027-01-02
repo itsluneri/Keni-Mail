@@ -187,8 +187,13 @@ export type Joining = {
   make: (o: { address: string; lands: string; send: boolean }) => Promise<string>
   /** Whether one can write from an address that was made there. */
   sends?: (owner: string, address: string, on: boolean) => Promise<void>
-  /** Makes it with a mailbox of its own. */
-  makeOwn?: (address: string) => Promise<string>
+  /** Takes an address away that was made there. Mail to it goes back to whoever wrote it. */
+  drop?: (owner: string, address: string) => Promise<void>
+  /** Makes it with a mailbox of its own, in the Cloudflare account of the user. `key` says why that takes another
+      key, and `note` what doesn't work yet. */
+  makeOwn?: (address: string) => Promise<{ key: string; note: string }>
+  /** Deletes such a mailbox there, with everything in it. */
+  dropOwn?: (address: string) => Promise<void>
 }
 
 /** The AI on this computer: whether it can be used, and what is missing. */

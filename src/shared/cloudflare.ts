@@ -6,6 +6,9 @@ export const RIGHTS = {
   goals: 'Email Routing Addresses: Edit',
   sending: 'Email Sending: Edit',
   plan: 'Billing: Read',
+  scripts: 'Workers Scripts: Edit',
+  base: 'D1: Edit',
+  kept: 'Workers KV Storage: Edit',
 } as const
 export type Right = keyof typeof RIGHTS
 
@@ -18,13 +21,23 @@ const FORM = [
   { key: 'billing', type: 'read' },
 ]
 
+const pageFor = (rights: typeof FORM) =>
+  `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({
+    permissionGroupKeys: JSON.stringify(rights),
+    accountId: '*',
+    zoneId: 'all',
+    name: 'Keni Mail',
+  })}`
+
 /** Opens the form for a new key. Cloudflare leaves out what it doesn’t know, so people check it. */
-export const KEY_PAGE = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({
-  permissionGroupKeys: JSON.stringify(FORM),
-  accountId: '*',
-  zoneId: 'all',
-  name: 'Keni Mail',
-})}`
+export const KEY_PAGE = pageFor(FORM)
+/** An address with a mailbox of its own also needs a place there, so this key may do more. */
+export const BOX_PAGE = pageFor([
+  ...FORM,
+  { key: 'workers_scripts', type: 'edit' },
+  { key: 'workers_kv_storage', type: 'edit' },
+  { key: 'd1', type: 'edit' },
+])
 
 /** Where Cloudflare comes back to after a sign-in. It only knows this one address. */
 export const HOME = { host: 'localhost', port: 38271, path: '/cloudflare' }

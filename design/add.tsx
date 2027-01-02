@@ -1,6 +1,6 @@
 import './add.css'
 import { useEffect, useLayoutEffect, useRef, useState, Fragment, type ReactNode } from 'react'
-import { KEY_PAGE } from '../src/shared/cloudflare.ts'
+import { BOX_PAGE, KEY_PAGE } from '../src/shared/cloudflare.ts'
 import type { Discovery, Server } from '../src/shared/types.ts'
 import { appear, calm, come, GROW, leave } from './cascade.ts'
 import { Field, Pick, Track } from './controls.tsx'
@@ -388,7 +388,7 @@ function Why({ of }: { of: 'new' | 'support' }) {
 
 /** Adds an account in two short steps: who it is at, and how to get in. */
 export function Add(props: {
-  at: { step?: 'new'; kind?: string; why?: 'new' | 'support' }
+  at: { step?: 'new'; kind?: string; why?: 'new' | 'support'; address?: string }
   leave: () => void
 }) {
   const { at, leave } = props
@@ -426,7 +426,7 @@ export function Add(props: {
           {step === 'pick' ? (
             <Who {...it} />
           ) : step === 'new' ? (
-            <Own leave={leave} />
+            <Own leave={leave} start={at.address} />
           ) : (
             <SignIn
               name={step}
@@ -1027,16 +1027,25 @@ function Own({ leave, start = '' }: { leave: () => void; start?: string | undefi
     try {
       const domain = mail.split('@')[1]!
       const { known, connect } = await accounts.domain(domain)
-      if (asksKey && key.trim()) await accounts.domainKey(domain, key.trim())
-      else if (!known && connect) await accounts.connect(domain)
+      const typed = asksKey && key.trim()
+      if (typed) await accounts.domainKey(domain, typed)
+      // A sign-in in the browser isn't allowed to build a mailbox.
+      else if (!known && connect && !own) await accounts.connect(domain)
       else if (!known) {
         setStep(-1)
         return setAsksKey(true)
       }
       setStep(1)
-      const note = own
-        ? await accounts.makeOwn!(mail)
-        : await accounts.make({ address: mail, lands, send: sends })
+      let note = ''
+      if (own) {
+        const made = await accounts.makeOwn!(mail)
+        if (made.key) {
+          setStep(-1)
+          setAsksKey(true)
+          return setWrong(typed ? made.key : '')
+        }
+        note = made.note && `${mail} has its own mailbox now. ${made.note}`
+      } else note = await accounts.make({ address: mail, lands, send: sends })
       setKey('')
       leave()
       // It has its own place on top now, and that is where one goes on.
@@ -1251,9 +1260,17 @@ function Own({ leave, start = '' }: { leave: () => void; start?: string | undefi
             !first && asksKey && (
               <Guide
                 key="guide"
-                title="Cloudflare wants a key for this domain"
+                title={
+                  own
+                    ? 'Building a mailbox takes a key from Cloudflare'
+                    : 'Cloudflare wants a key for this domain'
+                }
                 of={[
-                  ['Open the key page. Everything is filled in already.', 'Open it', KEY_PAGE],
+                  [
+                    'Open the key page. Everything is filled in already.',
+                    'Open it',
+                    own ? BOX_PAGE : KEY_PAGE,
+                  ],
                   'Press “Continue to summary”, then “Create Token”.',
                   'Copy the key and paste it below.',
                 ]}
