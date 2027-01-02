@@ -19,8 +19,8 @@ function wordOf(line: HTMLElement) {
 
 export const words = (): Words => new Map(nodes().map((one) => [one.dataset.name!, wordOf(one)]))
 
-/** The mailboxes move from the row on top to the side or back, one after the other and in a curve. What lies over
-    the page steps back for that moment, so one can see it. */
+/** The mailboxes move from the row on top to the side or back, one after the other and in a curve. With a
+    dialog open that happens behind its veil, as blurred as the rest of the page. */
 export function fly(before: Words, side: boolean) {
   document.querySelectorAll('.flier').forEach((one) => one.remove())
   for (const run of document.getAnimations()) if (run.id === 'fly') run.cancel()
@@ -78,12 +78,4 @@ export function fly(before: Words, side: boolean) {
         { ...FADE, delay: LASTS + delay, fill: 'backwards', id: 'fly' },
       )
   }
-  const all = LASTS + nth * APART
-  document.querySelector('.veil')?.animate(
-    {
-      opacity: [Number(getComputedStyle(document.querySelector('.veil')!).opacity), 0, 0, 1],
-      offset: [0, 0.14, 0.8, 1],
-    },
-    { duration: all + 260, id: 'fly' },
-  )
 }

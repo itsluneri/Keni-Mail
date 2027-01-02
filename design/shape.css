@@ -11,6 +11,8 @@
      they stand in motion.ts. */
   /* Colors, and whatever comes or goes without moving. */
   --fade: 150ms ease;
+  /* Back into focus. One only sees the last two pixels of a blur go, so most of the time is for those. */
+  --clear: 420ms cubic-bezier(0.2, 0.2, 0.2, 1);
   /* Opens, folds, grows or gets another place: a soft start and a long soft stop. */
   --move: 300ms cubic-bezier(0.3, 0, 0.1, 1);
   /* Answers the mouse: sets off right away. */
@@ -126,6 +128,7 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --fade: 1ms;
+    --clear: 1ms;
     --move: 1ms;
     --touch: 1ms;
     --spring: 1ms;

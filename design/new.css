@@ -276,7 +276,7 @@ button:enabled:active:not([aria-disabled='true']) {
   translate: 8px 0;
   transition:
     opacity var(--fade),
-    filter var(--fade),
+    filter var(--clear),
     translate var(--touch);
 }
 
