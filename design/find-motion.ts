@@ -48,11 +48,13 @@ export function push(what: HTMLElement, way: Way, last: HTMLElement | undefined,
   last.dataset.goes = ''
   what.parentElement!.append(last)
   if (top) last.scrollTop = top
+  // Somebody can be quicker than it came in. Then it goes from where it is, instead of lighting up once more.
+  const { opacity, translate } = getComputedStyle(last)
   const far = Math.min(48, Math.max(12, what.offsetWidth * 0.07))
   const by = way === 'on' ? far : -far
   const out = { duration: 110, easing: 'cubic-bezier(0.3, 0, 0.8, 0.6)', fill: 'forwards' as const }
-  last.animate({ translate: ['0 0', `${-by}px 0`], opacity: [1, 0] }, out).onfinish = () =>
-    last.remove()
+  last.animate({ translate: [translate, `${-by}px 0`], opacity: [opacity, '0'] }, out).onfinish =
+    () => last.remove()
   const late = { delay: 90, fill: 'backwards' as const }
   what.animate({ translate: [`${by}px 0`, '0 0'] }, { ...TURN, ...late })
   what.animate({ opacity: [0, 1] }, { duration: 200, easing: 'ease', ...late })
