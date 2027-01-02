@@ -14,6 +14,7 @@ import {
   set,
   snooze,
   source,
+  star,
   useApp,
   type State,
 } from '../data/store.ts'
@@ -60,7 +61,11 @@ export function Mail({ open }: { open: Open }) {
 
   const last = thread?.messages.at(-1)
   const code = last && !last.mine ? codeIn(row.subject, last.text) : ''
-  const starred = thread?.starred ?? row.starred
+  // What was tapped counts right away, until the mail itself says the same.
+  const [put, setPut] = useState<boolean | null>(null)
+  const known = thread?.starred ?? row.starred
+  if (put === known) setPut(null)
+  const starred = put ?? known
   const role = thread?.role ?? row.role
   const leave = (action: Action) => () => closeMail(() => void act([id], action))
   return (
@@ -118,7 +123,8 @@ export function Mail({ open }: { open: Open }) {
             color={starred ? 'gold' : 'off'}
             onPress={() => {
               tick()
-              void act([id], starred ? 'unstar' : 'star', true)
+              setPut(!starred)
+              star(id, !starred)
             }}
           />
         </View>
@@ -172,7 +178,7 @@ function Answers({ open, thread }: { open: Open; thread: Thread | null }) {
         { paddingBottom: under, height: ANSWER + under, borderColor: theme.line },
       ]}
     >
-      <View ref={spot('reply')} collapsable={false} style={styles.main}>
+      <View ref={spot(follow ? 'nudge' : 'reply')} collapsable={false} style={styles.main}>
         <Press
           radius={24}
           color={theme.fill}
@@ -192,16 +198,17 @@ function Answers({ open, thread }: { open: Open; thread: Thread | null }) {
           )}
         </Press>
       </View>
-      {many && <Second text="Reply all" onPress={say('all')} />}
-      <Second text="Forward" onPress={say('forward')} />
+      {many && <Second name="all" text="Reply all" onPress={say('all')} />}
+      <Second name="forward" text="Forward" onPress={say('forward')} />
     </View>
   )
 }
 
-function Second({ text, onPress }: { text: string; onPress: () => void }) {
+function Second({ name, text, onPress }: { name: string; text: string; onPress: () => void }) {
   const theme = useTheme()
   return (
     <Press
+      ref={spot(name)}
       radius={24}
       color={theme.tone}
       ink={theme.onTone}
@@ -209,11 +216,7 @@ function Second({ text, onPress }: { text: string; onPress: () => void }) {
       onPress={onPress}
       style={styles.second}
     >
-      <View style={styles.word}>
-        <Text kind="strong" weight={600} color="onTone" numberOfLines={1}>
-          {text}
-        </Text>
-      </View>
+      <MainFace label={text} color="onTone" />
     </Press>
   )
 }
@@ -549,7 +552,6 @@ const styles = StyleSheet.create({
   },
   main: { flex: 1.25, height: 48 },
   second: { flex: 1, height: 48 },
-  word: { height: 48, alignItems: 'center', justifyContent: 'center' },
   chip: {
     height: 24,
     justifyContent: 'center',

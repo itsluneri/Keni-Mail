@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSyncExternalStore } from 'react'
 import type { IconName } from '../ui/icons.ts'
 import { boxesOf, type Box } from './boxes.ts'
+import type { Computer } from './computer.ts'
+import { customsFrom, type Custom } from './custom.ts'
 import { liveSource } from './live.ts'
 import { phone } from './phone'
 import { isToday, long, when } from './format.ts'
@@ -16,6 +18,7 @@ import {
   tellMany,
 } from './notify.ts'
 import { nameOf, prefixed } from './people.ts'
+import { NO_UPDATE, type Update } from './update.ts'
 import type { Handover } from './source.ts'
 import type {
   Account,
@@ -59,6 +62,8 @@ export type Settings = {
   recent: string[]
   /** Mailboxes that don’t stand in the row, by their key. */
   hidden: string[]
+  /** Mailboxes that show what somebody wants to see. */
+  customs: Custom[]
 }
 
 export type Tab = 'inbox' | 'needs' | 'search'
@@ -82,6 +87,10 @@ export type Sheet =
     }
   | { kind: 'more'; thread: Thread }
   | { kind: 'notify' }
+  /** A new version of the app. */
+  | { kind: 'update' }
+  /** Whether new versions may come from this one. */
+  | { kind: 'computer'; at: Computer }
   | {
       kind: 'name'
       title: string
@@ -96,10 +105,14 @@ export type Sub =
   | { kind: 'add' }
   | { kind: 'account'; id: number }
   | { kind: 'boxes' }
+  /** Makes a mailbox, or changes the one with this number. */
+  | { kind: 'box'; id: number }
   | { kind: 'lists' }
   | { kind: 'scan' }
   /** What came over from the computer, and how far each of it is. */
   | { kind: 'synced'; fresh: number }
+
+export type Open = { id: string; row: ThreadRow }
 
 export type State = {
   settings: Settings
@@ -127,18 +140,25 @@ export type State = {
   query: string
   found: ThreadRow[] | null
   /** The open mail, and the list its row stands in. */
-  open: { id: string; row: ThreadRow } | null
+  open: Open | null
+  /** The mails below it, when one was opened out of another. Going back leads to the last one. */
+  trail: Open[]
   writing: Draft | null
   /** The button the writing page grew out of, or `list` for a draft. */
   from: string
   settingsOpen: boolean
   /** A page on top of that, or of the lists. */
   sub: Sub | null
+  /** The page below that one. */
+  below: Sub | null
   /** Pictures that fill the screen, and the one it starts with. */
   looking: { files: Attachment[]; at: number } | null
   sheet: Sheet | null
   selected: string[]
   toast: Toast | null
+  update: Update
+  /** Where new versions come from while somebody works on the app. */
+  computer: Computer | null
 }
 
 const START: Settings = {
@@ -155,6 +175,7 @@ const START: Settings = {
   asked: false,
   recent: [],
   hidden: [],
+  customs: [],
 }
 
 let state: State = {
@@ -176,14 +197,18 @@ let state: State = {
   query: '',
   found: null,
   open: null,
+  trail: [],
   writing: null,
   from: 'main',
   settingsOpen: false,
   sub: null,
+  below: null,
   looking: null,
   sheet: null,
   selected: [],
   toast: null,
+  update: NO_UPDATE,
+  computer: null,
 }
 
 const listeners = new Set<() => void>()
@@ -205,6 +230,8 @@ let calm = 0
 export function set(patch: Partial<State>) {
   if (MOVES.some((key) => key in patch && patch[key] !== state[key])) calm = Date.now() + 520
   state = { ...state, ...patch }
+  // Whoever closes the page on top without a word about the one below means both.
+  if (!state.sub && state.below) state.below = null
   listeners.forEach((one) => one())
 }
 const subscribe = (listener: () => void) => {
@@ -231,6 +258,7 @@ export async function loadSettings() {
     if (!['off', 'short', 'long'].includes(own.preview ?? '')) delete own.preview
     if (![0, 6, 15, 30].includes(own.undoSeconds ?? -1)) delete own.undoSeconds
     set({ settings: { ...START, ...own } })
+    source.wants(state.settings.customs)
   } catch {
     // Without them the app starts with its own.
   }
@@ -262,7 +290,15 @@ export async function takeOver(handed: Handover) {
   if (![0, 6, 15, 30].includes(own.undoSeconds ?? 6)) delete own.undoSeconds
   if (!['important', 'all', 'none'].includes(own.notify ?? 'all')) delete own.notify
   if (from.images === 'ask') own.pictures = false
+  // The ones that were made here stay, and get another number when it is taken.
+  const customs = customsFrom(from.look)
+  const names = new Set(customs.map((one) => one.name))
+  const mine = state.settings.customs.filter((one) => !names.has(one.name))
+  const top = Math.max(0, ...customs.map((one) => one.id))
+  if (customs.length)
+    own.customs = [...customs, ...mine.map((one, n) => ({ ...one, id: top + 1 + n }))]
   tune(own)
+  source.wants(state.settings.customs)
   await refresh()
   set({ sub: { kind: 'synced', fresh }, settingsOpen: false })
   goView('inbox')
@@ -460,17 +496,49 @@ export function goScope(scope: Scope) {
 
 /** All of them, and whether each one stands in the row above the list. */
 export function allBoxes({ accounts, scope }: Pick<State, 'accounts' | 'scope'> = state): Box[] {
-  return boxesOf(accounts, scope)
+  return boxesOf(accounts, scope, state.settings.customs)
 }
+/** Whether another one is called like that already. */
+export const nameTaken = (name: string, id: number) =>
+  allBoxes({ accounts: state.accounts, scope: 0 }).some(
+    (one) => one.key !== `want:${id}` && one.name.toLowerCase() === name.trim().toLowerCase(),
+  )
+/** Keeps a mailbox somebody made, and shows it. Without a number it is a new one. */
+export function saveCustom(one: Custom) {
+  const { customs } = state.settings
+  const id = one.id || Math.max(0, ...customs.map((each) => each.id)) + 1
+  const next = { ...one, id }
+  tune({
+    customs: one.id ? customs.map((each) => (each.id === id ? next : each)) : [...customs, next],
+  })
+  source.wants(state.settings.customs)
+  // What it looked like before doesn’t count anymore.
+  for (const key of [...before.keys()]) if (key.includes(` want:${id} `)) before.delete(key)
+  set({ sub: null, settingsOpen: false })
+  if (state.view === `want:${id}`) void refresh()
+  else goView(`want:${id}`)
+}
+export function dropCustom({ id, name }: Custom) {
+  if (state.view === `want:${id}`) goView('inbox')
+  tune({
+    customs: state.settings.customs.filter((one) => one.id !== id),
+    hidden: state.settings.hidden.filter((one) => one !== `want:${id}`),
+  })
+  source.wants(state.settings.customs)
+  closeSub()
+  say(`${name} is gone, its mails are all still there`)
+}
+/** Goes back to the page below, if there is one. */
+export const closeSub = () => set({ sub: state.below, below: null })
 export const showBox = (key: string, on: boolean) =>
   tune({ hidden: [...state.settings.hidden.filter((one) => one !== key), ...(on ? [] : [key])] })
 
-/** Asks for a name and makes a mailbox with it. */
+/** Asks for a name and makes a folder with it, at the provider. */
 export function askBox(accountId: number) {
   set({
     sheet: {
       kind: 'name',
-      title: 'New mailbox',
+      title: 'New folder',
       value: '',
       label: 'Name',
       go: async (name) => {
@@ -509,7 +577,7 @@ export function askMove(ids: string[]) {
       value: '',
       options: [
         ...boxes.map((one) => ({ value: one.key, text: one.name, icon: one.icon })),
-        { value: 'new', text: 'New mailbox', icon: 'plus' },
+        { value: 'new', text: 'New folder', icon: 'plus' },
       ],
       pick: (key) => {
         const box = boxes.find((one) => one.key === key)
@@ -517,7 +585,7 @@ export function askMove(ids: string[]) {
         set({
           sheet: {
             kind: 'name',
-            title: 'New mailbox',
+            title: 'New folder',
             value: '',
             label: 'Name',
             go: async (name) => {
@@ -687,6 +755,14 @@ export async function act(ids: string[], action: Action, quiet = false) {
   if (says && !quiet) undoable(ids.length > 1 ? `${ids.length} ${says[1]}` : says[0], undo)
 }
 
+/** The star changes under the finger. The provider hears about it after that. */
+export function star(id: string, on: boolean) {
+  const put = (rows: ThreadRow[] | null) =>
+    rows?.map((one) => (one.id === id ? { ...one, starred: on } : one)) ?? null
+  set({ rows: put(state.rows), found: put(state.found) })
+  void act([id], on ? 'star' : 'unstar', true)
+}
+
 export async function snooze(ids: string[], until: number) {
   const undo = await source.snooze(ids, until).catch((error: unknown) => void fails(error))
   if (!undo) return
@@ -711,8 +787,11 @@ export function openRow(row: ThreadRow) {
     void source.draft(row.id).then((draft) => draft && set({ writing: draft, from: 'list' }), fails)
     return
   }
+  const { open, trail } = state
+  if (open?.id === row.id) return
   if (state.tab === 'search') keepSearch()
-  set({ open: { id: row.id, row } })
+  // Out of another mail it opens on top of that one.
+  set({ open: { id: row.id, row }, trail: open ? [...trail, open] : [] })
   // Not while the mail is still opening, that would draw the list again in the middle of it.
   if (row.unread) setTimeout(() => void act([row.id], 'read', true), 520)
 }
@@ -720,7 +799,8 @@ export function openRow(row: ThreadRow) {
 /** Closes the mail, and does the rest once it is back in its row. */
 export function closeMail(then?: () => void) {
   after = then ?? null
-  set({ open: null })
+  const { trail } = state
+  set({ open: trail.at(-1) ?? null, trail: trail.slice(0, -1) })
 }
 export function mailClosed() {
   const then = after
@@ -755,10 +835,11 @@ export function write(patch: Partial<Draft> = {}, from = 'main') {
   set({ writing: { ...draft, signature: signatureOf(draft.accountId) }, from, sheet: null })
 }
 
-export function answer(thread: Thread, how: 'reply' | 'all' | 'forward' | 'nudge', from = 'reply') {
+/** The page to write on grows out of the button with the same name. */
+export function answer(thread: Thread, how: 'reply' | 'all' | 'forward' | 'nudge') {
   void source
     .answer(thread, how)
-    .then((letter) => set({ writing: blank(letter), from, sheet: null }), fails)
+    .then((letter) => set({ writing: blank(letter), from: how, sheet: null }), fails)
 }
 
 /** Sends an answer that was typed into a notification. */

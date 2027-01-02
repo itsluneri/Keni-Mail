@@ -1,8 +1,12 @@
 package app.keni.net
 
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.DnsResolver
+import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
+import android.provider.Settings
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -42,6 +46,8 @@ class NetModule : Module() {
   }
 
   private fun line(id: Int) = lines[id] ?: throw CodedException("ECONNRESET", "This connection is closed.", null)
+
+  private fun here() = appContext.reactContext ?: throw CodedException("ENOENT", "The app isn’t there.", null)
 
   private suspend fun <T> away(run: () -> T): T = withContext(waiting) {
     try {
@@ -97,6 +103,43 @@ class NetModule : Module() {
     }
     AsyncFunction("records") Coroutine { host: String, type: Int ->
       return@Coroutine records(host, type)
+    }
+
+    // Which app opens mail links: this one, another one, or nobody yet and Android asks.
+    AsyncFunction("mailApp") {
+      val context = appContext.reactContext ?: return@AsyncFunction mapOf("who" to "ask", "name" to "", "id" to "")
+      val all = context.packageManager
+      val link = Intent(Intent.ACTION_VIEW, Uri.parse("mailto:")).addCategory(Intent.CATEGORY_DEFAULT)
+      val now = all.resolveActivity(link, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
+      val some = all.queryIntentActivities(link, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.packageName }
+      when {
+        // What asks is an app of its own, and not one of them.
+        now == null || now.packageName !in some -> mapOf("who" to "ask", "name" to "", "id" to "")
+        now.packageName == context.packageName -> mapOf("who" to "keni", "name" to "", "id" to "")
+        else -> mapOf("who" to "other", "name" to now.loadLabel(all).toString(), "id" to now.packageName)
+      }
+    }
+    AsyncFunction("aboutApp") { id: String ->
+      val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", id, null))
+      appContext.reactContext?.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      Unit
+    }
+
+    AsyncFunction("appNow") { Updates.now(here()) }
+    AsyncFunction("mayInstall") { Updates.may(here()) }
+    AsyncFunction("askInstall") { Updates.ask(here()) }
+    AsyncFunction("costs") { Updates.costs(here()) }
+    AsyncFunction("wrongWith") Coroutine { path: String, sum: String, code: Double ->
+      return@Coroutine away { Updates.wrong(here(), path, sum, code.toLong()) }
+    }
+    AsyncFunction("near") Coroutine { host: String, port: Int, path: String ->
+      return@Coroutine away { Near.text(host, port, path) }
+    }
+    AsyncFunction("nearLoad") Coroutine { host: String, port: Int, path: String, to: String, size: Double ->
+      away { Near.load(host, port, path, to, size.toLong()) }
+    }
+    AsyncFunction("install") Coroutine { path: String ->
+      return@Coroutine withContext(Dispatchers.IO) { Updates.install(here(), path) }
     }
 
     OnDestroy {

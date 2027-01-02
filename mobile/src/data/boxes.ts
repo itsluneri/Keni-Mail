@@ -1,4 +1,5 @@
 import type { IconName } from '../ui/icons.ts'
+import { boxIcon, type Custom } from './custom.ts'
 import type { Account, Counts, Scope, Sort, View } from './types.ts'
 
 export type Nothing = { title: string; text: string }
@@ -57,7 +58,7 @@ const BOXES: Box[] = [
 ]
 
 /** Those, and the ones somebody made: kinds of mail next to the other kinds, and the rest at the end. */
-export function boxesOf(accounts: Account[], scope: Scope): Box[] {
+export function boxesOf(accounts: Account[], scope: Scope, customs: Custom[] = []): Box[] {
   const some = accounts.filter((one) => !scope || one.id === scope)
   const kinds = some.flatMap(({ kinds }) =>
     kinds.map(({ id, name }): Box => ({
@@ -71,8 +72,11 @@ export function boxesOf(accounts: Account[], scope: Scope): Box[] {
       own: true,
     })),
   )
+  const wanted = customs.map(({ id, name, icon }) =>
+    box(`want:${id}`, name, boxIcon(icon), `want:${id}`, 'all', `Nothing in ${name}`),
+  )
   const at = BOXES.findIndex((one) => one.key === 'sent')
-  return [...BOXES.slice(0, at), ...kinds, ...BOXES.slice(at), ...made]
+  return [...BOXES.slice(0, at), ...kinds, ...wanted, ...BOXES.slice(at), ...made]
 }
 
 /** Where the open one stands among them. */

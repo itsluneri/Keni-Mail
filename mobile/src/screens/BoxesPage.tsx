@@ -6,6 +6,7 @@ import {
   allBoxes,
   askBox,
   fails,
+  get,
   refresh,
   say,
   set,
@@ -30,6 +31,7 @@ export function BoxesPage() {
   const onScroll = useScroll(y)
   const accounts = useApp((s) => s.accounts)
   const hidden = useApp((s) => s.settings.hidden)
+  useApp((s) => s.settings.customs)
   const boxes = allBoxes({ accounts, scope: 0 })
   const line = (box: Box) => {
     const on = !hidden.includes(box.key)
@@ -37,13 +39,15 @@ export function BoxesPage() {
     // Something has to be there when the app opens.
     const first = box.key === 'inbox'
     const made = box.key.startsWith('box:')
+    const wants = box.key.startsWith('want:')
+    const press = made ? () => change(box) : wants ? () => edit(Number(box.key.slice(5))) : turn
     return (
       <Item
         key={box.key}
         icon={box.icon}
         title={box.name}
         {...(first ? { text: 'Always there' } : {})}
-        {...(first ? {} : { onPress: made ? () => change(box) : turn })}
+        {...(first ? {} : { onPress: press })}
         end={first ? undefined : <Switch on={on} label={`Show ${box.name}`} onChange={turn} />}
       />
     )
@@ -65,8 +69,17 @@ export function BoxesPage() {
         <Big title="Mailboxes" text="What’s off is still under the three dots" />
         <View style={styles.groups}>
           <Group color="sheet">
-            {boxes.filter((one) => !one.key.startsWith('box:')).map(line)}
+            {boxes.filter((one) => !/^(box|want):/.test(one.key)).map(line)}
           </Group>
+          <View style={styles.part}>
+            <Group title="Your own" color="sheet">
+              {boxes.filter((one) => one.key.startsWith('want:')).map(line)}
+              <Item icon="plus" title="New mailbox" onPress={() => edit(0)} />
+            </Group>
+            <Text kind="label" weight={400} color="dim" style={styles.says}>
+              You say what shows up in it, like all mail from your clients.
+            </Text>
+          </View>
           {accounts.map((one) => {
             const own = one.boxes.flatMap(({ id }) =>
               boxes.filter((box) => box.key === `box:${id}`),
@@ -74,16 +87,17 @@ export function BoxesPage() {
             return (
               <Group
                 key={one.id}
-                title={accounts.length > 1 ? one.email : 'Your own'}
+                title={accounts.length > 1 ? `Folders of ${one.email}` : 'Folders'}
                 color="sheet"
               >
                 {own.map(line)}
-                <Item icon="plus" title="New mailbox" onPress={() => askBox(one.id)} />
+                <Item icon="plus" title="New folder" onPress={() => askBox(one.id)} />
               </Group>
             )
           })}
           <Text kind="label" weight={400} color="dim" style={styles.note}>
-            Your own mailboxes are saved with your provider, so you have them on every device.
+            You move mail into folders yourself. They are saved with your provider, so you have them
+            on every device.
           </Text>
         </View>
       </Animated.ScrollView>
@@ -91,7 +105,10 @@ export function BoxesPage() {
   )
 }
 
-/** What one can do with a mailbox of one’s own. */
+/** Opens the page for it. 0 makes a new one. */
+const edit = (id: number) => set({ sub: { kind: 'box', id }, below: get().sub })
+
+/** What one can do with a folder. */
 function change(box: Box) {
   const id = Number(box.key.slice(4))
   set({
@@ -130,5 +147,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   page: { paddingHorizontal: 12 },
   groups: { gap: 24 },
+  part: { gap: 9 },
+  says: { paddingHorizontal: SIDE + 2 },
   note: { paddingHorizontal: SIDE + 2, marginTop: -10 },
 })

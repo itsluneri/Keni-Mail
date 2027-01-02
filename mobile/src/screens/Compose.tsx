@@ -18,6 +18,7 @@ import {
 } from '../data/store.ts'
 import type { Address, Draft, DraftFile, Template } from '../data/types.ts'
 import { useUnder } from '../shell/Nav.tsx'
+import { useLanded } from '../shell/landed.ts'
 import { leaving } from '../shell/stage.ts'
 import { Top } from '../shell/Top.tsx'
 import { SIDE } from '../theme/space.ts'
@@ -36,8 +37,6 @@ import { usePresence } from '../ui/presence.ts'
 import { cursorTo, type InputRef } from '../ui/refs.ts'
 import { FileSign } from './Files.tsx'
 
-/** The keyboard comes once the page has. */
-const ARRIVE = 460
 /** What stands in front of To, Cc and From has the same width, so all of them start on one line. */
 const NAME = 52
 
@@ -83,11 +82,11 @@ export function Compose({ start }: { start: Draft }) {
     }
   })
 
+  // The keyboard comes once the page has.
+  const landed = useLanded()
   useEffect(() => {
-    if (!start.to.length) return
-    const timer = setTimeout(goOn, ARRIVE)
-    return () => clearTimeout(timer)
-  }, [start])
+    if (landed && start.to.length) goOn()
+  }, [start, landed])
 
   const ready = draft.to.length > 0 || !!person(typed)
   const title = draft.quote ? (draft.threadId ? 'Reply' : 'Forward') : 'New mail'
@@ -359,11 +358,10 @@ function People({
   const [here, setHere] = useState(false)
   const field = useRef<InputRef>(null)
 
+  const landed = useLanded()
   useEffect(() => {
-    if (!focus) return
-    const timer = setTimeout(() => field.current?.focus(), ARRIVE)
-    return () => clearTimeout(timer)
-  }, [focus])
+    if (focus && landed) field.current?.focus()
+  }, [landed])
 
   useEffect(() => {
     let stale = false
@@ -391,6 +389,7 @@ function People({
               radius={16}
               slop={5}
               color={theme.inner}
+              style={styles.chip}
               label={`Remove ${nameOf(one)}`}
               onPress={() => onChange(list.filter((each) => each !== one))}
             >
@@ -510,6 +509,8 @@ const styles = StyleSheet.create({
   from: { height: 49, flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { minHeight: 49, padding: 0, outlineWidth: 0 },
   people: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 },
+  // Room between the rows, and above the first one.
+  chip: { marginVertical: 6 },
   person: {
     height: 32,
     flexDirection: 'row',

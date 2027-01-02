@@ -23,15 +23,14 @@ export type Rect = { x: number; y: number; w: number; h: number }
 
 /* Where the main buttons stand, so a page can grow out of them and find its way back. */
 
-const spots = new Map<string, ViewRef>()
+/** Mails can lie on top of each other, and each has the same buttons. The last one is the one on top. */
+const spots = new Map<string, ViewRef[]>()
 /** Buttons that move by themselves say where they stand, because measuring them would come too late. */
 export const places = new Map<string, () => Rect>()
 export const spot = (key: string) => (view: ViewRef | null) => {
   if (!view) return
-  spots.set(key, view)
-  return () => {
-    if (spots.get(key) === view) spots.delete(key)
-  }
+  spots.set(key, [...(spots.get(key) ?? []), view])
+  return () => void spots.set(key, spots.get(key)?.filter((one) => one !== view) ?? [])
 }
 
 /** The place of a button on the screen, or null when it isn’t there. */
@@ -39,7 +38,7 @@ export const find = (key: string) =>
   new Promise<Rect | null>((done) => {
     const known = places.get(key)
     if (known) return done(known())
-    const view = spots.get(key)
+    const view = spots.get(key)?.at(-1)
     if (!view) return done(null)
     view.measureInWindow((x, y, w, h) => done(w && h ? { x, y, w, h } : null))
   })

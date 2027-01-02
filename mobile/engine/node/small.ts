@@ -100,10 +100,11 @@ export const request = never('proxy')
 export const get = never('proxy')
 export class Agent {}
 
-/* node:zlib: nobody is offered compressed connections. */
+/*
+ * node:zlib. Gmail and others offer to pack what goes over the line. The mail library only says yes when there is a
+ * createDeflateRaw, so there must be none: one that throws ends every connection right after the sign-in.
+ */
 export const constants = {}
-export const createInflateRaw = never('packing')
-export const createDeflateRaw = never('packing')
 export const createGunzip = never('packing')
 export const createInflate = never('packing')
 export const createBrotliDecompress = never('packing')
@@ -147,8 +148,6 @@ export default {
   get,
   Agent,
   constants,
-  createInflateRaw,
-  createDeflateRaw,
   createGunzip,
   createInflate,
   createBrotliDecompress,

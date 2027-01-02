@@ -10,6 +10,7 @@ import Animated, {
 import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { goTab, useApp, write, type Tab } from '../data/store.ts'
 import { between, MOVE, TOUCH } from '../theme/motion.ts'
+import type { Role } from '../theme/palette.ts'
 import { FAB, LIFT, NAV, SIDE, WRITE } from '../theme/space.ts'
 import { useTheme } from '../theme/theme.tsx'
 import { Icon, type IconName } from '../ui/Icon.tsx'
@@ -60,6 +61,8 @@ function Page({ tab, icon, label }: (typeof TABS)[number]) {
       label={waiting ? `${label}, ${waiting}` : label}
       state={{ selected: here }}
       onPress={() => (here ? tops.get(tab)?.() : goTab(tab))}
+      // Its card comes by itself. A second one under the finger would only be in its way.
+      plain
       radius={20}
       style={styles.page}
     >
@@ -108,6 +111,8 @@ export function useFolding() {
 
 /** What the button loses when it folds. */
 const LESS = WRITE - FAB
+/** How far the icon is from the edge when it stands there alone. */
+const ALONE = (FAB - 22) / 2
 
 /** Writes a new mail. Its right side stays where it is, the left one comes in when it folds. */
 export function Write() {
@@ -130,6 +135,12 @@ export function Write() {
   const left = useAnimatedStyle(() => ({ transform: [{ translateX: LESS * folded.get() }] }))
   const right = useAnimatedStyle(() => ({ transform: [{ translateX: -LESS * folded.get() }] }))
   const word = useAnimatedStyle(() => ({ opacity: 1 - between(folded.get(), 0, 0.5) }))
+  // What stands on it is in its middle, like on the page that grows out of it. When it folds, the icon has
+  // to end up in the middle of what is left.
+  const inset = useSharedValue(ALONE)
+  const face = useAnimatedStyle(() => ({
+    transform: [{ translateX: (LESS + ALONE - inset.get()) * folded.get() }],
+  }))
   return (
     <Animated.View style={[styles.write, { pointerEvents: picking ? 'none' : 'box-none' }, box]}>
       <Animated.View collapsable={false} style={[styles.cut, left]}>
@@ -142,13 +153,16 @@ export function Write() {
             ink={theme.onFill}
             style={styles.fill}
           >
-            <Animated.View style={[styles.face, left]}>
-              <Icon name="write" size={22} color={theme.onFill} />
-              <Animated.View style={word}>
-                <Text kind="strong" weight={600} color="onFill" numberOfLines={1}>
-                  Write
-                </Text>
-              </Animated.View>
+            <Animated.View style={[styles.face, face]}>
+              <View
+                style={styles.both}
+                onLayout={({ nativeEvent: { layout } }) => inset.set(layout.x)}
+              >
+                <Icon name="write" size={22} color={theme.onFill} />
+                <Animated.View style={word}>
+                  <Word text="Write" />
+                </Animated.View>
+              </View>
             </Animated.View>
           </Press>
         </Animated.View>
@@ -157,17 +171,29 @@ export function Write() {
   )
 }
 
-/** What stands on a main button. The page to write on starts out as this. */
-export function MainFace({ icon, label }: { icon: IconName; label?: string | undefined }) {
+const Word = ({ text, color = 'onFill' }: { text: string; color?: Role }) => (
+  <Text kind="strong" weight={600} color={color} numberOfLines={1} maxFontSizeMultiplier={1.15}>
+    {text}
+  </Text>
+)
+
+/** What stands on a main button, or on one beside it. The page to write on starts out as this. */
+export function MainFace({
+  icon,
+  label,
+  color = 'onFill',
+}: {
+  icon?: IconName | undefined
+  label?: string | undefined
+  color?: Role
+}) {
   const theme = useTheme()
   return (
     <View style={styles.main}>
-      <Icon name={icon} size={22} color={theme.onFill} />
-      {!!label && (
-        <Text kind="strong" weight={600} color="onFill" numberOfLines={1}>
-          {label}
-        </Text>
-      )}
+      <View style={styles.both}>
+        {icon && <Icon name={icon} size={22} color={theme[color]} />}
+        {!!label && <Word text={label} color={color} />}
+      </View>
     </View>
   )
 }
@@ -199,19 +225,7 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     overflow: 'hidden',
   },
-  face: {
-    width: WRITE,
-    height: FAB,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingLeft: 17,
-  },
-  main: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
-  },
+  face: { width: WRITE, height: FAB, alignItems: 'center', justifyContent: 'center' },
+  main: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  both: { flexDirection: 'row', alignItems: 'center', gap: 9 },
 })

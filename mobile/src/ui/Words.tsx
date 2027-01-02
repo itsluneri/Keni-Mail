@@ -126,6 +126,8 @@ export function Words({
                 label={number ? `${text}, ${number}` : text}
                 state={{ selected: here }}
                 onPress={() => onPick(value)}
+                // The card glides here. Another one waiting for it would look like two of them.
+                plain
                 radius={18}
                 slop={(high - 36) / 2}
               >
