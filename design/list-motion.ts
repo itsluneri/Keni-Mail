@@ -200,7 +200,6 @@ export function shapeOf(list: HTMLElement): Shape | undefined {
 /** The list gets narrow or wide. Logos, names and days glide to their new line. The other words never cross them:
     they fade where they are, and only then they are in their new place. The open mail stays where it is. */
 export function reshape(list: HTMLElement, { spots: before, rest, copies }: Shape) {
-  for (const old of list.parentElement!.querySelectorAll('.list[data-rest]')) old.remove()
   for (const part of before.keys())
     for (const run of part.getAnimations()) if (run.id === 'glide') run.cancel()
 

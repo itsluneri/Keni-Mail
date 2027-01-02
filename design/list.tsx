@@ -414,10 +414,17 @@ export function List(props: {
     }
     for (const one of room.current!.querySelectorAll('.letter-sheet, .bar, .write')) {
       // It may still be on its way from the last time.
-      const [x = 0, y = 0] = getComputedStyle(one).translate.split(' ').map(Number.parseFloat)
+      const now = getComputedStyle(one)
+      const [x = 0, y = 0] = now.translate.split(' ').map(Number.parseFloat)
+      const moves = new DOMMatrix(now.transform).m41
       for (const run of one.getAnimations()) if (run.id === 'beside') run.cancel()
-      const start = moved + (x || 0)
-      one.animate({ translate: [`${start}px ${y || 0}px`, '0 0'] }, { ...MOVE, id: 'beside' })
+      // The bar sinks out by its `translate`. While a script moves that, it can't, and would be gone at once.
+      one.animate(
+        one.matches('.bar')
+          ? { transform: [`translateX(${moved + moves}px)`, 'translateX(0)'] }
+          : { translate: [`${moved + (x || 0)}px ${y || 0}px`, '0 0'] },
+        { ...MOVE, id: 'beside' },
+      )
     }
   }, [reading, docked])
   /** How much room the writing takes. What the bar says goes up with the box that opens below it. */
