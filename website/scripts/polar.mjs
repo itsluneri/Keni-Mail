@@ -13,7 +13,14 @@
 //   POLAR_LICENSE=…
 //   POLAR_KEYS=…
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { INCLUDED } from "../src/components/prices.ts";
+import {
+  COMPUTER_CUSTOM,
+  computersPrice,
+  dollars,
+  INCLUDED,
+  licensesPrice,
+  MOST_OFF,
+} from "../src/components/prices.ts";
 
 const SITE = "https://keni.app";
 const SCOPES =
@@ -43,7 +50,10 @@ const stop = (text) => {
 if (!env.POLAR_ACCESS_TOKEN) {
   const text = existsSync(FILE) ? readFileSync(FILE, "utf8") : "";
   if (!/^\s*POLAR_ACCESS_TOKEN\s*=/m.test(text))
-    writeFileSync(FILE, `${text && text.replace(/\n*$/, "\n")}POLAR_ACCESS_TOKEN=\n`);
+    writeFileSync(
+      FILE,
+      `${text && text.replace(/\n*$/, "\n")}POLAR_ACCESS_TOKEN=\n`,
+    );
   stop(
     `First Polar has to let this in:
 
@@ -70,13 +80,20 @@ async function ask(method, path, body) {
   if (answer.ok) return data;
   if (answer.status === 401) stop("Polar doesn't know this access token.");
   if (answer.status === 403)
-    stop(`The token isn't allowed to do that (${method} ${path}). It needs:\n${SCOPES}`);
+    stop(
+      `The token isn't allowed to do that (${method} ${path}). It needs:\n${SCOPES}`,
+    );
   stop(`Polar said no to ${method} ${path}:\n${JSON.stringify(data, null, 2)}`);
 }
 
-const { items: organizations } = await ask("GET", "/v1/organizations/?limit=100");
+const { items: organizations } = await ask(
+  "GET",
+  "/v1/organizations/?limit=100",
+);
 if (organizations.length !== 1)
-  stop("Use a token that belongs to your organization, not to your whole account.");
+  stop(
+    "Use a token that belongs to your organization, not to your whole account.",
+  );
 const [organization] = organizations;
 console.log(`\n${organization.name} (${testing ? "sandbox" : "real shop"})\n`);
 
@@ -85,7 +102,24 @@ if (organization.capabilities?.checkout_payments === false)
     "  Careful:  Polar doesn't let this shop take payments yet. It wants its details first,\n            see Finance or Settings in the dashboard.\n",
   );
 
-// What people read at the checkout
+// What people read at the checkout. Polar only shows one price for each product, so all the others
+// stand in the text. They come from the same place as the ones on the website.
+const people = (count) =>
+  `${count} ${count === 1 ? "person" : "people"}: ${dollars(licensesPrice(count))}`;
+const more = (count) =>
+  `${count} computers: +${dollars(computersPrice(count))}`;
+const PRICES = `**Licenses**
+
+- ${[1, 2, 3].map(people).join(", ")}
+- ${[4, 5, 10].map(people).join(", ")}
+- ${people(30)}, which is ${MOST_OFF}% off and the biggest discount
+
+**More computers, once for each person**
+
+- ${[3, 4, 5].map(more).join(", ")}
+- From 6 on, ${dollars(COMPUTER_CUSTOM)} for each one above ${INCLUDED}
+
+You pick both at keni.app, and the checkout shows the whole price before you pay.`;
 const LICENSE = {
   name: "Keni",
   description: `The private mail app that quiets your inbox. For Mac, Windows and Linux.
@@ -97,7 +131,9 @@ const LICENSE = {
 - Unsubscribe with one click, snooze, undo send and send later
 - AI that runs on your own computer, only if you want it
 
-Every license is for one person on two computers, or on as many as you picked. When several people buy together, each of them gets their own key.
+Every license is for one person on two computers, or on as many as you picked. When several people buy together, each of them gets their own key, and it costs less for everybody.
+
+${PRICES}
 
 Your license key is there right after you pay, and in your email.`,
 };
@@ -105,13 +141,19 @@ const COMPUTERS = {
   name: "More computers for Keni",
   description: `Use the Keni license you already have on more computers.
 
-**Pay once.** Your key stays the same and works on the new computers right after you pay.`,
+**Pay once.** Your key stays the same and works on the new computers right after you pay.
+
+A license comes with ${INCLUDED} computers. One more is ${dollars(computersPrice(INCLUDED + 1))}, two more are ${dollars(computersPrice(INCLUDED + 2))}, three more are ${dollars(computersPrice(INCLUDED + 3))}. You pick how many in the app, and the checkout shows the whole price before you pay.`,
 };
 const KEYS = "Your license key for Keni";
 
 /** Brings the words of a product up to date. */
 async function describe(product, words) {
-  if (!product || Object.entries(words).every(([name, text]) => product[name] === text)) return;
+  if (
+    !product ||
+    Object.entries(words).every(([name, text]) => product[name] === text)
+  )
+    return;
   if (go) {
     await ask("PATCH", `/v1/products/${product.id}`, words);
     console.log(`  Changed:  the text of ${words.name}`);
@@ -125,9 +167,13 @@ const missing = [];
 /** Uses what is there, or makes it if that is wanted. */
 async function once(name, path, fits, make) {
   const { items } = await ask("GET", `${path}?limit=100`);
-  const found = items.find((one) => !one.is_archived && !one.is_deleted && fits(one));
+  const found = items.find(
+    (one) => !one.is_archived && !one.is_deleted && fits(one),
+  );
   if (found) {
-    console.log(`  Is there: ${name} (${found.name ?? found.description ?? found.url})`);
+    console.log(
+      `  Is there: ${name} (${found.name ?? found.description ?? found.url})`,
+    );
     return found;
   }
   if (!go) {
@@ -140,7 +186,8 @@ async function once(name, path, fits, make) {
   return made;
 }
 /** Made by this, or named in the file. */
-const mine = (what, id) => (one) => (id ? one.id === id : one.metadata?.keni === what);
+const mine = (what, id) => (one) =>
+  id ? one.id === id : one.metadata?.keni === what;
 
 // Every checkout brings its own price, worked out from src/components/prices.ts. These are only
 // what Polar shows in its catalog.
@@ -151,11 +198,15 @@ const license = await once(
   {
     ...LICENSE,
     metadata: { keni: "license" },
-    prices: [{ amount_type: "fixed", price_amount: 1299, price_currency: "usd" }],
+    prices: [
+      { amount_type: "fixed", price_amount: 1299, price_currency: "usd" },
+    ],
   },
 );
 if (!license && env.POLAR_LICENSE)
-  stop(`There is no product with the ID in POLAR_LICENSE (${env.POLAR_LICENSE}).`);
+  stop(
+    `There is no product with the ID in POLAR_LICENSE (${env.POLAR_LICENSE}).`,
+  );
 // A product that hands out keys already keeps doing that
 const has = license?.benefits ?? [];
 if (has.some(({ type }) => type === "license_keys"))
@@ -217,7 +268,9 @@ const computers = await once(
   {
     ...COMPUTERS,
     metadata: { keni: "computers" },
-    prices: [{ amount_type: "fixed", price_amount: 499, price_currency: "usd" }],
+    prices: [
+      { amount_type: "fixed", price_amount: 499, price_currency: "usd" },
+    ],
   },
 );
 
@@ -239,7 +292,8 @@ if (!testing) {
 if (!go) {
   const { items } = await ask("GET", "/v1/products/?limit=100");
   const others = items.filter(
-    ({ id, is_archived }) => !is_archived && id !== license?.id && id !== computers?.id,
+    ({ id, is_archived }) =>
+      !is_archived && id !== license?.id && id !== computers?.id,
   );
   if (others.length) {
     console.log("\nOther products you have:");
